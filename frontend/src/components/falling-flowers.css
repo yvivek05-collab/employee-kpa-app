@@ -1,0 +1,67 @@
+.falling-flowers {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 1500;
+  transition: opacity 1.1s ease;
+}
+
+.falling-flowers.fading {
+  opacity: 0;
+}
+
+.falling-flowers .flower {
+  position: absolute;
+  top: -48px;
+  display: block;
+  opacity: 0;
+  filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.18));
+  animation-name: flower-fall;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  will-change: transform, opacity;
+}
+
+.falling-flowers .flower.once {
+  animation-iteration-count: 1;
+  animation-fill-mode: both;
+}
+
+.falling-flowers .flower svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+@keyframes flower-fall {
+  0% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+    opacity: 0;
+  }
+  8% {
+    opacity: 0.95;
+  }
+  25% {
+    transform: translate3d(var(--sway), 25vh, 0) rotate(calc(var(--spin) * 0.25));
+  }
+  50% {
+    transform: translate3d(calc(var(--sway) * -0.6), 52vh, 0) rotate(calc(var(--spin) * 0.5));
+  }
+  75% {
+    transform: translate3d(var(--sway), 78vh, 0) rotate(calc(var(--spin) * 0.75));
+  }
+  92% {
+    opacity: 0.9;
+  }
+  100% {
+    transform: translate3d(0, calc(100vh + 60px), 0) rotate(var(--spin));
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .falling-flowers {
+    display: none;
+  }
+}

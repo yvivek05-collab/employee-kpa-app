@@ -1,0 +1,50 @@
+/* Individual employee dashboard. Colours come from the design-system tokens. */
+.individual-dashboard { display: grid; gap: 12px; color: var(--ds-text); }
+.individual-welcome { display: flex; align-items: center; gap: 16px; padding: 16px 18px; }
+.individual-welcome h1 { margin: 0 0 4px; font-size: 20px; }
+.individual-welcome p { margin: 0 0 4px; }
+.individual-welcome small { color: var(--ds-text-muted); }
+.individual-avatar { display: grid; place-items: center; flex: 0 0 52px; height: 52px; border-radius: var(--ds-radius); background: var(--ds-navy); color: white; font-size: 19px; font-weight: 600; }
+
+.individual-stats { display: grid; grid-template-columns: repeat(6,minmax(0,1fr)); gap: 10px; }
+.individual-stats > div { min-height: 84px; display: grid; grid-template-columns: 30px 1fr; align-content: center; column-gap: 8px; padding: 12px; border-radius: var(--ds-radius); background: var(--ds-surface); box-shadow: var(--ds-shadow); border: 1px solid var(--ds-border); }
+.individual-stats svg { grid-row: span 2; align-self: center; color: var(--ds-primary); }
+.individual-stats span { font-size: 11px; font-weight: 600; color: var(--ds-text-muted); }
+.individual-stats strong { font-size: 23px; font-weight: 600; color: var(--ds-navy); font-variant-numeric: tabular-nums; }
+.individual-stats > div:nth-child(2) strong { color: var(--ds-success); }
+.individual-stats > div:nth-child(3) strong { color: var(--ds-warning); }
+.individual-stats > div:nth-child(4) strong { color: var(--ds-danger); }
+.individual-stats .individual-achievement { display: flex; flex-direction: column; justify-content: center; gap: 4px; }
+.individual-achievement strong { font-size: 19px; }
+
+.individual-main-grid { display: grid; grid-template-columns: minmax(0,2fr) minmax(280px,1fr); gap: 12px; align-items: start; }
+.individual-panel { overflow: hidden; border: 1px solid var(--ds-border); border-radius: var(--ds-radius); background: var(--ds-surface); box-shadow: var(--ds-shadow); }
+.individual-panel h2 { display: flex; align-items: center; gap: 8px; margin: 0; padding: 10px 14px; background: var(--ds-surface); border-bottom: 1px solid var(--ds-border); color: var(--ds-navy); font-size: 13px; font-weight: 600; letter-spacing: 0; }
+.individual-panel h2 svg { color: var(--ds-text-muted); }
+.individual-panel .muted { padding: 12px 16px; }
+.individual-column { display: grid; gap: 12px; align-content: start; min-width: 0; }
+.individual-panel table { border-collapse: collapse; width: 100%; font-size: 12px; }
+.individual-panel th,.individual-panel td { padding: 9px 10px; border-bottom: 1px solid var(--ds-border); text-align: left; }
+.individual-panel thead { background: var(--ds-header); color: var(--ds-navy); }
+.individual-panel th { font-weight: 600; }
+.individual-panel td small { display: block; color: var(--ds-text-muted); }
+.individual-panel td .MuiLinearProgress-root { margin-top: 4px; min-width: 55px; }
+
+.individual-status { display: inline-block; white-space: nowrap; border-radius: var(--ds-radius-sm); padding: 2px 8px; font-weight: 600; }
+.individual-status.on-target { background: var(--ds-success-soft); color: var(--ds-success); }
+.individual-status.at-risk { background: var(--ds-warning-soft); color: var(--ds-warning); }
+.individual-status.behind { background: var(--ds-danger-soft); color: var(--ds-danger); }
+.individual-status.pending { background: var(--ds-neutral-soft); color: var(--ds-text-muted); }
+
+.individual-chart { height: 215px; padding: 12px 8px 5px; }
+.individual-list { list-style: none; padding: 5px 14px 12px; margin: 0; }
+.individual-list li { padding: 9px 0; border-bottom: 1px solid var(--ds-border); }
+.individual-list li:last-child { border: 0; }
+.individual-list small { float: right; color: var(--ds-text-muted); }
+.individual-quick-links { display: flex; flex-wrap: wrap; gap: 10px; padding: 13px; }
+.individual-quick-links a { display: grid; justify-items: center; gap: 5px; min-width: 85px; padding: 12px; border: 1px solid var(--ds-border); border-radius: var(--ds-radius-sm); background: var(--ds-surface); color: var(--ds-navy); text-align: center; text-decoration: none; font-size: 12px; font-weight: 600; }
+.individual-quick-links a:hover { background: var(--ds-primary-soft); border-color: var(--ds-primary); color: var(--ds-primary); }
+
+@media (max-width: 1250px) { .individual-stats { grid-template-columns: repeat(3,minmax(0,1fr)); } }
+@media (max-width: 850px) { .individual-main-grid { grid-template-columns: 1fr; } }
+@media (max-width: 550px) { .individual-stats { grid-template-columns: repeat(2,minmax(0,1fr)); } .individual-welcome h1 { font-size: 19px; } }

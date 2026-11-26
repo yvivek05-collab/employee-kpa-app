@@ -1,0 +1,62 @@
+.inauguration-banner {
+  position: fixed;
+  left: 50%;
+  top: 22%;
+  transform: translateX(-50%);
+  z-index: 1600;
+  width: min(560px, calc(100vw - 32px));
+  padding: 28px 28px 24px;
+  border-radius: 16px;
+  text-align: center;
+  color: #1f2937;
+  background: linear-gradient(160deg, #fffaf0 0%, #ffffff 55%, #fff1f5 100%);
+  border: 2px solid #f4b400;
+  box-shadow: 0 24px 60px rgba(17, 24, 39, 0.28), 0 0 0 6px rgba(244, 180, 0, 0.15);
+  animation: inauguration-in 0.7s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+}
+
+.inauguration-banner p {
+  margin: 10px 0 14px;
+  font-size: 1.05rem;
+  line-height: 1.5;
+}
+
+.inauguration-eyebrow {
+  display: block;
+  font-size: 0.75rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #9a6700;
+  font-weight: 600;
+}
+
+.inauguration-title {
+  display: block;
+  margin-top: 6px;
+  font-size: 1.6rem;
+  line-height: 1.25;
+  color: #b42318;
+}
+
+.inauguration-close {
+  position: absolute !important;
+  top: 8px;
+  right: 8px;
+}
+
+@keyframes inauguration-in {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) translateY(-16px) scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0) scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .inauguration-banner {
+    animation: none;
+  }
+}

@@ -1,0 +1,201 @@
+/* Sign-in page for the Rourkela Steel Plant appraisal team. Uses the design-system tokens. */
+.steel-login {
+  --steel-molten: #e8701a;
+  min-height: 100vh;
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  background: var(--ds-canvas, #f4f6f9);
+  color: var(--ds-text, #1f2d3d);
+}
+
+/* Story panel */
+.steel-login-story {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 32px;
+  padding: 36px 48px 0;
+  overflow: hidden;
+  background: var(--ds-navy-deep, #0e2a4a);
+  color: #fff;
+}
+.steel-login-story::before {
+  /* Thin molten-steel rule along the top edge: the one warm accent on the page. */
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 4px;
+  background: var(--steel-molten);
+}
+.steel-login-story .plant-brand {
+  color: #fff;
+}
+.steel-login-story .plant-brand-logo {
+  width: 84px;
+  height: 63px;
+}
+.steel-login-story .plant-brand-text strong {
+  font-size: 19px;
+}
+.steel-login-story .plant-brand-text > span {
+  color: #b9c8da;
+  letter-spacing: 0.6px;
+}
+.steel-login-message {
+  max-width: 520px;
+}
+.steel-login-eyebrow {
+  display: inline-block;
+  margin-bottom: 14px;
+  color: #ffb27a;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+}
+.steel-login-message h1 {
+  margin: 0 0 14px;
+  color: #fff;
+  font-size: clamp(28px, 3vw, 40px);
+  line-height: 1.15;
+  font-weight: 600;
+  letter-spacing: -0.5px;
+}
+.steel-login-message > p {
+  margin: 0 0 28px;
+  color: #c9d5e3;
+  font-size: 16px;
+  line-height: 1.6;
+}
+.steel-login-steps {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.steel-login-steps li {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.04);
+}
+.steel-login-steps svg {
+  flex: none;
+  margin-top: 2px;
+  color: #ffb27a;
+}
+.steel-login-steps strong {
+  display: block;
+  margin-bottom: 2px;
+  font-size: 14px;
+}
+.steel-login-steps span {
+  color: #c9d5e3;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.steel-login-steps span strong {
+  color: #fff;
+}
+.steel-login-skyline {
+  display: block;
+  width: calc(100% + 96px);
+  margin: 0 -48px;
+  height: auto;
+  color: rgba(255, 255, 255, 0.28);
+}
+.steel-login-molten {
+  stroke: var(--steel-molten);
+}
+.steel-login-smoke {
+  color: rgba(255, 255, 255, 0.12);
+}
+
+/* Form panel */
+.steel-login-panel {
+  display: grid;
+  place-items: center;
+  padding: 40px 24px;
+}
+.steel-login-card {
+  width: 100%;
+  max-width: 420px;
+  padding: 36px 34px 28px;
+  border: 1px solid var(--ds-border, #dde4ee);
+  border-radius: var(--ds-radius, 10px);
+  background: var(--ds-surface, #fff);
+  box-shadow: 0 4px 16px rgba(15, 42, 74, 0.08);
+}
+.steel-login-card h2 {
+  margin: 0 0 6px;
+  color: var(--ds-navy, #12345b);
+  font-size: 24px;
+  font-weight: 600;
+}
+.steel-login-card > p.muted {
+  margin: 0 0 24px;
+  color: var(--ds-text-muted, #5f6f81);
+}
+.steel-login-card form {
+  display: grid;
+  gap: 16px;
+}
+.steel-login-card form > a {
+  justify-self: end;
+  margin-top: -6px;
+  color: var(--ds-primary, #1f5fbf);
+  font-size: 13px;
+  font-weight: 600;
+}
+.steel-login-card form .MuiButton-root {
+  height: 46px;
+  font-size: 15px;
+}
+.steel-login-help {
+  display: flex;
+  gap: 8px;
+  margin: 22px 0 0;
+  padding-top: 18px;
+  border-top: 1px solid var(--ds-border, #dde4ee);
+  color: var(--ds-text-muted, #5f6f81);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+.steel-login-help svg {
+  flex: none;
+  margin-top: 1px;
+  color: var(--ds-navy, #12345b);
+}
+
+@media (max-width: 900px) {
+  .steel-login {
+    grid-template-columns: 1fr;
+  }
+  .steel-login-story {
+    gap: 20px;
+    padding: 28px 20px 0;
+  }
+  .steel-login-steps,
+  .steel-login-message > p {
+    display: none;
+  }
+  .steel-login-message h1 {
+    font-size: 26px;
+    margin-bottom: 4px;
+  }
+  .steel-login-skyline {
+    width: calc(100% + 40px);
+    margin: 0 -20px;
+  }
+  .steel-login-panel {
+    padding: 24px 16px 40px;
+  }
+  .steel-login-card {
+    padding: 28px 20px 22px;
+  }
+}

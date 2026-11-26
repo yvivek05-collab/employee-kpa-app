@@ -1,0 +1,420 @@
+"""Project Monitoring, stage 4: CAPEX — BE / RE plan versions and approvals, monthly allocations,
+actual expenditure. Follows the draft's routers/capex.py: draft → approved → effective (→ locked);
+the effective plan sets each project's BE / RE; Plant Level AMR BE / RE entries and backdated
+actuals can be locked by Admin (Admin exempt)."""
+from __future__ import annotations
+
+from datetime import datetime, timezone
+from decimal import Decimal
+from typing import Literal
+from fastapi import APIRouter, Depends, HTTPException, Request
+from pydantic import Field
+from sqlalchemy import select, func
+from app.api.v1.auth import ok
+from app.api.v1.monitoring import Access, access, build_ctx, cost_cr, fy_open_check, get_pair, pairs_for, serialize, settings_of
+from app.db.session import get_db
+from app.models import PmBillingMilestone, PmCapex, PmCapexActual, PmCapexPlan, PmCapexRow, Organization
+from app.schemas.foundation import Input
+from app.services.audit import record
+from app.services import monitoring_rules as R
+from app.services.monitoring_capex import seed_project_capex
+
+router = APIRouter(prefix="/monitoring/capex", tags=["Project Monitoring – CAPEX"])
+f = lambda v: float(v or 0)  # noqa: E731
+D = lambda v: Decimal(str(round(v, 4)))  # noqa: E731
+
+
+def portfolio(db, a: Access):
+    """Visible projects with their serialised record (category, report cost, ...)."""
+    pairs = pairs_for(db, a)
+    ctx = build_ctx(db, a, pairs)
+    for p, m in pairs:  # projects registered before CAPEX existed get their phased BE / RE once
+        if not db.scalar(select(PmCapex.fy).where(PmCapex.project_id == p.id).limit(1)):
+            seed_project_capex(db, p.id, cost_cr(p), p.start_date, p.planned_completion_date)
+    return [(p, m, serialize(a, p, m, ctx)) for p, m in pairs]
+
+
+def plan_or_404(db, a: Access, plan_id) -> PmCapexPlan:
+    plan = db.get(PmCapexPlan, plan_id)
+    if not plan or plan.organization_id != a.user.organization_id:
+        raise HTTPException(404, "CAPEX plan not found")
+    return plan
+
+
+def plan_json(p: PmCapexPlan) -> dict:
+    return {"id": p.id, "fy": p.fy, "plan_type": p.plan_type, "version": p.version, "name": p.name, "status": p.status,
+            "effective": p.effective, "created_by": p.created_by, "created_at": p.created_at.isoformat() if p.created_at else None,
+            "approved_by": p.approved_by, "approved_at": p.approved_at.isoformat() if p.approved_at else None, "remarks": p.remarks}
+
+
+def load_rows(db, plan_id) -> list[dict]:
+    rows = [{"id": r.id, "parent_id": r.parent_id, "sort": r.sort, "label": r.label, "project_id": r.project_id,
+             "months": ([float(x or 0) for x in (r.months or [])] + [0.0] * 12)[:12]}
+            for r in db.scalars(select(PmCapexRow).where(PmCapexRow.plan_id == plan_id).order_by(PmCapexRow.sort))]
+    level = {}
+    for r in rows:
+        level[r["id"]] = level.get(r["parent_id"], -1) + 1 if r["parent_id"] else 0
+        r["level"] = level[r["id"]]
+    children: dict = {}
+    for r in rows:
+        children.setdefault(r["parent_id"], []).append(r)
+
+    def total(r):  # parent totals = sum of children (bottom-up)
+        kids = children.get(r["id"], [])
+        if kids:
+            r["months"] = [round(sum(x), 2) for x in zip(*[total(k) for k in kids])]
+            r["is_group"] = True
+        else:
+            r["is_group"] = False
+        return r["months"]
+    for r in children.get(None, []):
+        total(r)
+    for r in rows:
+        r["total"] = round(sum(r["months"]), 2)
+    return rows
+
+
+def categories(db, a: Access) -> dict[str, str]:
+    return {p.id: s["category"] for p, _, s in portfolio(db, a)}
+
+
+def plan_payload(db, a: Access, plan: PmCapexPlan) -> dict:
+    rows = load_rows(db, plan.id)
+    info = {p.id: (s["displayNo"], p.name, s["category"]) for p, _, s in portfolio(db, a)}
+    for r in rows:
+        if r["project_id"]:
+            r["project_code"], r["project_name"], r["category"] = info.get(r["project_id"], ("", "", None))
+    monthly = [round(sum(r["months"][m] for r in rows if r["level"] == 0), 2) for m in range(12)]
+    st = settings_of(db, a.user.organization_id)
+    lock = (plan.plan_type == "BE" and st.lock_be) or (plan.plan_type == "RE" and st.lock_re)
+    editable = (plan.status == "draft" and a.has(R.code("capex", "edit"))) or (plan.status == "approved" and a.admin)
+    can_approve = a.has(R.code("capex", "approve"))
+    return {"plan": plan_json(plan), "rows": rows, "months": [R.fy_month_label(plan.fy, m) for m in range(12)], "monthly": monthly,
+            "total": round(sum(monthly), 2), "canEdit": editable, "plantRowsLocked": bool(lock) and not a.admin,
+            "canApprove": can_approve and plan.status == "draft",
+            "canMakeEffective": can_approve and plan.status in ("approved", "locked") and not plan.effective,
+            "canLock": a.admin and plan.status == "approved", "canUnlock": a.admin and plan.status == "locked",
+            "canDelete": a.has(R.code("capex", "delete")) and plan.status == "draft" and not plan.effective}
+
+
+def sync_summary(db, plan: PmCapexPlan) -> None:
+    """Effective plan → per-project BE or RE used by dashboards, AMR masters and reports."""
+    col = "be" if plan.plan_type == "BE" else "re"
+    for r in load_rows(db, plan.id):
+        if r["project_id"] and not r["is_group"]:
+            row = db.get(PmCapex, (r["project_id"], plan.fy)) or PmCapex(project_id=r["project_id"], fy=plan.fy, be=Decimal(0), re=Decimal(0), actual=Decimal(0))
+            db.add(row)
+            setattr(row, col, D(sum(r["months"])))
+    db.flush()
+
+
+# ------------------------------------------------------------------ overview (CAPEX Dashboard)
+@router.get("/overview")
+def overview(fy: str | None = None, a: Access = Depends(access), db=Depends(get_db, scope="function")):
+    a.need("capex", "view")
+    fy = fy or R.fy_short(a.today)
+    port = portfolio(db, a)
+    ids = {p.id for p, _, _ in port}
+    plans = list(db.scalars(select(PmCapexPlan).where(PmCapexPlan.organization_id == a.user.organization_id, PmCapexPlan.fy == fy)
+                            .order_by(PmCapexPlan.plan_type, PmCapexPlan.version)))
+    eff = {p.plan_type: p for p in plans if p.effective}
+    plan_months = {t: plan_payload(db, a, p)["monthly"] for t, p in eff.items()}
+    actual_m = [0.0] * 12
+    for r in db.scalars(select(PmCapexActual).where(PmCapexActual.fy == fy, PmCapexActual.project_id.in_(ids or {""}))):
+        actual_m[r.m] += f(r.amount)
+    billed_m = [0.0] * 12
+    for b in db.scalars(select(PmBillingMilestone).where(PmBillingMilestone.project_id.in_(ids or {""}),
+                                                          PmBillingMilestone.billed_date.between(R.fy_start(fy), R.fy_end(fy)))):
+        billed_m[R.month_index(b.billed_date)] += f(b.amount)
+    info = {p.id: (p, m, s) for p, m, s in port}
+    projects = []
+    for c in db.scalars(select(PmCapex).where(PmCapex.fy == fy, PmCapex.project_id.in_(ids or {""}))):
+        p, m, s = info[c.project_id]
+        projects.append({"project_id": p.id, "code": s["displayNo"], "name": p.name, "category": s["category"],
+                         "be": f(c.be), "re": f(c.re), "actual": f(c.actual), "dropped": m.dropped})
+    projects.sort(key=lambda x: x["code"])
+    fys = sorted(set(db.scalars(select(PmCapex.fy).where(PmCapex.project_id.in_(ids or {""})).distinct())) | {fy})
+    return ok({"fy": fy, "fys": fys, "plans": [plan_json(p) for p in plans], "effective": {t: p.id for t, p in eff.items()},
+               "months": [R.fy_month_label(fy, m) for m in range(12)],
+               "monthly": [{"label": R.fy_month_label(fy, m), "be": plan_months.get("BE", [0] * 12)[m], "re": plan_months.get("RE", [0] * 12)[m],
+                            "actual": round(actual_m[m], 2), "billed": round(billed_m[m], 2)} for m in range(12)],
+               "projects": projects, "canCreate": a.has(R.code("capex", "create")), "canApprove": a.has(R.code("capex", "approve")),
+               "admin": a.admin})
+
+
+# ------------------------------------------------------------------ plans
+class PlanCreateIn(Input):
+    fy: str = Field(pattern=r"^\d{4}-\d{2}$")
+    plan_type: Literal["BE", "RE"]
+    copy_from: str | None = None  # plan id, or "projects" to seed from the project portfolio
+    remarks: str = Field(default="", max_length=500)
+
+
+class RowIn(Input):
+    id: str | None = None
+    level: int = Field(ge=0, le=6)
+    label: str = Field(min_length=1, max_length=200)
+    project_id: str | None = None
+    months: list[float] = Field(min_length=12, max_length=12)
+
+
+class RowsIn(Input):
+    rows: list[RowIn]
+
+
+def seed_rows_from_projects(db, a: Access, plan: PmCapexPlan) -> None:
+    col = "be" if plan.plan_type == "BE" else "re"
+    port = portfolio(db, a)
+    sort = 0
+    for cat in ("Corporate AMR", "Plant Level AMR"):
+        group = PmCapexRow(plan_id=plan.id, parent_id=None, sort=sort, label=cat, months=[0.0] * 12)
+        db.add(group)
+        db.flush()
+        sort += 1
+        for p, m, s in sorted(port, key=lambda x: x[2]["code"]):
+            c = db.get(PmCapex, (p.id, plan.fy))
+            amt = f(getattr(c, col)) if c else 0.0
+            if m.dropped or s["category"] != cat or not amt or not p.start_date or not p.planned_completion_date:
+                continue
+            db.add(PmCapexRow(plan_id=plan.id, parent_id=group.id, sort=sort, label=f"{s['code']} · {p.name}", project_id=p.id,
+                              months=R.monthly_split(amt, plan.fy, p.start_date, p.planned_completion_date)))
+            sort += 1
+    db.flush()
+
+
+@router.post("/plans", status_code=201)
+def create_plan(body: PlanCreateIn, request: Request, a: Access = Depends(access), db=Depends(get_db, scope="function")):
+    a.need("capex", "create")
+    fy_open_check(db, a, body.fy)
+    org = a.user.organization_id
+    version = (db.scalar(select(func.max(PmCapexPlan.version)).where(PmCapexPlan.organization_id == org, PmCapexPlan.fy == body.fy,
+                                                                     PmCapexPlan.plan_type == body.plan_type)) or 0) + 1
+    plan = PmCapexPlan(organization_id=org, fy=body.fy, plan_type=body.plan_type, version=version, name=f"{body.plan_type} {body.fy} v{version}",
+                       status="draft", effective=False, created_by=a.name, remarks=body.remarks.strip())
+    db.add(plan)
+    db.flush()
+    if body.copy_from and body.copy_from != "projects":
+        src = plan_or_404(db, a, body.copy_from)
+        idmap: dict = {}
+        for r in load_rows(db, src.id):
+            row = PmCapexRow(plan_id=plan.id, parent_id=idmap.get(r["parent_id"]), sort=r["sort"], label=r["label"], project_id=r["project_id"],
+                             months=[0.0] * 12 if r["is_group"] else r["months"])
+            db.add(row)
+            db.flush()
+            idmap[r["id"]] = row.id
+    elif body.copy_from == "projects":
+        seed_rows_from_projects(db, a, plan)
+    record(db, request, a.user, "monitoring.capex_plan_created", plan, new=plan_json(plan))
+    return ok(plan_payload(db, a, plan), "Plan version created")
+
+
+@router.get("/plans/{plan_id}")
+def get_plan(plan_id: str, a: Access = Depends(access), db=Depends(get_db, scope="function")):
+    a.need("capex", "view")
+    return ok(plan_payload(db, a, plan_or_404(db, a, plan_id)))
+
+
+@router.put("/plans/{plan_id}/rows")
+def save_rows(plan_id: str, body: RowsIn, request: Request, a: Access = Depends(access), db=Depends(get_db, scope="function")):
+    plan = plan_or_404(db, a, plan_id)
+    a.need("capex", "edit")
+    fy_open_check(db, a, plan.fy)
+    if plan.status == "locked":
+        raise HTTPException(403, "This plan is locked")
+    if plan.status == "approved" and not a.admin:
+        raise HTTPException(403, "Approved plans can only be changed by an administrator")
+    st = settings_of(db, a.user.organization_id)
+    lock = ((plan.plan_type == "BE" and st.lock_be) or (plan.plan_type == "RE" and st.lock_re)) and not a.admin
+    cats = categories(db, a)
+    old = {r["id"]: r for r in load_rows(db, plan_id)}
+    prev_level = -1
+    for i, r in enumerate(body.rows, start=1):
+        if r.level > prev_level + 1:
+            raise HTTPException(422, f"Row {i} ({r.label}) is indented more than one level below the row above")
+        prev_level = r.level
+        if r.project_id and r.project_id not in cats:
+            raise HTTPException(422, f"Row {i}: unknown project")
+        if any(v < 0 for v in r.months):
+            raise HTTPException(422, f"Row {i}: amounts cannot be negative")
+    is_parent = [i + 1 < len(body.rows) and body.rows[i + 1].level > r.level for i, r in enumerate(body.rows)]
+    if not a.admin and R.code("capex", "edit") not in a.role_codes:
+        # Planning rights only (Project Manager / Admin's grant): rows of other projects and group rows stay as they are.
+        sig = lambda rows: sorted((x["label"].strip(), x["project_id"] or "", tuple(round(v, 2) for v in x["months"]))  # noqa: E731
+                                  for x in rows if not (x["project_id"] and a.plans(x["project_id"])))
+        before = sig([{"label": o["label"], "project_id": o["project_id"], "months": [0.0] * 12 if o["is_group"] else o["months"]} for o in old.values()])
+        after = sig([{"label": r.label, "project_id": r.project_id, "months": [0.0] * 12 if is_parent[i] else r.months} for i, r in enumerate(body.rows)])
+        if before != after:
+            raise HTTPException(403, "You can change only the rows of the projects you manage or were given planning access to")
+    if lock:
+        for i, r in enumerate(body.rows):
+            o = old.get(r.id) if r.id else None
+            proj = r.project_id or (o["project_id"] if o else None)
+            if proj and cats.get(proj) == "Plant Level AMR":
+                before = o["months"] if o else [0.0] * 12
+                if [round(x, 2) for x in r.months] != [round(x, 2) for x in before] and not is_parent[i]:
+                    raise HTTPException(403, f"{plan.plan_type} entries for Plant Level AMR projects are locked (row: {r.label})")
+    for row in db.scalars(select(PmCapexRow).where(PmCapexRow.plan_id == plan_id, PmCapexRow.parent_id.is_(None))):
+        db.delete(row)  # children follow (ON DELETE CASCADE)
+    db.flush()
+    db.expire_all()
+    plan = plan_or_404(db, a, plan_id)
+    stack: list[tuple[int, str]] = []
+    for i, r in enumerate(body.rows):
+        while stack and stack[-1][0] >= r.level:
+            stack.pop()
+        row = PmCapexRow(plan_id=plan_id, parent_id=stack[-1][1] if stack else None, sort=i, label=r.label.strip(), project_id=r.project_id,
+                         months=[0.0] * 12 if is_parent[i] else [round(v, 2) for v in r.months])
+        db.add(row)
+        db.flush()
+        stack.append((r.level, row.id))
+    if plan.effective:
+        sync_summary(db, plan)
+    record(db, request, a.user, "monitoring.capex_rows_saved", plan, new={"rows": len(body.rows)})
+    return ok(plan_payload(db, a, plan), "Plan saved")
+
+
+def _status_change(db, request, a: Access, plan: PmCapexPlan, action: str):
+    record(db, request, a.user, f"monitoring.capex_plan_{action}", plan, new=plan_json(plan))
+    return ok(plan_payload(db, a, plan))
+
+
+@router.post("/plans/{plan_id}/approve")
+def approve(plan_id: str, request: Request, a: Access = Depends(access), db=Depends(get_db, scope="function")):
+    plan = plan_or_404(db, a, plan_id)
+    a.need("capex", "approve")
+    if plan.status != "draft":
+        raise HTTPException(400, "Only draft plans can be approved")
+    if not db.scalar(select(PmCapexRow.id).where(PmCapexRow.plan_id == plan_id).limit(1)):
+        raise HTTPException(400, "The plan has no rows")
+    plan.status, plan.approved_by, plan.approved_at = "approved", a.name, datetime.now(timezone.utc)
+    db.flush()
+    r = _status_change(db, request, a, plan, "approved")
+    r["message"] = "Plan approved"
+    return r
+
+
+@router.post("/plans/{plan_id}/effective")
+def make_effective(plan_id: str, request: Request, a: Access = Depends(access), db=Depends(get_db, scope="function")):
+    plan = plan_or_404(db, a, plan_id)
+    a.need("capex", "approve")
+    if plan.status not in ("approved", "locked"):
+        raise HTTPException(400, "Approve the plan before making it effective")
+    for other in db.scalars(select(PmCapexPlan).where(PmCapexPlan.organization_id == plan.organization_id, PmCapexPlan.fy == plan.fy,
+                                                      PmCapexPlan.plan_type == plan.plan_type)):
+        other.effective = False
+    plan.effective = True
+    db.flush()
+    sync_summary(db, plan)
+    r = _status_change(db, request, a, plan, "effective")
+    r["message"] = "Plan is now effective"
+    return r
+
+
+@router.post("/plans/{plan_id}/lock")
+def lock_plan(plan_id: str, request: Request, a: Access = Depends(access), db=Depends(get_db, scope="function")):
+    plan = plan_or_404(db, a, plan_id)
+    if not a.admin:
+        raise HTTPException(403, "Only an administrator can lock plans")
+    if plan.status != "approved":
+        raise HTTPException(400, "Only approved plans can be locked")
+    plan.status = "locked"
+    db.flush()
+    r = _status_change(db, request, a, plan, "locked")
+    r["message"] = "Plan locked"
+    return r
+
+
+@router.post("/plans/{plan_id}/unlock")
+def unlock_plan(plan_id: str, request: Request, a: Access = Depends(access), db=Depends(get_db, scope="function")):
+    plan = plan_or_404(db, a, plan_id)
+    if not a.admin:
+        raise HTTPException(403, "Only an administrator can unlock plans")
+    if plan.status == "locked":
+        plan.status = "approved"
+        db.flush()
+    r = _status_change(db, request, a, plan, "unlocked")
+    r["message"] = "Plan unlocked"
+    return r
+
+
+@router.delete("/plans/{plan_id}")
+def delete_plan(plan_id: str, request: Request, a: Access = Depends(access), db=Depends(get_db, scope="function")):
+    plan = plan_or_404(db, a, plan_id)
+    a.need("capex", "delete")
+    if plan.status != "draft" or plan.effective:
+        raise HTTPException(400, "Only draft, non-effective plans can be deleted")
+    old = plan_json(plan)
+    db.delete(plan)
+    db.flush()
+    record(db, request, a.user, "monitoring.capex_plan_deleted", db.get(Organization, a.user.organization_id), old=old)
+    return ok({"ok": True}, "Plan deleted")
+
+
+# ------------------------------------------------------------------ actual expenditure
+class ActualsIn(Input):
+    fy: str = Field(pattern=r"^\d{4}-\d{2}$")
+    project_id: str
+    months: list[float] = Field(min_length=12, max_length=12)
+
+
+def locked_months(db, a: Access, fy: str, cat: str | None) -> list[int]:
+    st = settings_of(db, a.user.organization_id)
+    if a.admin or not st.lock_backdated or cat != "Plant Level AMR":
+        return []
+    if a.today > R.fy_end(fy):
+        return list(range(12))
+    if a.today < R.fy_start(fy):
+        return []
+    return list(range(R.month_index(a.today)))
+
+
+@router.get("/actuals")
+def get_actuals(fy: str | None = None, a: Access = Depends(access), db=Depends(get_db, scope="function")):
+    a.need("capex", "view")
+    fy = fy or R.fy_short(a.today)
+    port = {p.id: (p, m, s) for p, m, s in portfolio(db, a)}
+    data: dict[str, list[float]] = {}
+    for r in db.scalars(select(PmCapexActual).where(PmCapexActual.fy == fy, PmCapexActual.project_id.in_(set(port) or {""}))):
+        data.setdefault(r.project_id, [0.0] * 12)[r.m] = f(r.amount)
+    rows = []
+    for c in db.scalars(select(PmCapex).where(PmCapex.fy == fy, PmCapex.project_id.in_(set(port) or {""}))):
+        p, m, s = port[c.project_id]
+        months = data.get(p.id, [0.0] * 12)
+        # 2026-11-20: actuals are entered by Project Finance; Monitoring shows them read-only.
+        rows.append({"project_id": p.id, "code": s["displayNo"], "name": p.name, "category": s["category"], "months": months,
+                     "total": round(sum(months), 2), "canEdit": False, "lockedMonths": list(range(12))})
+    rows.sort(key=lambda x: x["code"])
+    return ok({"fy": fy, "months": [R.fy_month_label(fy, m) for m in range(12)], "rows": rows,
+               "source": "Entered by Project Finance (Project Finance → CAPEX Actuals)"})
+
+
+@router.put("/actuals")
+def save_actuals(body: ActualsIn, request: Request, a: Access = Depends(access), db=Depends(get_db, scope="function")):
+    raise HTTPException(403, "CAPEX actuals are entered by Project Finance (Project Finance → CAPEX Actuals)")
+    p, pm = get_pair(db, a, body.project_id)
+    a.need_on(p.id, "capex", "edit")
+    fy_open_check(db, a, body.fy)
+    if any(v < 0 for v in body.months):
+        raise HTTPException(422, "Amounts cannot be negative")
+    if R.fy_start(body.fy) > a.today and any(body.months):
+        raise HTTPException(422, "Actuals cannot be entered for a future financial year")
+    cat = categories(db, a).get(p.id)
+    old = [0.0] * 12
+    rows = {r.m: r for r in db.scalars(select(PmCapexActual).where(PmCapexActual.project_id == p.id, PmCapexActual.fy == body.fy))}
+    for m, r in rows.items():
+        old[m] = f(r.amount)
+    for m in locked_months(db, a, body.fy, cat):
+        if round(body.months[m], 2) != round(old[m], 2):
+            raise HTTPException(403, f"Backdated actual for {R.fy_month_label(body.fy, m)} is locked (Plant Level AMR)")
+    for m, v in enumerate(body.months):
+        row = rows.get(m) or PmCapexActual(project_id=p.id, fy=body.fy, m=m)
+        db.add(row)
+        row.amount, row.updated_by = D(v), a.name
+    summary = db.get(PmCapex, (p.id, body.fy)) or PmCapex(project_id=p.id, fy=body.fy, be=Decimal(0), re=Decimal(0), actual=Decimal(0))
+    db.add(summary)
+    summary.actual = D(sum(body.months))
+    db.flush()
+    record(db, request, a.user, "monitoring.capex_actuals_saved", p, new={"fy": body.fy, "total_cr": round(sum(body.months), 2)})
+    r = get_actuals(body.fy, a, db)
+    r["message"] = f"Actuals saved for {pm.po_no if (pm.po_no and p.loa_date and p.start_date) else (pm.pr_no or pm.project_no)}"
+    return r

@@ -1,0 +1,36 @@
+/* Two-panel sign-in: company experience (left) and secure sign-in (right). */
+.signin{min-height:100vh;display:grid;grid-template-columns:minmax(0,1.1fr) minmax(380px,1fr);background:#f4f6f9}
+.signin-brand{position:relative;display:flex;flex-direction:column;justify-content:space-between;gap:32px;padding:40px 48px;color:#fff;
+  background:linear-gradient(150deg,var(--login-accent,#0f2a4a),var(--login-primary,#1b4f9c));background-size:cover;background-position:center}
+.signin-brand::before{content:"";position:absolute;inset:0 0 auto;height:4px;background:var(--login-primary,#1b4f9c);filter:brightness(1.4)}
+.signin-brand-logo{background:#fff;border-radius:12px;padding:10px 14px;width:max-content;max-width:260px;box-shadow:0 6px 20px #00000026}
+.signin-brand-logo img{display:block;height:64px;max-width:230px;object-fit:contain}
+.signin-brand-text{max-width:560px}
+.signin-product{display:inline-block;font-size:13px;letter-spacing:1px;text-transform:uppercase;font-weight:700;opacity:.85;border-bottom:2px solid currentColor;padding-bottom:4px}
+.signin-brand-text h1{font-size:clamp(26px,3vw,40px);line-height:1.15;margin:16px 0 12px;color:#fff}
+.signin-brand-text p{font-size:17px;line-height:1.6;opacity:.92;margin:0}
+.signin-brand-org{font-size:13px;opacity:.75}
+.signin-panel{display:flex;flex-direction:column;justify-content:center;padding:32px clamp(16px,5vw,64px)}
+.signin-card{width:100%;max-width:420px;margin:0 auto;background:#fff;border:1px solid #e1e7ef;border-radius:14px;padding:28px;box-shadow:0 10px 30px #0f2a4a12}
+.signin-card h2{margin:0 0 4px}
+.signin-card form{display:grid;gap:14px;margin-top:16px}
+.signin-row{display:flex;justify-content:space-between;align-items:center;margin-top:-6px}
+.signin-captcha{display:grid;grid-template-columns:auto auto 1fr;gap:8px;align-items:center;border:1px dashed #c9d3e0;border-radius:8px;padding:8px}
+.signin-captcha img{height:48px;border-radius:4px}
+.signin-sso{display:grid;gap:6px;margin-top:18px;padding-top:14px;border-top:1px solid #edf1f6}
+.signin-sso>span{font-size:12px;color:#64758b;text-transform:uppercase;letter-spacing:.8px}
+.signin-secure{display:flex;gap:6px;align-items:center;font-size:12px;color:#64758b;margin:14px 0 0}
+.signin-company{font-size:12px;color:#64758b;margin:6px 0 0}
+.signin .app-footer{max-width:520px;margin-left:auto;margin-right:auto;width:100%}
+@media (max-width:900px){
+  .signin{grid-template-columns:1fr}
+  .signin-brand{padding:20px 16px;gap:12px;flex-direction:row;align-items:center;flex-wrap:wrap}
+  .signin-brand-logo{padding:6px 10px}
+  .signin-brand-logo img{height:40px}
+  .signin-brand-text h1{font-size:20px;margin:6px 0 4px}
+  .signin-brand-text p{font-size:14px}
+  .signin-brand-org{display:none}
+  .signin-panel{padding:20px 16px}
+  .signin-card{padding:20px}
+}
+.signin-brand-initials{display:block;font-weight:800;font-size:22px;color:#0f2a4a;padding:12px 6px}

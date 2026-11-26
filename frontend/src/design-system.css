@@ -1,0 +1,1104 @@
+/*
+ * Corporate design system layer.
+ *
+ * Loaded after styles.css and wins over it (and over the lazily loaded module
+ * stylesheets) so every screen shares one look:
+ *   - flat white surfaces on a light grey canvas, hairline borders, no gradients
+ *   - deep navy for structure, a single corporate blue for actions and selection
+ *   - green / amber / red only where they carry status meaning
+ *   - small radii, no decorative artwork, no hover motion
+ *
+ * Keep the palette in step with the MUI theme in main.tsx and the chart
+ * colours in theme/chartColors.ts.
+ */
+:root {
+  --ds-canvas: #f3f5f8;
+  --ds-surface: #ffffff;
+  --ds-surface-muted: #f8f9fb;
+  --ds-header: #f1f4f8;
+  --ds-border: #dce1e8;
+  --ds-border-strong: #c3cbd6;
+  --ds-navy: #0f2a4a;
+  --ds-navy-deep: #0b2038;
+  --ds-primary: #1b4f9c;
+  --ds-primary-hover: #163f7d;
+  --ds-primary-soft: #e9eff8;
+  --ds-text: #1a2533;
+  --ds-text-muted: #5b6776;
+  --ds-success: #1e7145;
+  --ds-success-soft: #e6f2ec;
+  --ds-warning: #8f5a00;
+  --ds-warning-soft: #fcf3e0;
+  --ds-danger: #b3261e;
+  --ds-danger-soft: #fbeae8;
+  --ds-neutral-soft: #eef1f5;
+  --ds-radius: 6px;
+  --ds-radius-sm: 4px;
+  --ds-shadow: 0 1px 2px rgba(15, 42, 74, 0.05);
+  --ds-shadow-raised: 0 12px 32px rgba(15, 42, 74, 0.18);
+  --ds-font: "Inter", "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
+
+  /* Legacy variables used by styles.css. */
+  --ink: var(--ds-text);
+  --blue: var(--ds-primary);
+  --blue-2: var(--ds-primary);
+  --line: var(--ds-border);
+
+  font-family: var(--ds-font);
+  color: var(--ds-text);
+  background: var(--ds-canvas);
+}
+
+/* ---------- Base ---------- */
+body,
+.shell,
+.app-shell,
+.main-shell {
+  background: var(--ds-canvas) !important;
+  color: var(--ds-text);
+  font-family: var(--ds-font);
+}
+h1,
+h2,
+h3,
+h4 {
+  color: var(--ds-navy);
+  font-family: var(--ds-font) !important;
+}
+h1 {
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.page-heading h1,
+.enterprise-heading h1,
+.kpa-library-title h1 {
+  font-weight: 600 !important;
+  letter-spacing: -0.01em !important;
+  color: var(--ds-navy) !important;
+}
+h2 {
+  font-weight: 600;
+  letter-spacing: -0.005em;
+}
+a {
+  color: var(--ds-primary);
+}
+.muted {
+  color: var(--ds-text-muted);
+}
+.eyebrow,
+.page-heading .eyebrow {
+  color: var(--ds-text-muted) !important;
+  font-size: 10.5px !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.08em !important;
+  text-transform: uppercase;
+}
+.numeric {
+  font-variant-numeric: tabular-nums;
+}
+.loading {
+  color: var(--ds-text-muted);
+}
+.footer {
+  border-top-color: var(--ds-border);
+  color: var(--ds-text-muted);
+}
+
+/* ---------- Navigation ---------- */
+.sidebar {
+  background: var(--ds-navy) !important;
+  box-shadow: none !important;
+  border-right: 1px solid var(--ds-navy-deep);
+  color: #c9d3e0;
+}
+.sidebar::after {
+  display: none !important;
+}
+.sidebar > .plant-brand {
+  padding-bottom: 14px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+.sidebar .plant-brand-logo {
+  border-radius: 3px;
+}
+.sidebar .plant-brand-text strong {
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.sidebar .plant-brand-text > span {
+  color: #9fb0c5;
+}
+.sidebar .workspace-label {
+  color: #8497b0;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+}
+.sidebar nav {
+  scrollbar-color: #3b536f transparent;
+}
+.sidebar nav a,
+.sidebar .nav-category-toggle {
+  color: #c9d3e0;
+  border-radius: var(--ds-radius-sm) !important;
+  transition: background-color 0.12s, color 0.12s !important;
+}
+.sidebar nav a:hover,
+.sidebar .nav-category-toggle:hover {
+  background: rgba(255, 255, 255, 0.07) !important;
+  color: #fff;
+  transform: none !important;
+}
+.sidebar .nav-category-toggle.current {
+  background: transparent !important;
+  box-shadow: none !important;
+  color: #fff;
+  font-weight: 600;
+}
+.sidebar .nav-category-toggle.current:hover {
+  background: rgba(255, 255, 255, 0.07) !important;
+}
+.sidebar nav a.active {
+  background: rgba(255, 255, 255, 0.12) !important;
+  box-shadow: inset 3px 0 0 #6ea2e6 !important;
+  color: #fff;
+  font-weight: 600;
+}
+.nav-children {
+  border-left-color: rgba(255, 255, 255, 0.14);
+}
+.nav-group-title {
+  color: #8497b0;
+}
+.collapsed .nav-group,
+.nav-group,
+.sidebar-bottom {
+  border-color: rgba(255, 255, 255, 0.1);
+}
+.mobile-open .mobile-nav-backdrop {
+  background: rgba(11, 32, 56, 0.5);
+}
+
+/* ---------- Top bar ---------- */
+.topbar {
+  background: var(--ds-surface) !important;
+  border-bottom: 1px solid var(--ds-border) !important;
+  box-shadow: none !important;
+}
+.topbar a {
+  color: var(--ds-text);
+}
+.topbar small {
+  color: var(--ds-text-muted);
+}
+.topbar .header-title {
+  color: var(--ds-navy);
+  font-weight: 600;
+}
+.topbar .header-select .MuiOutlinedInput-root {
+  box-shadow: none !important;
+}
+.topbar > .topbar-page-context {
+  border-left: 1px solid var(--ds-border-strong);
+  padding-left: 14px;
+}
+.topbar-page-context span {
+  color: var(--ds-text-muted);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.topbar-page-context strong {
+  color: var(--ds-navy);
+  font-size: 16px;
+  font-weight: 600;
+}
+.topbar-page-context small {
+  color: var(--ds-text-muted);
+}
+.topbar .MuiButton-root strong {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ds-text);
+}
+/* Keep the signed-in name and designation on one line each, whatever their length. */
+.topbar .MuiButton-root > span:not([class]) {
+  min-width: 0;
+  max-width: 240px;
+}
+.topbar .MuiButton-root > span:not([class]) strong,
+.topbar .MuiButton-root > span:not([class]) small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.topbar > div:last-child {
+  flex-shrink: 0;
+}
+.environment-tag {
+  border-color: var(--ds-border);
+  color: var(--ds-text-muted);
+}
+
+/* ---------- Page headers ---------- */
+.page-heading,
+.page-heading:not(.kpa-library-hero),
+.kpa-library-hero,
+.employee-list-heading,
+.project-master-hero.page-heading,
+.admin-dash-header,
+.hod-header,
+.individual-welcome,
+.enterprise-banner {
+  background: var(--ds-surface) !important;
+  background-image: none !important;
+  border: 1px solid var(--ds-border) !important;
+  border-radius: var(--ds-radius) !important;
+  box-shadow: var(--ds-shadow) !important;
+  color: var(--ds-text);
+}
+.kpa-library-hero,
+.employee-list-heading,
+.project-master-hero.page-heading,
+.project-master-hero.page-heading.heading-moved {
+  min-height: 0 !important;
+}
+.kpa-library-hero {
+  padding: 16px 20px !important;
+}
+.employee-list-heading {
+  padding: 10px 14px !important;
+}
+.project-master-hero.page-heading {
+  padding: 10px 14px !important;
+}
+.kpa-library-hero::after,
+.kpa-library-card::after,
+.employee-list-heading::after,
+.project-master-hero::after,
+.enterprise-banner::after {
+  display: none !important;
+}
+
+/* Decorative hero artwork and gradient icon tiles are not part of the corporate look. */
+.kpa-library-hero-art,
+.employee-list-hero-art,
+.project-master-hero-art,
+.employee-list-hero-icon,
+.project-master-hero-icon,
+.welcome-art {
+  display: none !important;
+}
+.project-master-hero.page-heading > .MuiButton-root,
+.project-master-hero.page-heading.heading-moved > .MuiButton-root {
+  margin-left: auto;
+  box-shadow: none !important;
+}
+.kpa-library-title-icon,
+.kpa-library-empty-icon,
+.organisation-heading-icon,
+.module-icon {
+  background: var(--ds-primary-soft) !important;
+  color: var(--ds-primary) !important;
+  border-radius: var(--ds-radius) !important;
+  box-shadow: none !important;
+}
+.kpa-library-title-icon svg,
+.organisation-heading-icon svg {
+  color: var(--ds-primary) !important;
+}
+.kpa-library-title h1 {
+  font-size: 22px !important;
+}
+.kpa-library-title p,
+.kpa-library-hero .eyebrow {
+  color: var(--ds-text-muted) !important;
+}
+.enterprise-banner {
+  border-left: 3px solid var(--ds-navy) !important;
+}
+.enterprise-banner h2 {
+  color: var(--ds-navy);
+  font-size: 19px;
+}
+.enterprise-banner p,
+.enterprise-banner small,
+.enterprise-banner .eyebrow {
+  color: var(--ds-text-muted) !important;
+}
+.banner-year {
+  color: var(--ds-navy);
+  font-weight: 600;
+}
+.welcome-card {
+  background: var(--ds-surface);
+  border-color: var(--ds-border);
+  border-radius: var(--ds-radius);
+}
+.welcome-card p,
+.welcome-card .eyebrow {
+  color: var(--ds-text-muted);
+}
+
+/* ---------- Cards and panels ---------- */
+.content-card,
+.table-panel,
+.password-page,
+.overview-card,
+.role-grid > div {
+  background: var(--ds-surface) !important;
+  border: 1px solid var(--ds-border) !important;
+  border-radius: var(--ds-radius) !important;
+  box-shadow: var(--ds-shadow) !important;
+}
+.content-card:hover {
+  box-shadow: var(--ds-shadow) !important;
+}
+.overview-card {
+  color: var(--ds-text);
+}
+.overview-card:hover {
+  border-color: var(--ds-primary) !important;
+  transform: none !important;
+}
+.overview-card h3 {
+  color: var(--ds-navy);
+}
+.overview-card p,
+.card-arrow {
+  color: var(--ds-text-muted);
+}
+.section-heading h2,
+.dashboard-section > .section-heading h2 {
+  color: var(--ds-text-muted);
+}
+.phase-note {
+  border-left-color: var(--ds-border-strong);
+  color: var(--ds-text-muted);
+}
+.phase-note strong {
+  color: var(--ds-text);
+}
+.details,
+.evidence-section,
+.module-fields,
+.kpa-save-footer,
+.detail-list > div {
+  border-color: var(--ds-border) !important;
+}
+.record-context {
+  background: var(--ds-surface-muted);
+  border-left: 3px solid var(--ds-primary);
+  border-radius: var(--ds-radius-sm);
+}
+.workflow-event {
+  border-left-color: var(--ds-primary);
+}
+.evidence-row {
+  border-color: var(--ds-border);
+  border-radius: var(--ds-radius-sm);
+}
+.evidence-row small,
+.workflow-event small {
+  color: var(--ds-text-muted);
+}
+.evidence-drop {
+  border: 1px dashed var(--ds-border-strong) !important;
+  border-radius: var(--ds-radius) !important;
+  background: var(--ds-surface-muted) !important;
+  color: var(--ds-text-muted);
+}
+.import-preview {
+  background: var(--ds-surface-muted);
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-sm);
+}
+.module-status {
+  background: var(--ds-primary-soft);
+  color: var(--ds-primary);
+  border-radius: var(--ds-radius-sm);
+  font-weight: 600;
+}
+.module-status.pending {
+  background: var(--ds-warning-soft);
+  color: var(--ds-warning);
+}
+.module-empty,
+.module-steps,
+.empty {
+  color: var(--ds-text-muted);
+}
+.module-empty h3,
+.empty h3 {
+  color: var(--ds-text);
+}
+.org-chart {
+  border-color: var(--ds-border);
+  border-radius: var(--ds-radius);
+}
+.org-tree ul {
+  border-top-color: var(--ds-border-strong);
+}
+.org-node {
+  background: var(--ds-surface);
+  border-color: var(--ds-border-strong);
+  border-top: 3px solid var(--ds-navy);
+  border-radius: var(--ds-radius-sm);
+}
+.org-node small {
+  color: var(--ds-text-muted);
+}
+.org-node button {
+  color: var(--ds-primary);
+}
+.org-node.highlight {
+  outline: 2px solid var(--ds-primary);
+}
+
+/* ---------- Summary / KPI tiles ---------- */
+.employee-stat,
+.project-master-stat,
+.organisation-summary-card,
+.enterprise-stat,
+.enterprise-stat:nth-child(n) {
+  background: var(--ds-surface) !important;
+  background-image: none !important;
+  border: 1px solid var(--ds-border) !important;
+  border-radius: var(--ds-radius) !important;
+  box-shadow: var(--ds-shadow) !important;
+}
+.employee-stat-icon,
+.project-master-stat > span,
+.organisation-summary-icon {
+  background: var(--ds-primary-soft) !important;
+  color: var(--ds-primary) !important;
+  border-radius: var(--ds-radius) !important;
+  width: 42px !important;
+  height: 42px !important;
+}
+.employee-stat-icon svg,
+.project-master-stat svg,
+.organisation-summary-icon svg {
+  width: 21px !important;
+  height: 21px !important;
+}
+.enterprise-stat svg,
+.enterprise-stat:nth-child(n) svg,
+.project-summary svg {
+  color: var(--ds-primary) !important;
+}
+.employee-stat small,
+.project-master-stat small,
+.organisation-summary-card small,
+.enterprise-stat span {
+  color: var(--ds-text-muted) !important;
+  font-size: 11px !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.02em;
+}
+.employee-stat strong,
+.project-master-stat strong,
+.organisation-summary-card strong,
+.enterprise-stat strong,
+.metric-grid strong,
+.donut-total strong,
+.donut-empty strong {
+  color: var(--ds-navy) !important;
+  font-weight: 600 !important;
+  font-variant-numeric: tabular-nums;
+}
+.organisation-summary-card em {
+  color: var(--ds-success);
+  font-weight: 600;
+}
+.employee-stat-button:hover,
+.employee-stat-button:focus-visible,
+.project-master-stat:hover {
+  border-color: var(--ds-primary) !important;
+  box-shadow: var(--ds-shadow) !important;
+  transform: none !important;
+}
+.employee-stat-button.is-filtered,
+.project-master-stat.is-active {
+  border-color: var(--ds-primary) !important;
+  box-shadow: inset 0 0 0 1px var(--ds-primary) !important;
+}
+.project-master-stat:focus-visible {
+  outline: 2px solid var(--ds-primary);
+}
+.employee-stat-chevron {
+  color: var(--ds-text-muted);
+}
+.employee-designation-list > strong {
+  color: var(--ds-navy);
+}
+.employee-designation-list > button {
+  color: var(--ds-text);
+  border-radius: var(--ds-radius-sm);
+}
+.employee-designation-list > button:hover,
+.employee-designation-list > button:focus-visible {
+  background: var(--ds-header);
+}
+.employee-designation-list > button.selected {
+  background: var(--ds-primary-soft);
+  color: var(--ds-primary);
+  font-weight: 600;
+}
+.employee-designation-list > span {
+  color: var(--ds-text-muted);
+}
+.status-meter .MuiLinearProgress-root {
+  background: var(--ds-neutral-soft);
+}
+.project-summary {
+  border-bottom-color: var(--ds-border);
+}
+.project-summary strong {
+  color: var(--ds-navy);
+}
+.project-summary small,
+.donut-total small,
+.donut-empty {
+  color: var(--ds-text-muted);
+}
+.donut-empty {
+  border-color: var(--ds-neutral-soft);
+}
+
+/* ---------- Tables ---------- */
+.MuiTableHead-root,
+.preview-table th,
+.kpa-library-table thead th,
+.project-master-table th,
+.employee-list-table thead,
+.employee-list-table thead th,
+.monthly-kpa-table thead th,
+.kpa-matrix thead th,
+.annual-kpa-table thead th,
+.annual-kpa-table thead .freeze-kpa,
+.annual-kpa-table thead .freeze-uom {
+  background: var(--ds-header) !important;
+  background-image: none !important;
+  color: var(--ds-navy) !important;
+}
+.MuiTableCell-head,
+.preview-table th,
+.kpa-library-table thead th,
+.project-master-table th,
+.employee-list-table .MuiTableCell-head,
+.monthly-kpa-table thead th,
+.kpa-matrix thead th,
+.annual-kpa-table thead th {
+  font-weight: 600 !important;
+  border-bottom: 1px solid var(--ds-border-strong) !important;
+}
+.kpa-library-table thead th:first-child,
+.kpa-library-table thead th:last-child {
+  border-radius: 0 !important;
+}
+.kpa-table-heading,
+.kpa-table-heading svg {
+  color: var(--ds-navy);
+}
+.MuiTableCell-root,
+.preview-table td,
+.monthly-kpa-table th,
+.monthly-kpa-table td,
+.kpa-matrix th,
+.kpa-matrix td,
+.annual-kpa-table th,
+.annual-kpa-table td {
+  border-color: var(--ds-border) !important;
+}
+.MuiTableCell-body,
+.employee-list-table .MuiTableCell-body,
+.project-master-table td,
+.kpa-library-table tbody td {
+  color: var(--ds-text) !important;
+}
+.kpa-matrix-scroll,
+.annual-kpa-scroll {
+  border-color: var(--ds-border);
+  border-radius: var(--ds-radius);
+}
+.employee-list-table {
+  border-radius: var(--ds-radius) !important;
+  box-shadow: var(--ds-shadow) !important;
+}
+.employee-list-table .MuiTableBody-root .MuiTableRow-root:nth-child(even),
+.project-master-table tbody tr:nth-child(even) {
+  background: var(--ds-surface-muted) !important;
+}
+.preview-table tbody tr:hover,
+.kpa-matrix tbody tr:hover td,
+.MuiTableBody-root .MuiTableRow-root:hover,
+.project-master-table tbody tr:hover {
+  background: var(--ds-header) !important;
+}
+.kpa-library-table tbody tr.is-selected {
+  background: var(--ds-primary-soft) !important;
+}
+.monthly-kpa-table small,
+.annual-kpa-table small,
+.kpa-matrix small {
+  color: var(--ds-text-muted);
+}
+.monthly-kpa-table .kpa-edit-trigger:hover,
+.monthly-kpa-table .kpa-edit-trigger:focus-visible {
+  background: var(--ds-primary-soft);
+  outline: 2px solid var(--ds-primary);
+}
+.employee-avatar,
+.employee-list-table tr:nth-child(n) .employee-avatar {
+  background: var(--ds-neutral-soft) !important;
+  color: var(--ds-navy) !important;
+  font-weight: 600;
+}
+.employee-list-table .MuiTableCell-body:last-child .MuiButton-root,
+.project-master-actions .MuiIconButton-root,
+.project-master-actions .MuiIconButton-root:nth-child(n) {
+  border: 1px solid var(--ds-border-strong) !important;
+  border-radius: var(--ds-radius-sm) !important;
+  background: var(--ds-surface) !important;
+  color: var(--ds-primary) !important;
+  font-weight: 600;
+}
+.employee-list-table .MuiTableCell-body:last-child .MuiIconButton-root,
+.project-master-actions .MuiIconButton-root.MuiIconButton-colorError {
+  border: 1px solid var(--ds-border-strong) !important;
+  border-radius: var(--ds-radius-sm) !important;
+  background: var(--ds-surface) !important;
+  color: var(--ds-danger) !important;
+}
+.project-master-name strong {
+  font-weight: 600;
+}
+.project-master-empty,
+.kpa-library-loading {
+  color: var(--ds-text-muted);
+}
+.project-progress:before {
+  background: var(--ds-neutral-soft);
+}
+.project-progress i {
+  background: var(--ds-primary) !important;
+}
+.project-master-form .project-form-section {
+  border-left: 3px solid var(--ds-navy);
+  border-radius: var(--ds-radius-sm);
+  background: var(--ds-header);
+  color: var(--ds-navy);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  font-size: 11px;
+}
+.kpa-library-empty h2 {
+  color: var(--ds-navy);
+  font-weight: 600;
+}
+.kpa-library-empty p,
+.kpa-search-icon,
+.search-icon {
+  color: var(--ds-text-muted);
+}
+
+/* ---------- Status chips ---------- */
+.MuiChip-root {
+  border-radius: var(--ds-radius-sm) !important;
+  font-weight: 600 !important;
+}
+.MuiChip-root.project-category-capital,
+.MuiChip-root.project-category-revenue,
+.MuiChip-root.project-category-pellet-plant,
+.MuiChip-root.project-category-coke-oven,
+.MuiChip-root.project-status-not-scheduled {
+  background: var(--ds-neutral-soft) !important;
+  color: #33465c !important;
+}
+.MuiChip-root.project-status-completed,
+.MuiChip-root.project-status-ongoing {
+  background: var(--ds-success-soft) !important;
+  color: var(--ds-success) !important;
+}
+.MuiChip-root.project-status-in-progress,
+.MuiChip-root.project-status-formulation {
+  background: var(--ds-primary-soft) !important;
+  color: var(--ds-primary) !important;
+}
+.MuiChip-root.project-status-tendering,
+.MuiChip-root.project-status-delayed-year,
+.MuiChip-root.project-status-delayed-year- {
+  background: var(--ds-warning-soft) !important;
+  color: var(--ds-warning) !important;
+}
+
+/* ---------- Buttons ---------- */
+.MuiButton-root {
+  border-radius: var(--ds-radius-sm) !important;
+  font-weight: 600 !important;
+  letter-spacing: 0 !important;
+  transition: background-color 0.12s, border-color 0.12s, color 0.12s !important;
+}
+.MuiButton-root:hover:not(.Mui-disabled) {
+  transform: none !important;
+  box-shadow: none !important;
+}
+.MuiButton-containedPrimary:not(.Mui-disabled),
+.organisation-primary-actions .MuiButton-contained:not(.Mui-disabled),
+.employee-list-actions .MuiButton-contained:not(.Mui-disabled),
+.kpa-library-actions .MuiButton-containedPrimary:not(.Mui-disabled) {
+  background: var(--ds-primary) !important;
+  background-image: none !important;
+  border: 1px solid var(--ds-primary) !important;
+  color: #fff !important;
+  box-shadow: none !important;
+}
+.MuiButton-containedPrimary:not(.Mui-disabled):hover,
+.organisation-primary-actions .MuiButton-contained:not(.Mui-disabled):hover,
+.employee-list-actions .MuiButton-contained:not(.Mui-disabled):hover,
+.kpa-library-actions .MuiButton-containedPrimary:not(.Mui-disabled):hover {
+  background: var(--ds-primary-hover) !important;
+  border-color: var(--ds-primary-hover) !important;
+}
+.MuiButton-outlinedPrimary:not(.Mui-disabled),
+.employee-list-actions .MuiButton-root:not(.MuiButton-contained):not(.Mui-disabled),
+.kpa-library-actions .MuiButton-root:not(.MuiButton-containedPrimary):not(.Mui-disabled),
+.kpa-library-empty .MuiButton-root:not(.MuiButton-contained):not(.Mui-disabled),
+.organisation-primary-actions .MuiButton-root:not(.MuiButton-contained):not(.Mui-disabled) {
+  background: var(--ds-surface) !important;
+  border: 1px solid var(--ds-border-strong) !important;
+  color: var(--ds-primary) !important;
+  box-shadow: none !important;
+}
+.MuiButton-outlinedPrimary:not(.Mui-disabled):hover,
+.employee-list-actions .MuiButton-root:not(.MuiButton-contained):not(.Mui-disabled):hover,
+.kpa-library-actions .MuiButton-root:not(.MuiButton-containedPrimary):not(.Mui-disabled):hover,
+.organisation-primary-actions .MuiButton-root:not(.MuiButton-contained):not(.Mui-disabled):hover {
+  background: var(--ds-primary-soft) !important;
+  border-color: var(--ds-primary) !important;
+}
+.MuiButton-textPrimary {
+  color: var(--ds-primary);
+}
+.MuiButton-root.kpa-modify-button:not(.Mui-disabled) {
+  background: var(--ds-surface) !important;
+  color: var(--ds-primary) !important;
+}
+.MuiButton-root.kpa-delete-button:not(.Mui-disabled) {
+  background: var(--ds-surface) !important;
+  color: var(--ds-danger) !important;
+}
+.kpa-evidence-actions .MuiIconButton-root,
+.annual-evidence-actions.has-attachments .MuiIconButton-root {
+  color: var(--ds-primary);
+}
+.annual-evidence-actions.has-attachments .MuiIconButton-root {
+  background: var(--ds-primary-soft);
+}
+
+/* ---------- Form controls, tabs, alerts, dialogs ---------- */
+.MuiOutlinedInput-root {
+  border-radius: var(--ds-radius-sm) !important;
+  background: var(--ds-surface);
+}
+.MuiOutlinedInput-notchedOutline {
+  border-color: var(--ds-border-strong);
+}
+.MuiOutlinedInput-root:hover:not(.Mui-focused):not(.Mui-error) .MuiOutlinedInput-notchedOutline {
+  border-color: #8f9bab;
+}
+.MuiTabs-root {
+  background: var(--ds-surface);
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius);
+}
+.MuiTab-root {
+  text-transform: none !important;
+  font-weight: 600 !important;
+  letter-spacing: 0 !important;
+}
+.MuiAlert-root {
+  border-radius: var(--ds-radius-sm) !important;
+  box-shadow: none !important;
+}
+.MuiPaper-root.MuiMenu-paper,
+.MuiPaper-root.MuiPopover-paper {
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius) !important;
+  box-shadow: 0 6px 20px rgba(15, 42, 74, 0.14) !important;
+}
+.MuiDialog-paper {
+  border: 1px solid var(--ds-border) !important;
+  border-radius: var(--ds-radius) !important;
+  box-shadow: var(--ds-shadow-raised) !important;
+}
+.MuiDialogTitle-root {
+  background: var(--ds-surface) !important;
+  background-image: none !important;
+  border-bottom: 1px solid var(--ds-border) !important;
+  color: var(--ds-navy) !important;
+  font-size: 17px !important;
+  font-weight: 600 !important;
+}
+.MuiDialogContent-root {
+  background: var(--ds-surface) !important;
+  background-image: none !important;
+}
+.MuiDialogActions-root {
+  background: var(--ds-surface-muted) !important;
+  border-top: 1px solid var(--ds-border) !important;
+}
+
+/* ---------- Organisation structure / hierarchy ---------- */
+.organisation-design {
+  background: transparent !important;
+  background-image: none !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+  color: var(--ds-text);
+}
+.organisation-design .page-heading {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+}
+.organisation-design .page-heading p,
+.organisation-mobile-heading p {
+  color: var(--ds-text-muted) !important;
+}
+.organisation-design h1,
+.organisation-design h3,
+.organisation-design h4,
+.organisation-design .chart-title {
+  font-family: var(--ds-font) !important;
+  color: var(--ds-navy) !important;
+}
+.organisation-design .eyebrow {
+  color: var(--ds-text-muted);
+}
+.organisation-command-panel,
+.organisation-design .organisation-command-panel,
+.organisation-design .hierarchy-filters,
+.organisation-design .hierarchy-directory,
+.organisation-design .hierarchy-centre,
+.organisation-design .hierarchy-detail,
+.hierarchy-workspace {
+  background: var(--ds-surface) !important;
+  background-image: none !important;
+  border-color: var(--ds-border) !important;
+  border-radius: var(--ds-radius) !important;
+  box-shadow: none !important;
+}
+.organisation-design .hierarchy-workspace {
+  background: transparent !important;
+}
+.organisation-chart-actions {
+  border-top-color: var(--ds-border);
+}
+.organisation-design .MuiButton-root {
+  border-radius: var(--ds-radius-sm) !important;
+}
+.hierarchy-directory,
+.organisation-design .hierarchy-directory {
+  background: var(--ds-surface) !important;
+}
+.hierarchy-directory h4,
+.hierarchy-directory small,
+.hierarchy-chart-hint,
+.hierarchy-readonly,
+.hierarchy-empty,
+.aor-help,
+.detail-heading span,
+.detail-heading p,
+.hierarchy-detail dt {
+  color: var(--ds-text-muted) !important;
+}
+.hierarchy-directory button:hover {
+  background: var(--ds-header) !important;
+  color: var(--ds-navy) !important;
+}
+.hierarchy-directory button.selected,
+.organisation-design .hierarchy-directory button.selected {
+  background: var(--ds-primary-soft) !important;
+  background-image: none !important;
+  color: var(--ds-primary) !important;
+  border-left: 0 !important;
+  border-radius: var(--ds-radius-sm) !important;
+  box-shadow: inset 3px 0 var(--ds-primary) !important;
+}
+.organisation-design .hierarchy-directory button > span:last-child:not(:first-child) {
+  background: var(--ds-neutral-soft);
+}
+.hierarchy-chart-toolbar,
+.organisation-design .hierarchy-chart-toolbar {
+  background: var(--ds-surface) !important;
+  background-image: none !important;
+  border-color: var(--ds-border) !important;
+}
+.organisation-design .hierarchy-chart-toolbar > span:first-child {
+  color: var(--ds-text-muted);
+}
+.hierarchy-viewport,
+.organisation-design .hierarchy-viewport {
+  background-color: var(--ds-surface-muted) !important;
+  background-image: radial-gradient(#cfd6e0 0.8px, transparent 0.8px) !important;
+  background-size: 20px 20px !important;
+}
+.hierarchy-root-drop {
+  border-color: var(--ds-warning);
+  background: var(--ds-warning-soft);
+  color: var(--ds-warning);
+  border-radius: var(--ds-radius-sm);
+}
+.hierarchy-level-legend {
+  border-top-color: var(--ds-border);
+  color: var(--ds-text-muted);
+}
+.hierarchy-level-legend i {
+  border-radius: 2px;
+}
+/* Employee cards: white, with the level shown by the top rule and avatar only. */
+.employee-hierarchy .person-card,
+.organisation-design .person-card {
+  background: var(--ds-surface) !important;
+  background-image: none !important;
+  border: 1px solid var(--ds-border-strong) !important;
+  border-top: 3px solid var(--level-accent, var(--ds-navy)) !important;
+  border-radius: var(--ds-radius-sm) !important;
+  box-shadow: var(--ds-shadow) !important;
+}
+.employee-hierarchy .person-card:hover {
+  box-shadow: 0 2px 8px rgba(15, 42, 74, 0.12) !important;
+}
+.employee-hierarchy .person-card.selected {
+  outline: 2px solid var(--ds-primary) !important;
+  outline-offset: 2px !important;
+}
+.employee-hierarchy .person-card.drop-target {
+  outline: 2px dashed var(--ds-warning) !important;
+  background: var(--ds-warning-soft) !important;
+}
+.employee-hierarchy .person-avatar,
+.organisation-design .person-avatar {
+  background: var(--level-accent, var(--ds-navy)) !important;
+  background-image: none !important;
+  color: #fff !important;
+  border-radius: var(--ds-radius-sm) !important;
+  box-shadow: none !important;
+}
+.employee-hierarchy .person-main strong {
+  color: var(--ds-text) !important;
+}
+.employee-hierarchy .person-main small,
+.organisation-design .person-main small,
+.employee-hierarchy .person-meta,
+.employee-hierarchy .person-meta span:first-child {
+  color: var(--ds-text-muted) !important;
+}
+.employee-hierarchy .person-footer,
+.organisation-design .person-footer {
+  background: var(--ds-surface-muted) !important;
+  border-top: 1px solid var(--ds-border) !important;
+}
+.employee-hierarchy .person-footer button {
+  color: var(--ds-primary) !important;
+}
+.organisation-design .person-footer button:first-child {
+  background: transparent;
+}
+.employee-hierarchy .person-footer button:hover:not(:disabled) {
+  background: var(--ds-primary-soft) !important;
+}
+.organisation-design .detail-avatar {
+  background: var(--ds-neutral-soft);
+  color: var(--ds-navy);
+  border-radius: var(--ds-radius);
+}
+.aor-heading {
+  border-top-color: var(--ds-border);
+}
+.aor-list > li {
+  border-bottom-color: var(--ds-border);
+}
+.aor-bullet > span {
+  color: var(--ds-text-muted);
+}
+.employee-hierarchy button:focus-visible {
+  outline-color: var(--ds-primary);
+}
+
+/* ---------- Charts ---------- */
+.recharts-cartesian-axis-tick-value {
+  font-size: 11px;
+  fill: var(--ds-text-muted);
+}
+.recharts-cartesian-axis-line,
+.recharts-cartesian-axis-tick-line {
+  stroke: var(--ds-border-strong);
+}
+.recharts-cartesian-grid line {
+  stroke: var(--ds-border);
+}
+.recharts-legend-item-text {
+  font-size: 12px;
+  color: var(--ds-text) !important;
+}
+.recharts-default-tooltip {
+  border: 1px solid var(--ds-border) !important;
+  border-radius: var(--ds-radius-sm);
+  box-shadow: 0 6px 20px rgba(15, 42, 74, 0.14);
+  font-size: 12px;
+}
+
+/* ---------- Public pages ---------- */
+.public-page-brand {
+  color: var(--ds-navy);
+}
+.password-page h1 {
+  font-size: 22px;
+}
+
+/* Account button: name and designation on one line each, shortened with an ellipsis. */
+.account-identity {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  max-width: 340px;
+  line-height: 1.3;
+}
+.account-identity strong,
+.account-identity small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (max-width: 1100px) {
+  .account-identity {
+    display: none;
+  }
+}
+
+/* ---------- Accessibility ---------- */
+a:focus-visible,
+button:focus-visible,
+[role="button"]:focus-visible {
+  outline: 2px solid var(--ds-primary) !important;
+  outline-offset: 2px;
+}
+.sidebar a:focus-visible,
+.sidebar button:focus-visible {
+  outline-color: #9cc0f0 !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation: none !important;
+  }
+}

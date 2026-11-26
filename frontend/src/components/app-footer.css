@@ -1,0 +1,13 @@
+.app-footer{display:flex;flex-direction:column;gap:6px;padding:14px 4px 6px;margin-top:24px;border-top:1px solid #e3e8ef;color:#64758b;font-size:12px}
+.app-footer.compact{margin-top:16px;padding-top:10px}
+.app-footer-powered{display:flex;align-items:center;gap:8px}
+.app-footer-powered.place-center{justify-content:center}
+.app-footer-powered.place-left{justify-content:flex-start}
+.app-footer-powered.place-right{justify-content:flex-end}
+.app-footer-powered img{height:22px;width:auto}
+.app-footer-powered.small{font-size:11px;opacity:.85}
+.app-footer-powered.small img{height:16px}
+.app-footer-powered.full{font-size:13px;font-weight:600;color:#3d4f66}
+.app-footer-links{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 16px}
+.app-footer-links a{color:inherit}
+.app-footer-version{opacity:.8}

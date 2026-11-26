@@ -1,0 +1,45 @@
+/* Organisation chart / employee list view switch, reporting-change form, employee list (2026-11-17). */
+.hierarchy-view-switch { display: inline-flex; gap: 4px; padding: 4px; margin: 8px 0 12px; border-radius: 10px; background: #eef2f7; flex-wrap: wrap; }
+.hierarchy-view-switch button { display: inline-flex; align-items: center; gap: 6px; border: 0; background: transparent; padding: 7px 12px; border-radius: 7px; font: inherit; font-size: 13px; font-weight: 600; color: #475569; cursor: pointer; }
+.hierarchy-view-switch button.active { background: #fff; color: #1d4ed8; box-shadow: 0 1px 3px rgba(15, 23, 42, .12); }
+.hierarchy-view-switch button:disabled { opacity: .5; cursor: not-allowed; }
+.hierarchy-move-form { display: flex; flex-direction: column; gap: 14px; padding-top: 6px; }
+.hierarchy-move-summary { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.hierarchy-move-summary div { border: 1px solid #e2e8f0; border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; background: #f8fafc; }
+.hierarchy-move-summary small { color: #64748b; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
+.hierarchy-move-summary span { color: #64748b; font-size: 12px; }
+.employee-list-filters { display: grid; grid-template-columns: minmax(220px, 2fr) repeat(3, minmax(160px, 1fr)); gap: 10px; }
+.employee-list-count { margin: 10px 0 6px; font-size: 13px; }
+.employee-list-sort { border: 0; background: none; font: inherit; font-weight: 700; display: inline-flex; align-items: center; gap: 4px; cursor: pointer; padding: 0; color: inherit; }
+.employee-list-table tbody tr { cursor: pointer; }
+.employee-list-table tbody tr:hover, .employee-list-table tbody tr:focus-visible { background: #eff6ff; outline: none; }
+@media (max-width: 760px) {
+  .employee-list-filters { grid-template-columns: 1fr; }
+  .hierarchy-move-summary { grid-template-columns: 1fr; }
+  .employee-list-table thead { display: none; }
+  .employee-list-table tr { display: block; border-bottom: 1px solid #e2e8f0; padding: 8px 0; }
+  .employee-list-table td { display: flex; justify-content: space-between; gap: 12px; border: 0 !important; padding: 3px 8px !important; }
+  .employee-list-table td::before { content: attr(data-label); color: #64748b; font-size: 12px; }
+}
+/* Annual KPA Matrix evidence */
+.annual-kpa-evidence-head, .annual-kpa-evidence-cell { text-align: center; min-width: 96px; }
+.annual-no-evidence { display: inline-block; font-size: 10.5px; line-height: 1.2; color: #94a3b8; max-width: 80px; white-space: normal; }
+/* Target Management */
+.target-filters { display: grid; grid-template-columns: minmax(240px, 2fr) minmax(160px, 1fr) minmax(160px, 1fr); gap: 10px; align-items: start; }
+.target-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 16px 0 10px; }
+.target-table td { vertical-align: top; }
+.target-table td .MuiTextField-root { min-width: 140px; }
+.target-table tr.target-dirty { background: #fffbeb; }
+.target-return { display: block; color: #b91c1c; font-size: 12px; margin-top: 4px; max-width: 220px; }
+.target-meta { display: block; font-size: 11px; margin-top: 4px; }
+.target-doc { display: flex; align-items: center; gap: 2px; font-size: 13px; }
+.target-doc span { max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.target-actions { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+.target-note { font-size: 12px; margin-top: 10px; }
+@media (max-width: 760px) {
+  .target-filters { grid-template-columns: 1fr; }
+  .target-table thead { display: none; }
+  .target-table tr { display: block; border-bottom: 1px solid #e2e8f0; padding: 8px 0; }
+  .target-table td { display: flex; justify-content: space-between; gap: 10px; border: 0 !important; padding: 4px 8px !important; }
+  .target-table td::before { content: attr(data-label); color: #64748b; font-size: 12px; flex: none; }
+}

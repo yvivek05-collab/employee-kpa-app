@@ -1,0 +1,30 @@
+.rt-filters { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 12px; }
+.rt-filters .MuiTextField-root { min-width: 170px; width: auto; flex: 0 1 220px; }
+.rt-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
+.rt-table-wrap { overflow-x: auto; border: 1px solid #dbe6f3; border-radius: 10px; }
+.rt-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.rt-table th { background: #f2f7fd; color: #234; text-align: left; font-weight: 600; padding: 8px 10px; border-bottom: 1px solid #dbe6f3; white-space: nowrap; position: sticky; top: 0; }
+.rt-table td { padding: 7px 10px; border-bottom: 1px solid #eef3f9; vertical-align: top; }
+.rt-table tr:hover td { background: #fafcff; }
+.rt-table td.num, .rt-table th.num { text-align: right; white-space: nowrap; }
+.rt-muted { color: #6b7a8c; font-size: 12px; }
+.rt-groups { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px; margin-bottom: 14px; }
+.rt-group { border: 1px solid #dbe6f3; border-radius: 10px; padding: 10px 12px; background: #fff; display: flex; flex-direction: column; gap: 4px; }
+.rt-group.bad { border-color: #f0b4a8; background: #fff8f6; }
+.rt-group.good { border-color: #a8d8b9; background: #f6fcf8; }
+.rt-group strong { font-size: 13px; }
+.rt-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 10px; margin-bottom: 14px; }
+.rt-tile { border: 1px solid #dbe6f3; border-radius: 10px; padding: 10px 12px; background: #fff; }
+.rt-tile b { display: block; font-size: 22px; color: #0b4080; }
+.rt-tile span { font-size: 12px; color: #5a6b7d; }
+.rt-tile.warn b { color: #b45309; }
+.rt-tile.bad b { color: #b91c1c; }
+.rt-section { margin-top: 18px; }
+.rt-section h3 { margin: 0 0 8px; font-size: 15px; display: flex; align-items: center; gap: 8px; }
+.rt-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; margin-top: 6px; }
+.rt-form .wide { grid-column: 1 / -1; }
+.rt-warn-list { margin: 6px 0 0 18px; padding: 0; }
+@media (max-width: 640px) {
+  .rt-filters .MuiTextField-root { min-width: 100%; }
+  .rt-actions { margin-left: 0; }
+}

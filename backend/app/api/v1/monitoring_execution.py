@@ -1,0 +1,454 @@
+"""Project Monitoring, stage 2: Contract Details & Appendix-2, Billing Schedule, Corporate AMR
+Master, Plant Level AMR Master and Scheme. Follows the draft's routers/contracts.py and
+routers/execution.py. BE / RE / Actual columns of the AMR masters come with the CAPEX stage."""
+from __future__ import annotations
+
+from datetime import date
+from decimal import Decimal
+from typing import Literal
+from fastapi import APIRouter, Depends, HTTPException, Request
+from pydantic import Field
+from sqlalchemy import select
+from app.api.v1.auth import ok
+from app.api.v1.monitoring import Access, access, build_ctx, get_pair, pairs_for, serialize, settings_of, iso
+from app.db.session import get_db
+from app.models import (
+    PmAppendixActivity, PmBillingMilestone, PmContract, PmCorporateAmr, PmPlantAmr, PmPlantAmrMonthly, PmProgressLog,
+)
+from app.schemas.foundation import Input
+from app.services.audit import record
+from app.services import monitoring_rules as R
+
+router = APIRouter(prefix="/monitoring", tags=["Project Monitoring – execution"])
+D = lambda v: Decimal(str(v)) if v is not None else None  # noqa: E731
+F = lambda v: float(v) if v is not None else None  # noqa: E731
+
+
+from app.services.monitoring_progress import has_published_plan, active_plan_ids  # noqa: E402
+
+
+# ------------------------------------------------------------------ contracts & Appendix-2
+class ContractIn(Input):
+    contract_no: str = Field(min_length=1, max_length=60)
+    contractor: str = Field(default="", max_length=200)
+    executing_agency: str = Field(default="", max_length=200)
+    award_date: date | None = None
+    value: float = Field(ge=0, default=0)
+    start: date | None = None
+    finish: date | None = None
+    remarks: str = Field(default="", max_length=2000)
+
+
+class AppendixRow(Input):
+    id: str | None = None
+    contract_id: str | None = None
+    grp: str = Field(default="", max_length=120)
+    name: str = Field(min_length=1, max_length=160)
+    uom: str = Field(default="", max_length=30)
+    scope_qty: float = Field(ge=0)
+    weight: float = Field(ge=0, le=100)
+    start: date | None = None
+    finish: date | None = None
+
+
+class AppendixIn(Input):
+    rows: list[AppendixRow]
+
+
+def contract_json(c: PmContract) -> dict:
+    return {"id": c.id, "contract_no": c.contract_no, "contractor": c.contractor, "executing_agency": c.executing_agency,
+            "award_date": iso(c.award_date), "value": F(c.value), "start": iso(c.start), "finish": iso(c.finish), "remarks": c.remarks}
+
+
+def contracts_view(db, a: Access, pid) -> dict:
+    p, pm = get_pair(db, a, pid)
+    st = settings_of(db, a.user.organization_id)
+    locked = st.appendix_lock_after_publish and has_published_plan(db, pid)
+    contracts = db.scalars(select(PmContract).where(PmContract.project_id == pid).order_by(PmContract.award_date, PmContract.contract_no))
+    appendix = db.scalars(select(PmAppendixActivity).where(PmAppendixActivity.project_id == pid).order_by(PmAppendixActivity.sort))
+    return {
+        "project": {"id": pid, "code": pm.project_no, "name": p.name},
+        "contracts": [contract_json(c) for c in contracts],
+        "appendix": [{"id": r.id, "contract_id": r.contract_id, "grp": r.grp, "name": r.name, "uom": r.uom, "scope_qty": F(r.scope_qty),
+                      "weight": F(r.weight), "start": iso(r.start), "finish": iso(r.finish)} for r in appendix],
+        "appendixLocked": bool(locked) and not a.admin,
+        "canEdit": a.can_on(pid, "contracts", "edit"), "canCreate": a.can_on(pid, "contracts", "create"),
+        "canDelete": a.can_on(pid, "contracts", "delete"),
+    }
+
+
+def own_contract(db, pid, cid) -> PmContract:
+    c = db.get(PmContract, cid)
+    if not c or c.project_id != pid:
+        raise HTTPException(404, "Contract not found")
+    return c
+
+
+def apply_contract(c: PmContract, body: ContractIn):
+    if body.start and body.finish and body.finish < body.start:
+        raise HTTPException(422, "Contract finish must be on or after its start")
+    c.contract_no, c.contractor = body.contract_no.strip(), body.contractor.strip()
+    c.executing_agency = body.executing_agency.strip() or body.contractor.strip()
+    c.award_date, c.value, c.start, c.finish, c.remarks = body.award_date, D(body.value), body.start, body.finish, body.remarks.strip()
+
+
+@router.get("/projects/{pid}/contracts")
+def get_contracts(pid: str, a: Access = Depends(access), db=Depends(get_db, scope="function")):
+    a.need("contracts", "view")
+    return ok(contracts_view(db, a, pid))
+
+
+@router.post("/projects/{pid}/contracts", status_code=201)
+def add_contract(pid: str, body: ContractIn, request: Request, a: Access = Depends(access), db=Depends(get_db, scope="function")):
+    p, _ = get_pair(db, a, pid)
+    a.need_on(pid, "contracts", "create")
+    c = PmContract(project_id=pid)
+    apply_contract(c, body)
+    db.add(c)
+    db.flush()
+    record(db, request, a.user, "monitoring.contract_added", c, new=contract_json(c))
+    return ok(contracts_view(db, a, pid), "Contract saved")
+
+
+@router.put("/projects/{pid}/contracts/{cid}")
+def edit_contract(pid: str, cid: str, body: ContractIn, request: Request, a: Access = Depends(access), db=Depends(get_db, scope="function")):
+    get_pair(db, a, pid)
+    a.need_on(pid, "contracts", "edit")
+    c = own_contract(db, pid, cid)
+    old = contract_json(c)
+    apply_contract(c, body)
+    db.flush()
+    record(db, request, a.user, "monitoring.contract_updated", c, old=old, new=contract_json(c))
+    return ok(contracts_view(db, a, pid), "Contract saved")
+
+
+@router.delete("/projects/{pid}/contracts/{cid}")
+def delete_contract(pid: str, cid: str, request: Request, a: Access = Depends(access), db=Depends(get_db, scope="function")):
+    get_pair(db, a, pid)
+    a.need_on(pid, "contracts", "delete")
+    c = own_contract(db, pid, cid)
+    old = contract_json(c)
+    for model in (PmAppendixActivity, PmBillingMilestone):
+        for row in db.scalars(select(model).where(model.contract_id == cid)):
+            row.contract_id = None
+    db.delete(c)
+    db.flush()
+    record(db, request, a.user, "monitoring.contract_deleted", c, old=old)
+    return ok(contracts_view(db, a, pid), "Contract deleted")
+
+
+@router.put("/projects/{pid}/appendix")
+def save_appendix(pid: str, body: AppendixIn, request: Request, a: Access = Depends(access), db=Depends(get_db, scope="function")):
+    """Replace the Appendix-2 activity structure (weights must total 100%)."""
+    p, _ = get_pair(db, a, pid)
+    a.need_on(pid, "contracts", "edit")
+    st = settings_of(db, a.user.organization_id)
+    if st.appendix_lock_after_publish and has_published_plan(db, pid) and not a.admin:
+        raise HTTPException(403, "Appendix-2 is locked because an S-Curve plan has been published (Admin override only)")
+    total = round(sum(r.weight for r in body.rows), 4)
+    if body.rows and abs(total - 100) > 0.01:
+        raise HTTPException(422, f"Appendix-2 weightage must total 100% (now {total:g}%)")
+    contracts = set(db.scalars(select(PmContract.id).where(PmContract.project_id == pid)))
+    for i, r in enumerate(body.rows, start=1):
+        if r.start and r.finish and r.finish < r.start:
+            raise HTTPException(422, f"Row {i} ({r.name}): finish is before start")
+        if r.contract_id and r.contract_id not in contracts:
+            raise HTTPException(422, f"Row {i} ({r.name}): unknown contract")
+    existing = {x.id: x for x in db.scalars(select(PmAppendixActivity).where(PmAppendixActivity.project_id == pid))}
+    keep = {r.id for r in body.rows if r.id}
+    for rid, row in existing.items():
+        if rid not in keep:
+            db.delete(row)
+    for i, r in enumerate(body.rows):
+        row = existing.get(r.id) if r.id else None
+        if not row:
+            row = PmAppendixActivity(project_id=pid)
+            db.add(row)
+        row.contract_id, row.grp, row.name, row.uom = r.contract_id, r.grp.strip(), r.name.strip(), r.uom.strip()
+        row.scope_qty, row.weight, row.start, row.finish, row.sort = D(r.scope_qty), D(r.weight), r.start, r.finish, i
+    db.flush()
+    record(db, request, a.user, "monitoring.appendix_saved", p, new={"activities": len(body.rows)})
+    return ok(contracts_view(db, a, pid), "Appendix-2 saved")
+
+
+# ------------------------------------------------------------------ billing schedule
+class MilestoneIn(Input):
+    id: str | None = None
+    contract_id: str | None = None
+    name: str = Field(min_length=1, max_length=160)
+    weight: float = Field(ge=0, le=100)
+    amount: float = Field(ge=0, default=0)
+    due_date: date | None = None
+    completion_date: date | None = None
+    status: Literal["Pending", "Due", "Completed", "Billed", "Paid"] = "Pending"
+    billed_date: date | None = None
+    paid_date: date | None = None
+    remarks: str = Field(default="", max_length=1000)
+
+
+class BillingIn(Input):
+    milestones: list[MilestoneIn]
+
+
+def billing_view(db, a: Access, pid) -> dict:
+    p, pm = get_pair(db, a, pid)
+    rows = []
+    for m in db.scalars(select(PmBillingMilestone).where(PmBillingMilestone.project_id == pid).order_by(PmBillingMilestone.sort, PmBillingMilestone.due_date)):
+        rows.append({"id": m.id, "contract_id": m.contract_id, "name": m.name, "weight": F(m.weight), "amount": F(m.amount),
+                     "due_date": iso(m.due_date), "completion_date": iso(m.completion_date), "status": m.status,
+                     "billed_date": iso(m.billed_date), "paid_date": iso(m.paid_date), "remarks": m.remarks,
+                     "overdue": m.status in ("Pending", "Due") and bool(m.due_date) and m.due_date < a.today})
+    tot = lambda sts: round(sum(r["amount"] for r in rows if r["status"] in sts), 2)  # noqa: E731
+    contracts = db.scalars(select(PmContract).where(PmContract.project_id == pid))
+    return {"project": {"id": pid, "code": pm.project_no, "name": p.name}, "milestones": rows,
+            "canEdit": a.can_on(pid, "billing", "edit"),
+            "contracts": [{"id": c.id, "contract_no": c.contract_no, "value": F(c.value)} for c in contracts],
+            "summary": {"weight": round(sum(r["weight"] for r in rows), 2), "amount": round(sum(r["amount"] for r in rows), 2),
+                        "completedWeight": round(sum(r["weight"] for r in rows if r["status"] in ("Completed", "Billed", "Paid")), 2),
+                        "billed": tot(("Billed", "Paid")), "paid": tot(("Paid",)), "overdue": sum(1 for r in rows if r["overdue"])}}
+
+
+@router.get("/projects/{pid}/billing")
+def get_billing(pid: str, a: Access = Depends(access), db=Depends(get_db, scope="function")):
+    a.need("billing", "view")
+    return ok(billing_view(db, a, pid))
+
+
+@router.put("/projects/{pid}/billing")
+def save_billing(pid: str, body: BillingIn, request: Request, a: Access = Depends(access), db=Depends(get_db, scope="function")):
+    p, _ = get_pair(db, a, pid)
+    a.need_on(pid, "billing", "edit")
+    total = round(sum(m.weight for m in body.milestones), 4)
+    if body.milestones and total > 100.0001:
+        raise HTTPException(422, f"Milestone weightage cannot exceed 100% (now {total:g}%)")
+    contracts = set(db.scalars(select(PmContract.id).where(PmContract.project_id == pid)))
+    for i, m in enumerate(body.milestones, start=1):
+        if m.contract_id and m.contract_id not in contracts:
+            raise HTTPException(422, f"Milestone {i} ({m.name}): unknown contract")
+        if m.status in ("Completed", "Billed", "Paid") and not m.completion_date:
+            raise HTTPException(422, f"Milestone {i} ({m.name}): completion date is required for status {m.status}")
+        if m.status in ("Billed", "Paid") and not m.billed_date:
+            raise HTTPException(422, f"Milestone {i} ({m.name}): billed date is required")
+        if m.status == "Paid" and not m.paid_date:
+            raise HTTPException(422, f"Milestone {i} ({m.name}): paid date is required")
+    existing = {x.id: x for x in db.scalars(select(PmBillingMilestone).where(PmBillingMilestone.project_id == pid))}
+    keep = {m.id for m in body.milestones if m.id}
+    for mid, row in existing.items():
+        if mid not in keep:
+            db.delete(row)
+    for i, m in enumerate(body.milestones):
+        row = existing.get(m.id) if m.id else None
+        if not row:
+            row = PmBillingMilestone(project_id=pid)
+            db.add(row)
+        row.contract_id, row.name, row.weight, row.amount = m.contract_id, m.name.strip(), D(m.weight), D(m.amount)
+        row.due_date, row.completion_date, row.status = m.due_date, m.completion_date, m.status
+        row.billed_date, row.paid_date, row.remarks, row.sort = m.billed_date, m.paid_date, m.remarks.strip(), i
+    db.flush()
+    record(db, request, a.user, "monitoring.billing_saved", p, new={"milestones": len(body.milestones)})
+    return ok(billing_view(db, a, pid), "Billing schedule saved")
+
+
+# ------------------------------------------------------------------ AMR masters
+def portfolio(db, a: Access, cat: str):
+    pairs = [(p, m) for p, m in pairs_for(db, a) if not m.dropped and m.stage < R.ARCHIVED]
+    ctx = build_ctx(db, a, pairs)
+    out = []
+    for p, m in pairs:
+        s = serialize(a, p, m, ctx)
+        if s["category"] == cat:
+            out.append((p, m, s))
+    return out
+
+
+def fin(db, pid: str, fy: str) -> dict:
+    """BE / RE / Actual of the FY and cumulative actual (₹ crore) from the CAPEX summary."""
+    from app.models import PmCapex
+    rows = {c.fy: c for c in db.scalars(select(PmCapex).where(PmCapex.project_id == pid))}
+    c = rows.get(fy)
+    return {"be": F(c.be) if c else 0.0, "re": F(c.re) if c else 0.0, "actual": F(c.actual) if c else 0.0,
+            "cumActual": round(sum(float(x.actual or 0) for x in rows.values()), 2)}
+
+
+def agency_from_contract(db, pid) -> str:
+    c = db.scalar(select(PmContract).where(PmContract.project_id == pid).order_by(PmContract.award_date).limit(1))
+    return (c.executing_agency or c.contractor) if c else ""
+
+
+class CorporateIn(Input):
+    executing_agency: str = Field(default="", max_length=200)
+    sanction_letter_no: str = Field(default="", max_length=120)
+    sanction_date: date | None = None
+    anticipated_cost: float | None = Field(default=None, ge=0)
+    remarks: str = Field(default="", max_length=2000)
+
+
+@router.get("/amr/corporate")
+def corporate_master(a: Access = Depends(access), db=Depends(get_db, scope="function")):
+    a.need("corporate_amr", "view")
+    rows = []
+    for p, pm, s in portfolio(db, a, "Corporate AMR"):
+        m = db.get(PmCorporateAmr, p.id)
+        rows.append({"id": p.id, "code": s["code"], "name": p.name, "dept": s["dept"], "stage": s["stageName"],
+                     "status": s["status"], "delayDays": s["delayDays"], "cost": s["effectiveCost"], "costSource": s["costSource"],
+                     "finish": s["finish"], "expectedFinish": s["expectedFinish"],
+                     "executing_agency": (m.executing_agency if m and m.executing_agency else agency_from_contract(db, p.id)),
+                     "sanction_letter_no": m.sanction_letter_no if m else "", "sanction_date": iso(m.sanction_date) if m else None,
+                     "anticipated_cost": F(m.anticipated_cost) if m else None, "remarks": m.remarks if m else "",
+                     "updated": f"{m.updated_by} · {m.updated_at:%d-%b-%Y %H:%M}" if m and m.updated_by else "",
+                     **fin(db, p.id, R.fy_short(a.today)), "canEdit": a.can_on(p.id, "corporate_amr", "edit")})
+    return ok({"fy": R.fy_short(a.today), "threshold": float(settings_of(db, a.user.organization_id).amr_threshold), "rows": rows})
+
+
+@router.put("/amr/corporate/{pid}")
+def save_corporate(pid: str, body: CorporateIn, request: Request, a: Access = Depends(access), db=Depends(get_db, scope="function")):
+    p, _ = get_pair(db, a, pid)
+    a.need_on(pid, "corporate_amr", "edit")
+    m = db.get(PmCorporateAmr, pid) or PmCorporateAmr(project_id=pid)
+    db.add(m)
+    m.executing_agency, m.sanction_letter_no, m.sanction_date = body.executing_agency.strip(), body.sanction_letter_no.strip(), body.sanction_date
+    m.anticipated_cost, m.remarks, m.updated_by = D(body.anticipated_cost), body.remarks.strip(), a.name
+    # Contractor Name / Executing Agency are the same business field under different labels.
+    if body.executing_agency.strip():
+        for c in db.scalars(select(PmContract).where(PmContract.project_id == pid)):
+            if not c.executing_agency or c.executing_agency == c.contractor:
+                c.executing_agency = body.executing_agency.strip()
+    db.flush()
+    record(db, request, a.user, "monitoring.corporate_amr_saved", p, new=body.model_dump())
+    return corporate_master(a, db)
+
+
+class PlantMasterIn(Input):
+    scheme_no: str = Field(default="", max_length=120)
+    executing_agency: str = Field(default="", max_length=200)
+    remarks: str = Field(default="", max_length=2000)
+
+
+def last_month(db, pid):
+    return db.scalar(select(PmPlantAmrMonthly).where(PmPlantAmrMonthly.project_id == pid).order_by(PmPlantAmrMonthly.month.desc()).limit(1))
+
+
+@router.get("/amr/plant")
+def plant_master(a: Access = Depends(access), db=Depends(get_db, scope="function")):
+    a.need("plant_amr_master", "view")
+    rows = []
+    for p, pm, s in portfolio(db, a, "Plant Level AMR"):
+        m = db.get(PmPlantAmr, p.id)
+        last = last_month(db, p.id)
+        rows.append({"id": p.id, "code": s["code"], "name": p.name, "dept": s["dept"], "stage": s["stageName"],
+                     "status": s["status"], "delayDays": s["delayDays"], "cost": s["effectiveCost"], "costSource": s["costSource"],
+                     "start": s["start"], "finish": s["finish"], "expectedFinish": s["expectedFinish"], "progress": s["progress"],
+                     "scheme_no": m.scheme_no if m else "",
+                     "executing_agency": (m.executing_agency if m and m.executing_agency else agency_from_contract(db, p.id)),
+                     "remarks": m.remarks if m else "",
+                     "lastMonth": R.month_label(last.month) if last else None,
+                     "lastMonthStatus": R.month_status(p.start_date, p.planned_completion_date, pm.completed_on, last.month, last.expected_finish, a.today) if last else None,
+                     **fin(db, p.id, R.fy_short(a.today)), "canEdit": a.can_on(p.id, "plant_amr_master", "edit")})
+    return ok({"fy": R.fy_short(a.today), "threshold": float(settings_of(db, a.user.organization_id).amr_threshold), "rows": rows})
+
+
+@router.put("/amr/plant/{pid}")
+def save_plant_master(pid: str, body: PlantMasterIn, request: Request, a: Access = Depends(access), db=Depends(get_db, scope="function")):
+    p, _ = get_pair(db, a, pid)
+    a.need_on(pid, "plant_amr_master", "edit")
+    m = db.get(PmPlantAmr, pid) or PmPlantAmr(project_id=pid)
+    db.add(m)
+    m.scheme_no, m.executing_agency, m.remarks, m.updated_by = body.scheme_no.strip(), body.executing_agency.strip(), body.remarks.strip(), a.name
+    db.flush()
+    record(db, request, a.user, "monitoring.plant_amr_saved", p, new=body.model_dump())
+    return plant_master(a, db)
+
+
+# ------------------------------------------------------------------ Plant Level AMR Scheme (monthly)
+class MonthlyRow(Input):
+    month: str = Field(pattern=r"^\d{4}-\d{2}$")
+    physical_progress: float | None = Field(default=None, ge=0, le=100)
+    expected_finish: date | None = None
+    edc: float | None = Field(default=None, ge=0)
+    idc: float | None = Field(default=None, ge=0)
+    remarks: str = Field(default="", max_length=1000)
+
+
+class MonthlyIn(Input):
+    fy: str = Field(pattern=r"^\d{4}-\d{2}$")
+    rows: list[MonthlyRow]
+
+
+def scheme_locks(db, a: Access, fy: str) -> dict[str, str]:
+    cur = a.today.strftime("%Y-%m")
+    lock_back = settings_of(db, a.user.organization_id).lock_backdated
+    out = {}
+    for mm in R.months_of(fy):
+        if mm > cur:
+            out[mm] = "Future month"
+        elif mm < cur and lock_back and not a.admin:
+            out[mm] = "Backdated month locked"
+    return out
+
+
+def can_scheme(a: Access, pid) -> bool:
+    return a.can_on(pid, "plant_amr_scheme", "edit") or a.can_on(pid, "plant_amr_scheme", "create")
+
+
+def monthly_view(db, a: Access, pid, fy) -> dict:
+    p, pm = get_pair(db, a, pid)
+    recs = {r.month: r for r in db.scalars(select(PmPlantAmrMonthly).where(PmPlantAmrMonthly.project_id == pid))}
+    locks = scheme_locks(db, a, fy)
+    cur = a.today.strftime("%Y-%m")
+    rows = []
+    for mm in R.months_of(fy):
+        r = recs.get(mm)
+        rows.append({"month": mm, "label": R.month_label(mm), "physical_progress": F(r.physical_progress) if r else None,
+                     "expected_finish": iso(r.expected_finish) if r else None, "edc": F(r.edc) if r else None, "idc": F(r.idc) if r else None,
+                     "remarks": r.remarks if r else "",
+                     "updated": f"{r.updated_by} · {r.updated_at:%d-%b-%Y %H:%M}" if r and r.updated_by else "",
+                     "status": R.month_status(p.start_date, p.planned_completion_date, pm.completed_on, mm, r.expected_finish if r else None, a.today)
+                     if (r or mm <= cur) else "",
+                     "locked": locks.get(mm, "")})
+    return {"project": {"id": pid, "code": pm.project_no, "name": p.name, "start": iso(p.start_date), "finish": iso(p.planned_completion_date)},
+            "fy": fy, "rows": rows, "canEdit": can_scheme(a, pid),
+            "cumEdc": round(sum(float(r.edc or 0) for r in recs.values()), 2), "cumIdc": round(sum(float(r.idc or 0) for r in recs.values()), 2)}
+
+
+@router.get("/amr/plant/{pid}/monthly")
+def plant_monthly(pid: str, fy: str | None = None, a: Access = Depends(access), db=Depends(get_db, scope="function")):
+    a.need("plant_amr_scheme", "view")
+    return ok(monthly_view(db, a, pid, fy or R.fy_short(a.today)))
+
+
+@router.put("/amr/plant/{pid}/monthly")
+def save_plant_monthly(pid: str, body: MonthlyIn, request: Request, a: Access = Depends(access), db=Depends(get_db, scope="function")):
+    p, pm = get_pair(db, a, pid)
+    if not can_scheme(a, pid):
+        raise HTTPException(403, "Your role cannot enter Plant AMR scheme data for this project")
+    allowed = set(R.months_of(body.fy))
+    locks = scheme_locks(db, a, body.fy)
+    old = {r.month: r for r in db.scalars(select(PmPlantAmrMonthly).where(PmPlantAmrMonthly.project_id == pid))}
+    changed = []
+    for r in body.rows:
+        if r.month not in allowed:
+            raise HTTPException(422, f"{r.month} is not in FY {body.fy}")
+        o = old.get(r.month)
+        new = (r.physical_progress, r.expected_finish, r.edc, r.idc, r.remarks.strip())
+        prev = (F(o.physical_progress), o.expected_finish, F(o.edc), F(o.idc), o.remarks or "") if o else (None, None, None, None, "")
+        if new == prev:
+            continue
+        if r.month in locks:
+            raise HTTPException(403, f"{R.month_label(r.month)}: {locks[r.month]}")
+        changed.append((r.month, new))
+    for mm, (pp, ef, edc, idc, rem) in changed:
+        row = old.get(mm) or PmPlantAmrMonthly(project_id=pid, month=mm)
+        db.add(row)
+        row.physical_progress, row.expected_finish, row.edc, row.idc, row.remarks, row.updated_by = D(pp), ef, D(edc), D(idc), rem, a.name
+    db.flush()
+    # The latest month feeds the project record (expected finish; progress until S-Curve plans exist).
+    last = last_month(db, pid)
+    if last and changed:
+        if last.expected_finish:
+            pm.expected_finish = last.expected_finish
+        if last.physical_progress is not None and pm.stage == R.ONGOING and pid not in active_plan_ids(db, R.fy_short(a.today), [pid]):
+            pm.progress = last.physical_progress
+            db.add(PmProgressLog(project_id=pid, on_date=a.today, pct=last.physical_progress))
+        db.flush()
+    record(db, request, a.user, "monitoring.plant_scheme_saved", p, new={"fy": body.fy, "months": [c[0] for c in changed]})
+    return ok(monthly_view(db, a, pid, body.fy), "Monthly scheme data saved")

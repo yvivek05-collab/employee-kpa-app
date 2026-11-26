@@ -1,0 +1,251 @@
+import type { Resource, Field } from "../../components/ResourcePage";
+const text = (key: string, label: string, required = false): Field => ({
+  key,
+  label,
+  required,
+});
+const lookup = (
+  key: string,
+  label: string,
+  path: string,
+  required = false,
+): Field => ({ key, label, type: "lookup", lookup: path, required });
+const active: Field = {
+  key: "is_active",
+  label: "Active",
+  type: "select",
+  options: ["true", "false"],
+  default: "true",
+  required: true,
+};
+const reason: Field = { key: "reason", label: "Reason", required: true };
+const dates: Field[] = [
+  {
+    key: "effective_from",
+    label: "Effective from",
+    type: "date",
+    required: true,
+  },
+  { key: "effective_to", label: "Effective to", type: "date" },
+];
+function resource(
+  title: string,
+  path: string,
+  description: string,
+  fields: Field[],
+  columns: [string, string][],
+): Resource {
+  return {
+    title,
+    eyebrow: "PERFORMANCE ADMINISTRATION",
+    description,
+    endpoint: `/performance/${path}`,
+    permission: "performance.manage",
+    fields,
+    columns: columns.map(([key, label]) => ({ key, label })),
+  };
+}
+export const performanceResources: Record<string, Resource> = {
+  roles: resource(
+    "Role Master",
+    "roles",
+    "Business roles determine employee KPAs. They do not grant system permissions.",
+    [
+      text("code", "Role code", true),
+      text("name", "Role name", true),
+      text("description", "Description"),
+      active,
+    ],
+    [
+      ["code", "Code"],
+      ["name", "Role"],
+      ["description", "Description"],
+      ["is_active", "Active"],
+    ],
+  ),
+  units: resource(
+    "Unit of Measurement Master",
+    "units",
+    "Choose how values are entered and consolidated annually. Text, Date and Yes/No use Latest.",
+    [
+      text("code", "Unit code", true),
+      text("name", "Unit name", true),
+      {
+        key: "value_type",
+        label: "Value type",
+        type: "select",
+        options: ["Number", "Text", "Date", "Yes/No"],
+        default: "Number",
+        required: true,
+      },
+      {
+        key: "aggregation",
+        label: "Annual aggregation",
+        type: "select",
+        options: ["Sum", "Average", "Latest"],
+        default: "Sum",
+        required: true,
+      },
+      active,
+    ],
+    [
+      ["code", "Code"],
+      ["name", "Unit"],
+      ["value_type", "Value type"],
+      ["aggregation", "Annual aggregation"],
+      ["is_active", "Active"],
+    ],
+  ),
+  directory: resource(
+    "KPA Library",
+    "directory",
+    "Create measurable KPAs, then map them to business roles. Deactivation retains existing employee plans and history.",
+    [
+      text("code", "KPA code", true),
+      text("name", "KPA name", true),
+      text("description", "Description"),
+      lookup("unit_id", "Unit of measurement", "/performance/units", true),
+      {key:"category",label:"KPA category",type:"select",options:["Planning","Monitoring","CAPEX","Safety","Contract","Other"],default:"Other",required:true},
+      text("financial_year","Financial year"),
+      {key:"reporting_frequency",label:"Reporting frequency",type:"select",options:["Monthly","Quarterly","Annual"],default:"Monthly",required:true},
+      {key:"aggregation_method",label:"Aggregation method",type:"select",options:["Sum","Average","Latest","Ratio","Weighted","Manual"],default:"Manual",required:true},
+      {
+        key: "evidence_required",
+        label: "Evidence required",
+        type: "select",
+        options: ["true", "false"],
+        default: "true",
+        required: true,
+      },
+      active,
+    ],
+    [
+      ["code", "Code"],
+      ["name", "KPA"],
+      ["unit_name", "UOM"],
+      ["evidence_required", "Evidence required"],
+      ["is_active", "Active"],
+    ],
+  ),
+  mappings: resource(
+    "Role–KPA Mapping",
+    "mappings",
+    "Map each KPA to a role. New active mappings automatically add plans to current and future role assignments; existing plan history is retained.",
+    [
+      lookup("role_id", "Business role", "/performance/roles", true),
+      lookup("kpa_id", "KPA", "/performance/directory", true),
+      active,
+    ],
+    [
+      ["role_name", "Role"],
+      ["kpa_name", "KPA"],
+      ["is_active", "Active"],
+    ],
+  ),
+  assignments: resource(
+    "Employee KPA Assignment",
+    "role-assignments",
+    "Assign a business role, with an optional project, to automatically generate the employee KPA plan. To transfer roles, end the existing assignment and create a new one.",
+    [
+      lookup("employee_id", "Employee", "/employees", true),
+      lookup("role_id", "Business role", "/performance/roles", true),
+      lookup("project_id", "Project (optional)", "/performance/projects"),
+      ...dates,
+      reason,
+    ],
+    [
+      ["employee_number", "SAIL Personal Number"],
+      ["employee_name", "Employee"],
+      ["role_name", "Role"],
+      ["project_name", "Project"],
+      ["effective_from", "From"],
+      ["effective_to", "To"],
+    ],
+  ),
+  projects: resource(
+    "Project Master",
+    "projects",
+    "Maintain projects before assigning employees and project-linked business roles.",
+    [
+      text("code", "Project code", true),
+      text("name", "Project name", true),
+      text("description", "Description"),
+      text("short_name", "Project package"),
+      text("contractor", "Contract agency"),
+      lookup(
+        "status_id",
+        "Status",
+        "/performance/project-masters/statuses",
+        true,
+      ),
+      lookup(
+        "category_id",
+        "Category",
+        "/performance/project-masters/categories",
+      ),
+      lookup("plant_id", "Plant / Unit", "/organization-nodes?kind=plant"),
+      lookup(
+        "department_id",
+        "Department",
+        "/organization-nodes?kind=department",
+      ),
+      lookup("head_id", "Project head", "/employees"),
+      lookup("manager_id", "Project manager", "/employees"),
+      { key: "start_date", label: "Start date", type: "date" },
+      {
+        key: "planned_completion_date",
+        label: "Planned completion",
+        type: "date",
+      },
+      {
+        key: "actual_completion_date",
+        label: "Actual completion",
+        type: "date",
+      },
+      active,
+      reason,
+    ],
+    [
+      ["code", "Code"],
+      ["name", "Project"],
+      ["start_date", "Start"],
+      ["planned_completion_date", "Planned completion"],
+      ["is_active", "Active"],
+    ],
+  ),
+  projectAssignments: resource(
+    "Employee Project Assignment",
+    "project-assignments",
+    "Maintain dated project membership. Active project/role KPA mappings generate applicable employee KPAs automatically.",
+    [
+      lookup("employee_id", "Employee", "/employees", true),
+      lookup("project_id", "Project", "/performance/projects", true),
+      lookup(
+        "role_id",
+        "Role (from Users & Roles)",
+        "/performance/project-masters/roles",
+        true,
+      ),
+      text("responsibility", "Responsibility"),
+      {
+        key: "allocation_percentage",
+        label: "Allocation %",
+        type: "number",
+        min: 0,
+        max: 100,
+        default: 0,
+      },
+      ...dates,
+      reason,
+    ],
+    [
+      ["employee_name", "Employee"],
+      ["project_name", "Project"],
+      ["role_name", "Project role"],
+      ["allocation_percentage", "Allocation %"],
+      ["effective_from", "From"],
+      ["effective_to", "To"],
+      ["status", "Status"],
+    ],
+  ),
+};

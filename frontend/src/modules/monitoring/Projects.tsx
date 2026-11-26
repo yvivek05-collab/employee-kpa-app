@@ -1,0 +1,485 @@
+import { useEffect, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
+import { Alert, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, TextField } from "@mui/material";
+import { ArrowLeft } from "lucide-react";
+import { get } from "../../api/client";
+import { Card, CatBadge, Empty, FyBadge, Kpi, Pill, Progress, StageBadge, StatusBadge } from "./components";
+import { ST, cr, fmtDate, num, pct, usePmMe, usePmMutate, useProjects, type PmProject } from "./pm";
+import { QuickProjectDialog } from "./AdminExtras";
+
+const page = (title: string, description: string, eyebrow = "Projects") => ({ "data-page-eyebrow": eyebrow, "data-page-title": title, "data-page-description": description });
+const Msg = ({ m, onClose }: { m: { ok: boolean; text: string } | null; onClose: () => void }) =>
+  m ? <Alert severity={m.ok ? "success" : "error"} onClose={onClose} sx={{ mb: 1 }}>{m.text}</Alert> : null;
+function useRun() {
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const run = async (fn: () => Promise<{ message: string }>) => {
+    setMsg(null);
+    try { const r = await fn(); setMsg({ ok: true, text: r.message }); return true; } catch (e) { setMsg({ ok: false, text: (e as Error).message }); return false; }
+  };
+  return { msg, setMsg, run };
+}
+function Back({ to }: { to?: string }) {
+  const nav = useNavigate();
+  return <Button size="small" startIcon={<ArrowLeft size={16} />} onClick={() => (to ? nav(to) : nav(-1))} sx={{ justifySelf: "start" }}>Back</Button>;
+}
+function ProjectChip({ p }: { p?: { code: string; name: string } }) {
+  return p ? <Card><div className="pm-code">{p.code}</div><b>{p.name}</b></Card> : null;
+}
+
+/** Projects → Project Under Tendering */
+export function UnderTendering() {
+  const { data: projects = [], isLoading } = useProjects();
+  const nav = useNavigate();
+  const [f, setF] = useState<number | "all">("all");
+  const filters: [number | "all", string][] = [["all", "All"], [ST.FORMULATION, "Under Formulation"], [ST.STAGE1, "Stage-1"], [ST.TENDERING, "Tendering"], [ST.STAGE2, "Stage-2"]];
+  const all = projects.filter((p) => !p.dropped && p.stage >= ST.FORMULATION && p.stage <= ST.STAGE2);
+  const list = all.filter((p) => f === "all" || p.stage === f);
+  return (
+    <div className="pm-page" {...page("Project Under Tendering", "Projects in formulation, approval and tendering")}>
+      <div className="pm-grid g-4">{filters.slice(1).map(([s, l]) => {
+        const rows = all.filter((p) => p.stage === s);
+        return <Kpi key={l} label={l} value={rows.length} foot={cr(rows.reduce((a, p) => a + p.effectiveCost, 0))} tone={s === ST.STAGE1 || s === ST.STAGE2 ? "accent" : ""} />;
+      })}</div>
+      <Card title="Projects in formulation, approval and tendering" sub="Open a project to record its approval processes and clear or send back the stage"
+        actions={<div className="pm-tabs">{filters.map(([k, l]) => <button key={l} type="button" className={`pm-tab ${k === f ? "active" : ""}`} onClick={() => setF(k)}>{l}</button>)}</div>}>
+        {isLoading ? <CircularProgress size={24} /> : (
+          <div className="pm-table-wrap"><table className="pm-table">
+            <thead><tr><th>Project ID</th><th>Project</th><th>Stage</th><th>Category</th><th className="num">Report Cost</th><th>Processes</th><th>Next action</th><th /></tr></thead>
+            <tbody>{list.map((p) => (
+              <tr key={p.id} className="click" onClick={() => nav(`/monitoring/details?id=${p.id}`)}>
+                <td className="pm-code nowrap">{p.code}</td>
+                <td><b>{p.name}</b><div className="pm-small pm-muted">{p.dept} · {p.routeName} route · PM {p.pmName}</div></td>
+                <td><StageBadge p={p} /></td><td><CatBadge c={p.category} /></td><td className="num nowrap">{cr(p.effectiveCost)}</td>
+                <td><Pill tone={p.approvalProgress.done === p.approvalProgress.total ? "green" : "amber"}>{p.approvalProgress.done}/{p.approvalProgress.total}</Pill></td>
+                <td className="pm-small">{p.nextAction?.label}{p.nextAction?.pending ? ` (${p.nextAction.pending} pending)` : ""}</td>
+                <td className="actions"><Button size="small" variant="contained" onClick={(e) => { e.stopPropagation(); nav(`/monitoring/details?id=${p.id}`); }}>Open →</Button></td>
+              </tr>))}</tbody>
+          </table>{!list.length && <Empty>No projects at these stages</Empty>}</div>
+        )}
+      </Card>
+    </div>
+  );
+}
+
+/** Projects → Ongoing Projects (Corporate AMR / Plant Level AMR tabs; actions need a selected row). */
+export function OngoingProjects() {
+  const { can, me } = usePmMe();
+  const [adding, setAdding] = useState(false), [note, setNote] = useState("");
+  const { data: projects = [], isLoading } = useProjects();
+  const [params, setParams] = useSearchParams();
+  const nav = useNavigate();
+  const tab = params.get("tab") === "plant" ? "plant" : "corporate";
+  const cat = tab === "corporate" ? "Corporate AMR" : "Plant Level AMR";
+  // Only projects released by Project MM (Stage-II approval, LOA, contract effective date saved).
+  const all = projects.filter((p) => !p.dropped && p.stage === ST.ONGOING && p.monitorable);
+  const list = all.filter((p) => p.category === cat);
+  const sel = list.find((p) => p.id === params.get("id")) || null;
+  const select = (p: PmProject) => setParams({ tab, id: p.id });
+  const open = (path: string) => sel && nav(`${path}${path.includes("?") ? "&" : "?"}id=${sel.id}`);
+  const btn = (label: string, path: string, perm: string, primary = false) => can(perm) && (
+    <span title={sel ? "" : "Select a project first"}><Button variant={primary ? "contained" : "outlined"} size="small" disabled={!sel} onClick={() => open(path)}>{label}</Button></span>);
+  return (
+    <div className="pm-page" {...page("Ongoing Projects", "Projects in execution · select a row, then open its window")}>
+      {note && <Alert severity="success" onClose={() => setNote("")}>{note}</Alert>}
+      {me?.admin && <QuickProjectDialog open={adding} onClose={() => setAdding(false)} onSaved={(p, m) => { setAdding(false); setNote(m); setParams({ tab: p.category === "Plant Level AMR" ? "plant" : "corporate", id: p.id }); }} />}
+      <Card>
+        {me?.admin && <div className="pm-actions" style={{ marginBottom: 8 }}><Button variant="contained" size="small" onClick={() => setAdding(true)}>＋ Add ongoing project</Button>
+          <span className="pm-small pm-muted">Admin: add a project directly as Ongoing; other details can be filled in later.</span></div>}
+        <div className="pm-tabs">
+          {([["corporate", "Corporate AMR"], ["plant", "Plant Level AMR"]] as const).map(([k, l]) =>
+            <button key={k} type="button" className={`pm-tab ${k === tab ? "active" : ""}`} onClick={() => setParams({ tab: k })}>{l}<span className="pm-tab-count">{all.filter((p) => p.category === (k === "corporate" ? "Corporate AMR" : "Plant Level AMR")).length}</span></button>)}
+        </div>
+        <div className="pm-action-bar">
+          <span>{sel ? <>Selected: <b className="pm-code">{sel.code}</b> {sel.name}</> : <span className="pm-muted">No project selected – click a row</span>}</span>
+          <span className="pm-actions">
+            {tab === "corporate" ? <>
+              {btn("Contract Details & Appendix-2", "/monitoring/contract", "contracts:view", true)}
+              {btn("S-Curve Planning", "/monitoring/scurve", "scurve:view")}
+              {btn("Corporate AMR Master", "/monitoring/corporate-amr", "corporate_amr:view")}
+              {can("dpr:view") && <span title={!sel ? "Select a project first" : !sel.hasActivePlan ? "No active published S-Curve plan for this financial year – publish the plan first" : ""}>
+                <Button size="small" variant="contained" color="secondary" disabled={!sel || !sel.hasActivePlan} onClick={() => sel && nav(`/monitoring/dpr?id=${sel.id}`)}>DPR</Button></span>}
+            </> : <>
+              {btn("Plant Level AMR Master", "/monitoring/plant-master", "plant_amr_master:view")}
+              {btn("Open Plant Level AMR Window", "/monitoring/plant-scheme", "plant_amr_scheme:view", true)}
+            </>}
+          </span>
+        </div>
+      </Card>
+      <Card title={`${cat} – ongoing projects`} sub={tab === "corporate" ? "Click to select · double-click to open Contract Details" : "Click to select"}>
+        {isLoading ? <CircularProgress size={24} /> : (
+          <div className="pm-table-wrap"><table className="pm-table">
+            <thead><tr><th>Project</th><th>Sch. / Expected</th><th>Progress</th><th>Status</th><th>FY Status</th><th>S-Curve</th></tr></thead>
+            <tbody>{list.map((p) => (
+              <tr key={p.id} className={`click ${sel?.id === p.id ? "selected" : ""}`} aria-selected={sel?.id === p.id} onClick={() => select(p)}
+                onDoubleClick={() => tab === "corporate" && can("contracts:view") && nav(`/monitoring/contract?id=${p.id}`)}>
+                <td><b>{p.name}</b><div className="pm-code">{p.code} · {p.pmName}</div>
+                  {p.adminReleased && p.monitorMissing.length > 0 && <Pill tone="amber">Released by Admin · details to follow</Pill>}</td>
+                <td className="nowrap">{fmtDate(p.finish)}<div className="pm-small" style={{ color: p.delayDays > 0 ? "#b3261e" : undefined }}>{fmtDate(p.expectedFinish)}{p.delayDays > 0 ? ` (+${p.delayDays} d)` : ""}</div></td>
+                <td title={p.progressSource}><Progress v={p.progress} /><small className="pm-muted">plan {pct(p.planned)}</small></td>
+                <td><StatusBadge s={p.status} /></td><td><FyBadge fy={p.fyClass} /></td>
+                <td>{p.hasActivePlan ? <Pill tone="green">Active plan</Pill> : <Pill tone="amber">No active plan</Pill>}</td>
+              </tr>))}</tbody>
+          </table>{!list.length && <Empty>No ongoing {cat} projects</Empty>}</div>
+        )}
+      </Card>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ Contract Details & Appendix-2, Billing Schedule
+type Contract = { id: string; contract_no: string; contractor: string; executing_agency: string; award_date: string | null; value: number; start: string | null; finish: string | null; remarks: string };
+type Appendix = { id: string | null; contract_id: string | null; grp: string; name: string; uom: string; scope_qty: number | string; weight: number | string; start: string | null; finish: string | null };
+type ContractsData = { project: { id: string; code: string; name: string }; contracts: Contract[]; appendix: Appendix[]; appendixLocked: boolean; canEdit: boolean; canCreate: boolean; canDelete: boolean };
+
+/** Projects → Ongoing → Contract Details & Appendix-2 (tabs: Contract Details / Appendix-2 / Billing Schedule). */
+export function ContractWindow() {
+  const [params, setParams] = useSearchParams();
+  const id = params.get("id");
+  const tab = params.get("tab") || "info";
+  const { data, isLoading, error } = useQuery({ queryKey: ["pm", "contracts", id], enabled: !!id, queryFn: () => get<ContractsData>(`/monitoring/projects/${id}/contracts`) });
+  if (!id) return <NeedProject />;
+  return (
+    <div className="pm-page" {...page("Contract Details & Appendix-2", "Contract information, Appendix-2 activities and billing schedule")}>
+      <Back to={`/monitoring/ongoing?tab=corporate&id=${id}`} />
+      <Card>
+        {data && <div className="pm-small pm-muted" style={{ marginBottom: 8 }}><span className="pm-code">{data.project.code}</span> · <b>{data.project.name}</b></div>}
+        <div className="pm-tabs">
+          {[["info", "Contract Details"], ["appendix", "Appendix-2"], ["billing", "Billing Schedule"]].map(([k, l]) =>
+            <button key={k} type="button" className={`pm-tab ${k === tab ? "active" : ""}`} onClick={() => setParams({ id, tab: k })}>{l}</button>)}
+        </div>
+      </Card>
+      {tab === "billing" ? <Billing pid={id} /> : isLoading ? <CircularProgress size={24} /> : error || !data ? <Alert severity="warning">{String((error as Error)?.message || "Not available")}</Alert>
+        : tab === "appendix" ? <AppendixEditor pid={id} data={data} /> : <ContractList pid={id} data={data} />}
+    </div>
+  );
+}
+
+function NeedProject() {
+  const nav = useNavigate();
+  return <Card><Empty>Select a project in Ongoing Projects first. <Button size="small" onClick={() => nav("/monitoring/ongoing")}>Go to Ongoing Projects</Button></Empty></Card>;
+}
+
+function ContractList({ pid, data }: { pid: string; data: ContractsData }) {
+  const mutate = usePmMutate();
+  const { msg, setMsg, run } = useRun();
+  const [edit, setEdit] = useState<Partial<Contract> | null>(null);
+  return (
+    <Card title="Contract information" actions={data.canCreate && <Button variant="contained" size="small" onClick={() => setEdit({})}>＋ Contract</Button>}>
+      <Msg m={msg} onClose={() => setMsg(null)} />
+      <div className="pm-table-wrap"><table className="pm-table">
+        <thead><tr><th>Contract / LOA</th><th>Contractor</th><th>Executing agency</th><th>Award</th><th className="num">Value</th><th>Period</th><th /></tr></thead>
+        <tbody>{data.contracts.map((c) => (
+          <tr key={c.id}><td className="pm-code">{c.contract_no}</td><td>{c.contractor}</td><td>{c.executing_agency}</td><td className="nowrap">{fmtDate(c.award_date)}</td>
+            <td className="num nowrap">{cr(c.value)}</td><td className="nowrap">{fmtDate(c.start)} → {fmtDate(c.finish)}</td>
+            <td className="actions">{data.canEdit && <Button size="small" onClick={() => setEdit(c)}>Edit</Button>}
+              {data.canDelete && <Button size="small" color="error" onClick={() => window.confirm(`Delete contract ${c.contract_no}?`) && run(() => mutate("delete", `/projects/${pid}/contracts/${c.id}`))}>Delete</Button>}</td></tr>))}</tbody>
+      </table>{!data.contracts.length && <Empty>No contracts recorded</Empty>}</div>
+      {edit && <ContractDialog c={edit} onClose={() => setEdit(null)} onSave={async (body) => {
+        if (await run(() => edit.id ? mutate("put", `/projects/${pid}/contracts/${edit.id}`, body) : mutate("post", `/projects/${pid}/contracts`, body))) setEdit(null);
+      }} />}
+    </Card>
+  );
+}
+
+function ContractDialog({ c, onClose, onSave }: { c: Partial<Contract>; onClose: () => void; onSave: (b: object) => void }) {
+  const [f, setF] = useState({ contract_no: c.contract_no || "", award_date: c.award_date || "", contractor: c.contractor || "", executing_agency: c.executing_agency || "",
+    value: c.value != null ? String(c.value) : "", start: c.start || "", finish: c.finish || "", remarks: c.remarks || "" });
+  const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
+  const date = { InputLabelProps: { shrink: true }, type: "date" };
+  return (
+    <Dialog open onClose={onClose} maxWidth="md" fullWidth>
+      <DialogTitle>{c.id ? "Edit contract" : "Add contract"}</DialogTitle>
+      <DialogContent><div className="pm-form-grid">
+        <TextField required label="Contract / LOA no." value={f.contract_no} onChange={set("contract_no")} />
+        <TextField label="Award date" value={f.award_date} onChange={set("award_date")} {...date} />
+        <TextField label="Contractor name" value={f.contractor} onChange={set("contractor")} />
+        <TextField label="Executing agency" placeholder="Defaults to contractor" value={f.executing_agency} onChange={set("executing_agency")} InputLabelProps={{ shrink: true }} />
+        <TextField label="Contract value (₹ Cr)" type="number" value={f.value} onChange={set("value")} inputProps={{ min: 0, step: 0.01 }} />
+        <span />
+        <TextField label="Contract start" value={f.start} onChange={set("start")} {...date} />
+        <TextField label="Contract finish" value={f.finish} onChange={set("finish")} {...date} />
+        <TextField className="full" multiline minRows={2} label="Remarks" value={f.remarks} onChange={set("remarks")} />
+      </div></DialogContent>
+      <DialogActions><Button onClick={onClose}>Cancel</Button>
+        <Button variant="contained" onClick={() => onSave({ ...f, value: Number(f.value) || 0, award_date: f.award_date || null, start: f.start || null, finish: f.finish || null })}>Save</Button></DialogActions>
+    </Dialog>
+  );
+}
+
+function AppendixEditor({ pid, data }: { pid: string; data: ContractsData }) {
+  const mutate = usePmMutate();
+  const { msg, setMsg, run } = useRun();
+  const [rows, setRows] = useState<Appendix[]>([]), [dirty, setDirty] = useState(false);
+  useEffect(() => { if (!dirty) setRows(data.appendix.map((a) => ({ ...a }))); }, [data, dirty]);
+  const editable = data.canEdit && !data.appendixLocked;
+  const set = (i: number, k: keyof Appendix, v: string) => { setDirty(true); setRows((r) => r.map((x, j) => (j === i ? { ...x, [k]: v } : x))); };
+  const move = (i: number, d: number) => { setDirty(true); setRows((r) => { const x = [...r]; [x[i], x[i + d]] = [x[i + d], x[i]]; return x; }); };
+  const total = rows.reduce((a, r) => a + (Number(r.weight) || 0), 0);
+  const save = () => run(async () => {
+    const r = await mutate("put", `/projects/${pid}/appendix`, { rows: rows.map((r) => ({ id: r.id || null, contract_id: r.contract_id || null, grp: r.grp, name: r.name, uom: r.uom,
+      scope_qty: Number(r.scope_qty) || 0, weight: Number(r.weight) || 0, start: r.start || null, finish: r.finish || null })) });
+    setDirty(false); return r;
+  });
+  return (
+    <Card title="Appendix-2 activities and dates" sub={`Seeds S-Curve activities · weightage ${num(total)}% of 100%${data.appendixLocked ? " · locked (a plan is published)" : ""}`}
+      actions={editable && <><Button size="small" onClick={() => { setDirty(true); setRows((r) => [...r, { id: null, grp: "", name: "", uom: "", scope_qty: 0, weight: 0, start: "", finish: "", contract_id: data.contracts[0]?.id || null }]); }}>＋ Activity</Button>
+        <Button size="small" variant="contained" onClick={save} disabled={!dirty}>Save Appendix-2</Button></>}>
+      <Msg m={msg} onClose={() => setMsg(null)} />
+      <div className="pm-table-wrap"><table className="pm-table pm-approval">
+        <thead><tr><th>Group</th><th>Activity</th><th>UOM</th><th className="num">Scope Qty</th><th className="num">Weight %</th><th>Start</th><th>Finish</th><th>Contract</th>{editable && <th />}</tr></thead>
+        <tbody>{rows.map((r, i) => editable ? (
+          <tr key={r.id || `n${i}`}>
+            <td><input value={r.grp} onChange={(e) => set(i, "grp", e.target.value)} style={{ minWidth: 110 }} /></td>
+            <td><input value={r.name} onChange={(e) => set(i, "name", e.target.value)} style={{ minWidth: 200 }} /></td>
+            <td><input value={r.uom} onChange={(e) => set(i, "uom", e.target.value)} style={{ width: 70 }} /></td>
+            <td><input type="number" min="0" value={r.scope_qty} onChange={(e) => set(i, "scope_qty", e.target.value)} style={{ width: 100 }} /></td>
+            <td><input type="number" min="0" max="100" step="0.01" value={r.weight} onChange={(e) => set(i, "weight", e.target.value)} style={{ width: 80 }} /></td>
+            <td><input type="date" value={r.start || ""} onChange={(e) => set(i, "start", e.target.value)} /></td>
+            <td><input type="date" value={r.finish || ""} onChange={(e) => set(i, "finish", e.target.value)} /></td>
+            <td><select value={r.contract_id || ""} onChange={(e) => set(i, "contract_id", e.target.value)}><option value="">—</option>{data.contracts.map((c) => <option key={c.id} value={c.id}>{c.contract_no}</option>)}</select></td>
+            <td className="nowrap"><Button size="small" disabled={!i} onClick={() => move(i, -1)}>↑</Button><Button size="small" disabled={i === rows.length - 1} onClick={() => move(i, 1)}>↓</Button>
+              <Button size="small" color="error" onClick={() => { setDirty(true); setRows((x) => x.filter((_, j) => j !== i)); }}>✕</Button></td>
+          </tr>) : (
+          <tr key={r.id || i}><td>{r.grp}</td><td>{r.name}</td><td>{r.uom}</td><td className="num">{num(Number(r.scope_qty))}</td><td className="num">{num(Number(r.weight))}</td>
+            <td>{fmtDate(r.start)}</td><td>{fmtDate(r.finish)}</td><td>{data.contracts.find((c) => c.id === r.contract_id)?.contract_no || "—"}</td></tr>))}</tbody>
+        <tfoot><tr className="pm-total-row"><td colSpan={4}>Total weightage</td><td className="num" style={{ color: Math.abs(total - 100) > 0.01 && rows.length ? "#b3261e" : undefined }}>{num(total)}</td><td colSpan={editable ? 4 : 3} /></tr></tfoot>
+      </table>{!rows.length && <Empty>No Appendix-2 activities</Empty>}</div>
+    </Card>
+  );
+}
+
+type Milestone = { id: string | null; contract_id: string | null; name: string; weight: number | string; amount: number | string; due_date: string | null; completion_date: string | null; status: string; billed_date: string | null; paid_date: string | null; remarks: string; overdue?: boolean };
+type BillingData = { milestones: Milestone[]; canEdit: boolean; contracts: { id: string; contract_no: string; value: number }[]; summary: { weight: number; amount: number; completedWeight: number; billed: number; paid: number; overdue: number } };
+const STATUSES = ["Pending", "Due", "Completed", "Billed", "Paid"];
+
+function Billing({ pid }: { pid: string }) {
+  const mutate = usePmMutate();
+  const { msg, setMsg, run } = useRun();
+  const { data } = useQuery({ queryKey: ["pm", "billing", pid], queryFn: () => get<BillingData>(`/monitoring/projects/${pid}/billing`) });
+  const [rows, setRows] = useState<Milestone[]>([]), [dirty, setDirty] = useState(false);
+  useEffect(() => { if (data && !dirty) setRows(data.milestones.map((m) => ({ ...m }))); }, [data, dirty]);
+  if (!data) return <CircularProgress size={24} />;
+  const ed = data.canEdit;
+  const contractValue = data.contracts.reduce((s, c) => s + c.value, 0);
+  const set = (i: number, k: keyof Milestone, v: string) => { setDirty(true); setRows((x) => x.map((m, j) => (j === i ? { ...m, [k]: v } : m))); };
+  const totalW = rows.reduce((s, m) => s + (Number(m.weight) || 0), 0);
+  const save = () => run(async () => {
+    const r = await mutate("put", `/projects/${pid}/billing`, { milestones: rows.map((m) => ({ id: m.id || null, contract_id: m.contract_id || null, name: m.name, weight: Number(m.weight) || 0,
+      amount: Number(m.amount) || 0, due_date: m.due_date || null, completion_date: m.completion_date || null, status: m.status, billed_date: m.billed_date || null,
+      paid_date: m.paid_date || null, remarks: m.remarks || "" })) });
+    setDirty(false); return r;
+  });
+  return (
+    <>
+      <div className="pm-grid g-4">
+        <Kpi label="Milestones" value={data.milestones.length} foot={`Weightage ${num(data.summary.weight)}% of 100%`} />
+        <Kpi label="Completed weightage" value={pct(data.summary.completedWeight)} foot="Completed, billed or paid" tone="green" />
+        <Kpi label="Billed" value={cr(data.summary.billed)} foot={`Paid ${cr(data.summary.paid)}`} tone="accent" />
+        <Kpi label="Overdue" value={data.summary.overdue} foot="Pending / due past the due date" tone="red" />
+      </div>
+      <Card title="Milestones, dates, weightage and status" sub={contractValue ? `Contract value ${cr(contractValue)}` : "Add a contract in Contract Details to link milestones"}
+        actions={ed && <><Button size="small" onClick={() => { setDirty(true); setRows((x) => [...x, { id: null, name: "New milestone", weight: 0, amount: 0, status: "Pending", contract_id: data.contracts[0]?.id || null, due_date: null, completion_date: null, billed_date: null, paid_date: null, remarks: "" }]); }}>＋ Milestone</Button>
+          <Button size="small" variant="contained" onClick={save} disabled={!dirty}>Save</Button></>}>
+        <Msg m={msg} onClose={() => setMsg(null)} />
+        <div className="pm-table-wrap"><table className="pm-table pm-approval">
+          <thead><tr><th>Milestone</th><th className="num">Weight %</th><th className="num">Amount (₹ Cr)</th><th>Due</th><th>Completed</th><th>Status</th><th>Billed</th><th>Paid</th><th>Remarks</th>{ed && <th />}</tr></thead>
+          <tbody>{rows.map((m, i) => (
+            <tr key={m.id || `n${i}`}>
+              <td><input value={m.name} disabled={!ed} onChange={(e) => set(i, "name", e.target.value)} style={{ minWidth: 180 }} />{m.overdue && <div className="pm-small" style={{ color: "#b3261e" }}>Overdue</div>}</td>
+              <td><input type="number" min="0" max="100" step="0.01" value={m.weight} disabled={!ed} style={{ width: 75 }}
+                onChange={(e) => { set(i, "weight", e.target.value); if (contractValue) set(i, "amount", String(Math.round(contractValue * (Number(e.target.value) || 0)) / 100)); }} /></td>
+              <td><input type="number" min="0" step="0.01" value={m.amount} disabled={!ed} onChange={(e) => set(i, "amount", e.target.value)} style={{ width: 95 }} /></td>
+              <td><input type="date" value={m.due_date || ""} disabled={!ed} onChange={(e) => set(i, "due_date", e.target.value)} /></td>
+              <td><input type="date" value={m.completion_date || ""} disabled={!ed} onChange={(e) => set(i, "completion_date", e.target.value)} /></td>
+              <td><select value={m.status} disabled={!ed} onChange={(e) => set(i, "status", e.target.value)}>{STATUSES.map((s) => <option key={s}>{s}</option>)}</select></td>
+              <td><input type="date" value={m.billed_date || ""} disabled={!ed} onChange={(e) => set(i, "billed_date", e.target.value)} /></td>
+              <td><input type="date" value={m.paid_date || ""} disabled={!ed} onChange={(e) => set(i, "paid_date", e.target.value)} /></td>
+              <td><input value={m.remarks || ""} disabled={!ed} onChange={(e) => set(i, "remarks", e.target.value)} /></td>
+              {ed && <td><Button size="small" color="error" onClick={() => { setDirty(true); setRows((x) => x.filter((_, j) => j !== i)); }}>✕</Button></td>}
+            </tr>))}</tbody>
+          <tfoot><tr className="pm-total-row"><td>Total</td><td className="num" style={{ color: totalW > 100.0001 ? "#b3261e" : undefined }}>{num(totalW)}</td>
+            <td className="num">{num(rows.reduce((s, m) => s + (Number(m.amount) || 0), 0))}</td><td colSpan={ed ? 7 : 6} /></tr></tfoot>
+        </table>{!rows.length && <Empty>No milestones</Empty>}</div>
+      </Card>
+    </>
+  );
+}
+
+// ------------------------------------------------------------------ AMR masters and scheme
+type Fin = { be: number; re: number; actual: number; cumActual: number };
+type CorpRow = Fin & { id: string; code: string; name: string; dept: string; stage: string; status: string; delayDays: number; cost: number; costSource: string; executing_agency: string; sanction_letter_no: string; sanction_date: string | null; anticipated_cost: number | null; remarks: string; canEdit: boolean };
+
+/** Projects → Ongoing → Corporate AMR Master */
+export function CorporateAmrMaster() {
+  const [params] = useSearchParams();
+  const nav = useNavigate();
+  const mutate = usePmMutate();
+  const { msg, setMsg, run } = useRun();
+  const { data } = useQuery({ queryKey: ["pm", "amr-corporate"], queryFn: () => get<{ fy: string; threshold: number; rows: CorpRow[] }>("/monitoring/amr/corporate") });
+  const [edit, setEdit] = useState<CorpRow | null>(null);
+  if (!data) return <CircularProgress size={24} />;
+  const hl = params.get("id");
+  const t = data.rows.reduce((a, r) => ({ cost: a.cost + r.cost, be: a.be + r.be, re: a.re + r.re, actual: a.actual + r.actual }), { cost: 0, be: 0, re: 0, actual: 0 });
+  return (
+    <div className="pm-page" {...page("Corporate AMR Master", "Corporate AMR master and financial tracking")}>
+      <Back />
+      <Msg m={msg} onClose={() => setMsg(null)} />
+      <div className="pm-grid g-4">
+        <Kpi label="Corporate AMR projects" value={data.rows.length} foot={`Report cost exceeds ₹${data.threshold} Cr`} />
+        <Kpi label="Total cost" value={cr(t.cost)} foot="Stage-2 / earlier-stage cost" tone="accent" />
+        <Kpi label={`RE FY ${data.fy}`} value={cr(t.re)} foot={`BE ${cr(t.be)}`} />
+        <Kpi label={`Actual FY ${data.fy}`} value={cr(t.actual)} foot={`${pct(t.re ? (t.actual / t.re) * 100 : 0)} of RE`} tone="green" />
+      </div>
+      <Card title="Corporate AMR master and financial tracking">
+        <div className="pm-table-wrap"><table className="pm-table">
+          <thead><tr><th>Project</th><th>Executing agency</th><th>Sanction</th><th className="num">Cost</th><th className="num">Anticipated</th>
+            <th className="num">BE {data.fy}</th><th className="num">RE {data.fy}</th><th className="num">Actual {data.fy}</th><th className="num">Cum. actual</th><th>Status</th><th /></tr></thead>
+          <tbody>{data.rows.map((r) => (
+            <tr key={r.id} className={r.id === hl ? "selected" : ""}>
+              <td><a onClick={() => nav(`/monitoring/details?id=${r.id}`)}><b>{r.name}</b></a><div className="pm-code">{r.code} · {r.stage}</div></td>
+              <td>{r.executing_agency || "—"}</td>
+              <td className="pm-small">{r.sanction_letter_no || "—"}<div className="pm-muted">{fmtDate(r.sanction_date)}</div></td>
+              <td className="num" title={r.costSource}>{num(r.cost)}</td><td className="num">{r.anticipated_cost != null ? num(r.anticipated_cost) : "—"}</td>
+              <td className="num">{num(r.be)}</td><td className="num">{num(r.re)}</td><td className="num">{num(r.actual)}</td><td className="num">{num(r.cumActual)}</td>
+              <td><StatusBadge s={r.status} />{r.delayDays > 0 && <div className="pm-small pm-muted">{r.delayDays} d</div>}</td>
+              <td className="actions">{r.canEdit && <Button size="small" onClick={() => setEdit(r)}>Edit</Button>}</td>
+            </tr>))}</tbody>
+        </table>{!data.rows.length && <Empty>No Corporate AMR projects</Empty>}</div>
+      </Card>
+      {edit && <SimpleDialog title="Corporate AMR master" note={`${edit.code} · ${edit.name}. Executing agency and contractor name are the same business field and are kept in step with Contract Details.`}
+        fields={[["executing_agency", "Executing agency / contractor", "text", true], ["sanction_letter_no", "Sanction letter no."], ["sanction_date", "Sanction date", "date"],
+          ["anticipated_cost", "Anticipated cost (₹ Cr)", "number"], ["remarks", "Remarks", "multiline", true]]}
+        initial={{ executing_agency: edit.executing_agency, sanction_letter_no: edit.sanction_letter_no, sanction_date: edit.sanction_date || "", anticipated_cost: edit.anticipated_cost != null ? String(edit.anticipated_cost) : "", remarks: edit.remarks }}
+        onClose={() => setEdit(null)}
+        onSave={async (v) => { if (await run(() => mutate("put", `/amr/corporate/${edit.id}`, { ...v, sanction_date: v.sanction_date || null, anticipated_cost: v.anticipated_cost === "" ? null : Number(v.anticipated_cost) }))) setEdit(null); }} />}
+    </div>
+  );
+}
+
+function SimpleDialog({ title, note, fields, initial, onClose, onSave }: {
+  title: string; note?: string; fields: [string, string, string?, boolean?][]; initial: Record<string, string>; onClose: () => void; onSave: (v: Record<string, string>) => void;
+}) {
+  const [v, setV] = useState(initial);
+  return (
+    <Dialog open onClose={onClose} maxWidth="sm" fullWidth>
+      <DialogTitle>{title}</DialogTitle>
+      <DialogContent>
+        {note && <p className="pm-muted pm-small">{note}</p>}
+        <div className="pm-form-grid">{fields.map(([k, label, type = "text", full]) => (
+          <TextField key={k} className={full ? "full" : ""} label={label} value={v[k]} onChange={(e) => setV({ ...v, [k]: e.target.value })}
+            type={type === "multiline" ? "text" : type} multiline={type === "multiline"} minRows={type === "multiline" ? 2 : undefined}
+            InputLabelProps={type === "date" ? { shrink: true } : undefined} />))}</div>
+      </DialogContent>
+      <DialogActions><Button onClick={onClose}>Cancel</Button><Button variant="contained" onClick={() => onSave(v)}>Save</Button></DialogActions>
+    </Dialog>
+  );
+}
+
+type PlantRow = Fin & { id: string; code: string; name: string; stage: string; status: string; cost: number; costSource: string; start: string | null; finish: string | null; expectedFinish: string | null; scheme_no: string; executing_agency: string; remarks: string; lastMonth: string | null; lastMonthStatus: string | null; canEdit: boolean };
+
+/** Projects → Ongoing → Plant Level AMR Master */
+export function PlantAmrMaster() {
+  const [params] = useSearchParams();
+  const nav = useNavigate();
+  const mutate = usePmMutate();
+  const { msg, setMsg, run } = useRun();
+  const { data } = useQuery({ queryKey: ["pm", "amr-plant"], queryFn: () => get<{ fy: string; threshold: number; rows: PlantRow[] }>("/monitoring/amr/plant") });
+  const [edit, setEdit] = useState<PlantRow | null>(null);
+  if (!data) return <CircularProgress size={24} />;
+  const hl = params.get("id");
+  return (
+    <div className="pm-page" {...page("Plant Level AMR Master", "Monthly physical, EDC and IDC data is entered in the Plant Level AMR Scheme window")}>
+      <Back />
+      <Msg m={msg} onClose={() => setMsg(null)} />
+      <div className="pm-grid g-4">
+        <Kpi label="Plant Level AMR projects" value={data.rows.length} foot={`Report cost up to ₹${data.threshold} Cr`} />
+        <Kpi label="Total cost" value={cr(data.rows.reduce((a, r) => a + r.cost, 0))} foot="Report cost" tone="accent" />
+        <Kpi label={`Actual FY ${data.fy}`} value={cr(data.rows.reduce((a, r) => a + r.actual, 0))} foot={`RE ${cr(data.rows.reduce((a, r) => a + r.re, 0))}`} tone="green" />
+      </div>
+      <Card title="Plant Level AMR master">
+        <div className="pm-table-wrap"><table className="pm-table">
+          <thead><tr><th>Project</th><th>Scheme no.</th><th>Executing agency</th><th className="num">Cost</th><th className="num">RE {data.fy}</th><th className="num">Actual {data.fy}</th><th>Schedule</th><th>Last month</th><th>Status</th><th /></tr></thead>
+          <tbody>{data.rows.map((r) => (
+            <tr key={r.id} className={r.id === hl ? "selected" : ""}>
+              <td><a onClick={() => nav(`/monitoring/details?id=${r.id}`)}><b>{r.name}</b></a><div className="pm-code">{r.code} · {r.stage}</div></td>
+              <td>{r.scheme_no || "—"}</td><td>{r.executing_agency || "—"}</td><td className="num">{num(r.cost)}</td><td className="num">{num(r.re)}</td><td className="num">{num(r.actual)}</td>
+              <td className="pm-small nowrap">{fmtDate(r.start)} → {fmtDate(r.finish)}<div className="pm-muted">exp. {fmtDate(r.expectedFinish)}</div></td>
+              <td>{r.lastMonth || "—"}{r.lastMonthStatus && <div><StatusBadge s={r.lastMonthStatus} /></div>}</td>
+              <td><StatusBadge s={r.status} /></td>
+              <td className="actions">{r.canEdit && <Button size="small" onClick={() => setEdit(r)}>Edit</Button>}
+                <Button size="small" onClick={() => nav(`/monitoring/plant-scheme?id=${r.id}`)}>Scheme</Button></td>
+            </tr>))}</tbody>
+        </table>{!data.rows.length && <Empty>No Plant Level AMR projects</Empty>}</div>
+      </Card>
+      {edit && <SimpleDialog title="Plant Level AMR master" note={`${edit.code} · ${edit.name}`}
+        fields={[["scheme_no", "Scheme no."], ["executing_agency", "Executing agency"], ["remarks", "Remarks", "multiline", true]]}
+        initial={{ scheme_no: edit.scheme_no, executing_agency: edit.executing_agency, remarks: edit.remarks }}
+        onClose={() => setEdit(null)} onSave={async (v) => { if (await run(() => mutate("put", `/amr/plant/${edit.id}`, v))) setEdit(null); }} />}
+    </div>
+  );
+}
+
+type MonthRow = { month: string; label: string; physical_progress: number | string | null; expected_finish: string | null; edc: number | string | null; idc: number | string | null; remarks: string; updated: string; status: string; locked: string };
+type SchemeData = { project: { id: string; code: string; name: string; start: string | null; finish: string | null }; fy: string; rows: MonthRow[]; canEdit: boolean; cumEdc: number; cumIdc: number };
+
+/** Projects → Ongoing → Plant Level AMR Scheme (monthly physical %, expected finish, EDC, IDC). */
+export function PlantAmrScheme() {
+  const { me } = usePmMe();
+  const { data: projects = [] } = useProjects();
+  const [params, setParams] = useSearchParams();
+  const mutate = usePmMutate();
+  const { msg, setMsg, run } = useRun();
+  const plantProjects = projects.filter((p) => p.category === "Plant Level AMR" && !p.dropped && p.monitorable);
+  const id = params.get("id") || "";
+  const fy = params.get("fy") || me?.fy || "";
+  const { data } = useQuery({ queryKey: ["pm", "scheme", id, fy], enabled: !!id && !!fy, queryFn: () => get<SchemeData>(`/monitoring/amr/plant/${id}/monthly`, { fy }) });
+  const [rows, setRows] = useState<MonthRow[]>([]), [dirty, setDirty] = useState(false);
+  useEffect(() => { if (data && !dirty) setRows(data.rows.map((r) => ({ ...r }))); }, [data, dirty]);
+  const set = (i: number, k: keyof MonthRow, v: string) => { setDirty(true); setRows((r) => r.map((x, j) => (j === i ? { ...x, [k]: v } : x))); };
+  const nul = (v: unknown) => (v === "" || v == null ? null : Number(v));
+  const save = () => run(async () => {
+    const r = await mutate("put", `/amr/plant/${id}/monthly`, { fy, rows: rows.map((r) => ({ month: r.month, physical_progress: nul(r.physical_progress), expected_finish: r.expected_finish || null, edc: nul(r.edc), idc: nul(r.idc), remarks: r.remarks || "" })) });
+    setDirty(false); return r;
+  });
+  const fyOptions = me ? [-2, -1, 0, 1].map((d) => { const y = Number(me.fy.slice(0, 4)) + d; return `${y}-${String((y + 1) % 100).padStart(2, "0")}`; }) : [];
+  return (
+    <div className="pm-page" {...page("Plant Level AMR Scheme", `Project execution · FY ${fy}`)}>
+      <Back />
+      <Card>
+        <div className="pm-actions">
+          <TextField select size="small" label="Project" value={plantProjects.some((p) => p.id === id) ? id : ""} sx={{ minWidth: 320 }}
+            onChange={(e) => { setDirty(false); setParams({ id: e.target.value, fy }); }}>
+            {plantProjects.map((p) => <MenuItem key={p.id} value={p.id}>{p.code} · {p.name}</MenuItem>)}
+          </TextField>
+          <TextField select size="small" label="FY" value={fy} onChange={(e) => { setDirty(false); setParams({ id, fy: e.target.value }); }}>
+            {fyOptions.map((f) => <MenuItem key={f} value={f}>{f}</MenuItem>)}
+          </TextField>
+          {data?.canEdit && <Button variant="contained" onClick={save} disabled={!dirty}>Save monthly data</Button>}
+        </div>
+      </Card>
+      <Msg m={msg} onClose={() => setMsg(null)} />
+      {!id ? <Card><Empty>Select a Plant Level AMR project.</Empty></Card> : !data ? <CircularProgress size={24} /> : (
+        <Card title={`${data.project.code} · ${data.project.name}`} sub={`Schedule ${fmtDate(data.project.start)} → ${fmtDate(data.project.finish)} · cumulative EDC ₹${num(data.cumEdc)} Cr · IDC ₹${num(data.cumIdc)} Cr`}>
+          <div className="pm-table-wrap"><table className="pm-table pm-approval">
+            <thead><tr><th>Month</th><th className="num">Physical %</th><th>Expected finish</th><th className="num">EDC (₹ Cr)</th><th className="num">IDC (₹ Cr)</th><th>Remarks</th><th>Status (as on month end)</th></tr></thead>
+            <tbody>{rows.map((r, i) => {
+              const ro = !data.canEdit || !!r.locked;
+              return (
+                <tr key={r.month} className={r.locked ? "na" : ""}>
+                  <td className="nowrap"><b>{r.label}</b>{r.locked && <div className="pm-small pm-muted">🔒 {r.locked}</div>}</td>
+                  <td><input type="number" min="0" max="100" step="0.1" value={r.physical_progress ?? ""} disabled={ro} onChange={(e) => set(i, "physical_progress", e.target.value)} style={{ width: 90 }} /></td>
+                  <td><input type="date" value={r.expected_finish || ""} disabled={ro} onChange={(e) => set(i, "expected_finish", e.target.value)} /></td>
+                  <td><input type="number" min="0" step="0.01" value={r.edc ?? ""} disabled={ro} onChange={(e) => set(i, "edc", e.target.value)} style={{ width: 90 }} /></td>
+                  <td><input type="number" min="0" step="0.01" value={r.idc ?? ""} disabled={ro} onChange={(e) => set(i, "idc", e.target.value)} style={{ width: 90 }} /></td>
+                  <td><input value={r.remarks || ""} disabled={ro} onChange={(e) => set(i, "remarks", e.target.value)} /></td>
+                  <td>{r.status && <StatusBadge s={r.status} />}{r.updated && <div className="pm-small pm-muted">{r.updated}</div>}</td>
+                </tr>);
+            })}</tbody>
+          </table></div>
+          <p className="pm-small pm-muted">Status follows Sutradhar: expected finish vs scheduled finish at each month end (On Time / Delay &lt; 1 Yr. / Delay &gt; 1 Yr.; “Expected Finish Missing” when not entered). The latest month updates the project's expected completion.</p>
+        </Card>
+      )}
+    </div>
+  );
+}

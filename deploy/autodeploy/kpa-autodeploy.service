@@ -1,0 +1,11 @@
+[Unit]
+Description=KPA auto-deploy from GitHub
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/opt/kpa-autodeploy/kpa-autodeploy.sh
+StandardOutput=append:/var/log/kpa-autodeploy.log
+StandardError=append:/var/log/kpa-autodeploy.log
+TimeoutStartSec=3600

@@ -1,0 +1,197 @@
+.employee-hierarchy{--h-navy:#173354;--h-blue:#2865ab;--h-border:#d8e1ec;color:var(--h-navy);margin-top:18px}.hierarchy-actions{display:flex;flex-wrap:wrap;align-items:center;gap:5px;margin-bottom:14px}.hierarchy-filters{display:grid;grid-template-columns:minmax(230px,2fr) repeat(3,minmax(130px,1fr)) auto;gap:10px;margin:18px 0}.hierarchy-workspace{display:grid;grid-template-columns:210px minmax(0,1fr);border:1px solid var(--h-border);border-radius:12px;overflow:hidden;background:#fff}.hierarchy-workspace.with-details{grid-template-columns:190px minmax(320px,1fr) 340px}.hierarchy-directory{padding:16px 12px;background:#faf9f5;border-right:1px solid var(--h-border);max-height:760px;overflow:auto}.hierarchy-directory h3{display:flex;gap:8px;align-items:center;margin:0 0 16px;font-size:14px}.hierarchy-directory h4{font-size:11px;text-transform:uppercase;letter-spacing:1px;margin:24px 8px 8px;color:#64758b}.hierarchy-directory button{display:flex;justify-content:space-between;gap:8px;align-items:center;border:0;background:transparent;color:var(--h-navy);padding:9px 8px;width:100%;text-align:left;font:inherit;font-size:12px;border-radius:6px;cursor:pointer}.hierarchy-directory button:hover,.hierarchy-directory button.selected{background:#e7eef8;color:#164f91}.hierarchy-directory small{display:block;color:#65768c;font-size:10px;margin-top:3px}.hierarchy-unit-tree summary{display:flex;align-items:center;cursor:pointer}.hierarchy-unit-tree summary:before{content:'›';margin-right:4px}.hierarchy-unit-tree details[open]>summary:before{content:'⌄'}.hierarchy-centre{min-width:0;display:flex;flex-direction:column}.hierarchy-chart-toolbar{display:flex;align-items:center;padding:8px 12px;border-bottom:1px solid var(--h-border);gap:4px;font-size:11px;background:#fff}.hierarchy-chart-toolbar>span:first-child{margin-right:auto;font-weight:600}.hierarchy-root-drop{margin:10px 12px 0;border:1px dashed #b88b38;background:#fff8e7;color:#8b611c;text-align:center;padding:9px;border-radius:6px;font-size:11px}.hierarchy-viewport{height:630px;overflow:auto;position:relative;background-color:#f7f9fc;background-image:radial-gradient(#cdd8e6 .7px,transparent .7px);background-size:20px 20px;cursor:grab;touch-action:none}.hierarchy-viewport:active{cursor:grabbing}.hierarchy-canvas{position:relative;transform-origin:top left}.hierarchy-canvas>svg{position:absolute;inset:0;pointer-events:none}.hierarchy-chart-hint{padding:10px 12px;color:#65768c;font-size:10px;border-top:1px solid var(--h-border)}.person-card{position:absolute;width:236px;height:168px;border:1px solid #ced9e6;border-top:3px solid #315f95;border-radius:9px;background:#fff;box-shadow:0 3px 12px #1733540b;cursor:default;transition:border-color .12s,box-shadow .12s;overflow:hidden;box-sizing:border-box}.person-card.selected{border-color:#2865ab;box-shadow:0 0 0 3px #2865ab20}.person-card.drop-target{border-color:#b57b19;box-shadow:0 0 0 4px #efc46b65;background:#fffaf0}.person-card.ancestor{opacity:.6}.person-main{display:flex;align-items:center;gap:9px;width:100%;background:transparent;border:0;padding:12px 11px 8px;text-align:left;color:var(--h-navy);cursor:pointer}.person-main>span:last-child{min-width:0}.person-main strong{display:block;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.person-main small{display:block;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;font-size:10px;color:#687b92;margin-top:3px}.person-avatar{flex-shrink:0;display:grid;place-items:center;width:32px;height:32px;background:#eaf0f8;border-radius:8px;font-size:11px;font-weight:700;color:#315f95}.person-meta{padding:0 12px;display:grid;gap:3px;font-size:10px;color:#526980}.person-meta span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.person-meta span:first-child{font-size:9px;letter-spacing:.5px;color:#8190a3}.person-footer{display:flex;position:absolute;bottom:0;left:0;right:0;border-top:1px solid #e8edf4;padding:5px 7px;gap:4px;background:#fcfdff}.person-footer button{display:flex;align-items:center;justify-content:center;gap:3px;border:0;background:transparent;color:#42638b;font-size:9px;padding:3px;cursor:pointer}.person-footer button:first-child{margin-right:auto}.person-footer button:disabled{opacity:.5;cursor:default}.person-footer button:hover:not(:disabled){background:#e7eef8;border-radius:4px}.hierarchy-detail{border-left:1px solid var(--h-border);padding:18px;max-height:760px;overflow:auto;background:#fff}.detail-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:6px;margin-bottom:20px}.detail-heading span{font-size:9px;letter-spacing:1.3px;color:#708299;font-weight:700}.detail-heading h3{font-size:18px;margin:7px 0}.detail-heading p{font-size:10px;margin:0;color:#718299}.hierarchy-edit-fields{display:grid;gap:14px;padding-top:6px}.hierarchy-edit-fields .MuiInputBase-root{font-size:12px}.hierarchy-detail dt{font-size:10px;color:#74849a;margin-top:14px}.hierarchy-detail dd{font-size:12px;margin:5px 0;line-height:1.5}.aor-heading{display:flex;gap:9px;align-items:center;border-top:1px solid var(--h-border);margin-top:24px;padding-top:18px}.aor-heading h4{font-size:13px;margin:0}.aor-help{font-size:10px;line-height:1.7;color:#728198}.aor-list{padding:0;list-style:none}.aor-list>li{padding:12px 0;border-bottom:1px solid #e7edf4}.aor-bullet{display:flex;align-items:flex-start;gap:6px;margin-bottom:9px}.aor-bullet>span{color:#a07830;padding-top:7px}.aor-bullet .MuiTextField-root{flex:1}.aor-bullet p{font-size:12px;line-height:1.7;margin:2px 0;white-space:pre-wrap;overflow-wrap:anywhere}.aor-reorder{display:flex;justify-content:flex-end}.aor-reorder .MuiButton-root{font-size:9px}.aor-save{display:flex;gap:6px;margin-top:18px;flex-wrap:wrap}.aor-save .MuiButton-root{font-size:10px}.hierarchy-empty{display:flex;align-items:center;justify-content:center;flex-direction:column;min-height:450px;max-width:420px;margin:auto;text-align:center;color:#647b97;padding:30px}.hierarchy-empty h3{color:var(--h-navy)}.hierarchy-empty p{font-size:13px;line-height:1.8}.hierarchy-readonly{font-size:12px;color:#687b91}.employee-hierarchy button:focus-visible{outline:2px solid #2865ab;outline-offset:2px}
+@media(min-width:1800px){.hierarchy-workspace.with-details{grid-template-columns:220px minmax(400px,1fr) 380px}.hierarchy-viewport{height:700px}}
+@media(max-width:1250px){.hierarchy-workspace.with-details{grid-template-columns:170px minmax(0,1fr)}.hierarchy-detail{grid-column:1/-1;border-left:0;border-top:1px solid var(--h-border);max-height:650px}.hierarchy-filters{grid-template-columns:repeat(2,minmax(140px,1fr))}.hierarchy-edit-fields{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:700px){.hierarchy-workspace,.hierarchy-workspace.with-details{grid-template-columns:minmax(0,1fr)}.hierarchy-directory{max-height:190px;border-right:0;border-bottom:1px solid var(--h-border)}.hierarchy-viewport{height:520px}.hierarchy-filters,.hierarchy-edit-fields{grid-template-columns:1fr}.hierarchy-actions .MuiButton-root{font-size:11px}.hierarchy-chart-toolbar{flex-wrap:wrap}}
+
+/* Expanded chart view keeps zoom and fit controls available. */
+.employee-hierarchy.hierarchy-fullscreen{position:fixed;inset:0;z-index:1200;margin:0;padding:12px;background:#fff;display:flex;flex-direction:column;overflow:hidden;box-sizing:border-box}
+.hierarchy-fullscreen>.hierarchy-actions,.hierarchy-fullscreen>.hierarchy-filters{display:none}
+.hierarchy-fullscreen .hierarchy-workspace,.hierarchy-fullscreen .hierarchy-workspace.with-details{flex:1;min-height:0;grid-template-columns:minmax(0,1fr)}
+.hierarchy-fullscreen .hierarchy-directory,.hierarchy-fullscreen .hierarchy-detail{display:none}
+.hierarchy-fullscreen .hierarchy-centre{min-height:0}
+.hierarchy-fullscreen .hierarchy-viewport{flex:1;height:auto;min-height:0}
+.hierarchy-chart-toolbar{flex-wrap:wrap}
+
+/* Compact employee cards, with matching layout and connector coordinates. */
+.person-card{width:190px;height:136px;border-radius:7px}
+.person-main{gap:6px;padding:8px 8px 6px}
+.person-main strong{font-size:11px}
+.person-main small{font-size:9px;margin-top:2px}
+.person-avatar{width:26px;height:26px;border-radius:6px;font-size:10px}
+.person-meta{padding:0 8px;gap:2px;font-size:9px}
+.person-meta span:first-child{font-size:8px}
+.person-footer{padding:3px 4px;gap:2px}
+.person-footer button{font-size:8px;padding:2px}
+/* Reference-inspired organisation workspace. */
+.organisation-design{background:linear-gradient(140deg,#eff7ff,#f6faff);padding:20px;border-radius:14px;color:#15345a;min-width:0}
+.organisation-design-header{display:grid;grid-template-columns:minmax(240px,.8fr) minmax(0,1.7fr);gap:22px;align-items:start;margin-bottom:18px}
+.organisation-design .page-heading{margin:0;display:block;padding:8px 0}
+.organisation-design .page-heading h1{font-size:25px;letter-spacing:-.7px;margin:8px 0}
+.organisation-design .page-heading p{font-size:12px;line-height:1.7;margin:0;max-width:400px}
+.organisation-design .eyebrow{font-size:9px;letter-spacing:1.5px;color:#607fa4}
+.organisation-command-panel{background:#fff;border:1px solid #e5eef9;border-radius:9px;padding:12px;box-shadow:0 4px 18px #3666a008;min-width:0}
+.organisation-design .structure-controls-row{flex-wrap:wrap;overflow:visible;margin:0;padding:4px 0 10px;gap:8px}
+.organisation-design .structure-controls-row .MuiTextField-root{width:190px;min-width:0}
+.organisation-design .structure-controls-row .MuiInputBase-root{font-size:11px;height:36px}
+.organisation-design .structure-controls-row .MuiInputLabel-root{font-size:11px}
+.organisation-design .structure-controls-row .MuiButton-root{font-size:11px;min-height:32px}
+.organisation-design .MuiButton-root{border-radius:5px;text-transform:none;box-shadow:none}
+.organisation-chart-actions{border-top:1px solid #edf2f8;padding-top:8px}
+.organisation-chart-actions .hierarchy-actions{margin:0;gap:4px}
+.organisation-chart-actions .MuiButton-root{font-size:10px;padding:5px 8px;min-width:0}
+.organisation-chart-actions .MuiIconButton-root{padding:5px}
+.organisation-design .employee-hierarchy{margin-top:0;--h-navy:#12325c;--h-blue:#0866ff;--h-border:#e2ebf6}
+.organisation-design .hierarchy-filters{background:#fff;border:1px solid #e7eff9;border-radius:8px;padding:13px 12px;margin:0 0 14px;grid-template-columns:minmax(230px,1.4fr) repeat(3,minmax(120px,1fr)) auto}
+.organisation-design .hierarchy-filters .MuiInputBase-root{font-size:11px;height:36px;background:#fcfdff}
+.organisation-design .hierarchy-filters .MuiInputLabel-root{font-size:11px}
+.organisation-design .hierarchy-filters .MuiButton-root{font-size:11px}
+.organisation-design .hierarchy-workspace{grid-template-columns:210px minmax(0,1fr);gap:10px;border:0;border-radius:0;background:transparent;overflow:visible}
+.organisation-design .hierarchy-workspace.with-details{grid-template-columns:200px minmax(300px,1fr) 260px}
+.organisation-design .hierarchy-directory,.organisation-design .hierarchy-centre,.organisation-design .hierarchy-detail{background:#fff;border:1px solid #e7eff9;border-radius:8px;overflow:hidden}
+.organisation-design .hierarchy-directory{padding:14px 10px;max-height:660px;overflow:auto}
+.organisation-design .hierarchy-directory h3{font-size:12px;margin-bottom:14px}
+.organisation-design .hierarchy-directory .MuiInputBase-root{height:30px;font-size:11px;background:#f6faff;margin-bottom:8px}
+.organisation-design .hierarchy-directory button{font-size:11px;border-radius:3px;padding:8px 6px}
+.organisation-design .hierarchy-directory button.selected{background:#e4f0ff;border-left:3px solid #0866ff;color:#0750a4}
+.organisation-design .hierarchy-directory button>span:last-child:not(:first-child){background:#edf3fa;border-radius:3px;padding:2px 5px;font-size:9px}
+.organisation-design .hierarchy-directory h4{font-size:9px;margin:18px 6px 6px}
+.organisation-design .hierarchy-chart-toolbar{min-height:48px;padding:7px 10px;gap:3px}
+.organisation-design .chart-title{display:block;color:#12325c;font-size:12px;margin-bottom:4px}
+.organisation-design .hierarchy-chart-toolbar>span:first-child{font-size:9px;color:#6f88a8}
+.organisation-design .hierarchy-chart-toolbar .MuiButton-root{font-size:9px;padding:4px;min-width:0}
+.organisation-design .hierarchy-chart-toolbar .MuiIconButton-root{padding:4px}
+.organisation-design .hierarchy-viewport{height:570px;background-color:#f5faff;background-image:radial-gradient(#cedff3 .6px,transparent .6px);background-size:16px 16px}
+.organisation-design .person-card{border:1px solid #dce7f4;border-radius:5px;box-shadow:0 3px 9px #315c8c0d}
+.organisation-design .person-card.selected{border:2px solid #0665ff;box-shadow:0 0 0 2px #0866ff10}
+.organisation-design .person-avatar{border-radius:50%;background:linear-gradient(135deg,#e1ecfa,#f0f7ff);color:#2768a8;width:30px;height:30px}
+.organisation-design .person-main small{color:#0866ff}
+.organisation-design .person-meta{padding-left:44px;font-size:9px}
+.organisation-design .person-meta span:first-child{letter-spacing:0;color:#7288a5}
+.organisation-design .person-footer{background:#fff;border:0;padding:4px 7px}
+.organisation-design .person-footer button:first-child{background:#eef4fc;border-radius:4px;padding:3px 5px}
+.organisation-design .hierarchy-detail{grid-column:auto;padding:15px;max-height:660px;overflow:auto}
+.organisation-design .detail-heading{margin-bottom:14px}
+.organisation-design .detail-heading span{font-size:11px;letter-spacing:0;color:#173354}
+.organisation-design .detail-heading h3{font-size:14px;margin:10px 0 5px}
+.organisation-design .detail-avatar{height:48px;width:48px;border-radius:50%;background:#e7f1ff;color:#2465a8;display:grid;place-items:center;font-size:16px;font-weight:700;margin-top:18px}
+.organisation-design .hierarchy-detail dd{font-size:11px}
+.organisation-design .aor-heading{margin-top:18px;padding-top:14px}
+.organisation-design .aor-heading h4{font-size:12px}
+.organisation-design .aor-bullet p{font-size:11px;line-height:1.6}
+.organisation-design .aor-list>li{padding:5px 0;border:0}
+.organisation-design .hierarchy-fullscreen .hierarchy-workspace{grid-template-columns:minmax(0,1fr)}
+
+/* Organisation Structure dashboard layout. */
+.organisation-design{background:linear-gradient(125deg,#eaf4ff,#f8fbff 48%,#eaf7ff);border:1px solid #d5e7ff;box-shadow:0 7px 22px #12499414}
+.organisation-design .organisation-design-header{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:12px}
+.organisation-design .page-heading{display:flex;align-items:center;gap:13px;min-width:0;flex:1;background:transparent;border:0;box-shadow:none;padding:0}
+.organisation-design .page-heading.heading-moved> :first-child{display:flex}
+.organisation-heading-icon{display:flex;align-items:center;justify-content:center;flex:none;width:48px;height:48px;border-radius:12px;background:linear-gradient(135deg,#6782ff,#1758ee);color:#fff;box-shadow:0 5px 14px #1f65ef55}
+.organisation-design .page-heading h1{font-size:21px;margin:0 0 3px;color:#0a2d73}
+.organisation-design .page-heading p{font-size:11px;line-height:1.35;color:#42658f}
+.organisation-primary-actions{display:flex;align-items:center;justify-content:flex-end;gap:7px;flex-wrap:wrap}
+.organisation-primary-actions .MuiButton-root{min-height:32px;padding:5px 10px;font-size:11px;font-weight:700;border:1px solid #9cc3ff;background:#fff;color:#0957d9;box-shadow:0 2px 7px #1458af17}
+.organisation-primary-actions .MuiButton-contained{border-color:#2454e9;background:linear-gradient(110deg,#3356f2,#6127dd);color:#fff}
+.organisation-summary-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin:0 0 10px}
+.organisation-summary-card{min-width:0;min-height:67px;display:flex;align-items:center;gap:9px;padding:9px 11px;border:1px solid #d6e8ff;border-radius:12px;box-shadow:0 3px 9px #1b65af18}
+.organisation-summary-card small{display:block;font-size:10px;line-height:1.15;font-weight:800;color:#11346d}
+.organisation-summary-card strong{display:block;font-size:21px;line-height:1.2;color:#092c73}
+.organisation-summary-card em{display:flex;align-items:center;gap:3px;font-size:9px;font-style:normal;color:#0a9a4c;font-weight:800}
+.organisation-summary-icon{display:flex;align-items:center;justify-content:center;flex:none;width:42px;height:42px;border-radius:50%;background:#d8ecff;color:#0780f0}
+.organisation-summary-icon svg{width:22px;height:22px}
+.organisation-summary-blue{background:linear-gradient(110deg,#f6fbff,#e0f1ff)}
+.organisation-summary-green{background:linear-gradient(110deg,#f8fffa,#ddf8e9)}
+.organisation-summary-green .organisation-summary-icon{background:#d3f5df;color:#0bb762}
+.organisation-summary-orange{background:linear-gradient(110deg,#fffaf6,#ffeddb)}
+.organisation-summary-orange .organisation-summary-icon{background:#ffefd5;color:#f2800c}
+.organisation-summary-violet{background:linear-gradient(110deg,#fbfaff,#eae6ff)}
+.organisation-summary-violet .organisation-summary-icon{background:#eee2ff;color:#8a3ff2}
+.organisation-summary-cyan{background:linear-gradient(110deg,#f5ffff,#ddfaf6)}
+.organisation-summary-cyan .organisation-summary-icon{background:#d0f5f4;color:#0bbaba}
+.organisation-design .organisation-command-panel{padding:6px 9px;margin-bottom:9px;border-radius:11px;border-color:#dbeaff;box-shadow:0 3px 10px #2c67b10d}
+.organisation-design .performance-toolbar.structure-controls-row{padding:2px 0 6px;gap:7px}
+.organisation-design .hierarchy-filters{border-radius:11px;border-color:#d6e6ff;box-shadow:0 2px 8px #1858a30e}
+.organisation-design .hierarchy-directory,.organisation-design .hierarchy-centre,.organisation-design .hierarchy-detail{border-radius:11px;border-color:#d4e4fb;box-shadow:0 4px 12px #164d9514}
+.organisation-design .hierarchy-directory{background:linear-gradient(#fff,#f6faff)}
+.organisation-design .hierarchy-directory button.selected{background:linear-gradient(90deg,#e6e4ff,#e4f2ff);border-radius:7px}
+.organisation-design .hierarchy-chart-toolbar{background:linear-gradient(90deg,#fff,#f2f8ff);border-color:#dbeaff}
+.organisation-design .hierarchy-viewport{background-color:#f7fbff;background-image:radial-gradient(circle at 15% 0,#dcefff 0,transparent 28%),radial-gradient(circle at 90% 20%,#e1f1ff 0,transparent 30%),radial-gradient(#d8e7f7 .65px,transparent .65px);background-size:auto,auto,18px 18px}
+.organisation-design .person-card{border-radius:10px;box-shadow:0 5px 11px #2665a42b}
+@media(max-width:1350px){.organisation-design .organisation-design-header{align-items:flex-start;flex-wrap:wrap}.organisation-primary-actions{justify-content:flex-start}.organisation-summary-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:800px){.organisation-summary-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.organisation-summary-card{min-height:56px}.organisation-design .page-heading h1{font-size:18px}}
+@media(max-width:500px){.organisation-summary-grid{gap:6px}.organisation-summary-card{padding:7px}.organisation-summary-icon{width:33px;height:33px}.organisation-summary-card strong{font-size:17px}.organisation-primary-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%}}
+.organisation-design .hierarchy-fullscreen .hierarchy-viewport{height:auto}
+@media(max-width:1400px){.organisation-design-header{grid-template-columns:1fr}.organisation-design .hierarchy-workspace.with-details{grid-template-columns:180px minmax(260px,1fr) 230px}.organisation-design .hierarchy-filters{grid-template-columns:repeat(2,minmax(140px,1fr))}}
+@media(max-width:1000px){.organisation-design .hierarchy-workspace.with-details{grid-template-columns:170px minmax(0,1fr)}.organisation-design .hierarchy-detail{grid-column:1/-1}.organisation-design{padding:12px}}
+@media(max-width:700px){.organisation-design .hierarchy-workspace,.organisation-design .hierarchy-workspace.with-details{grid-template-columns:minmax(0,1fr)}.organisation-design .hierarchy-filters{grid-template-columns:1fr}.organisation-design .hierarchy-directory{max-height:210px}.organisation-design .hierarchy-detail{grid-column:auto}}
+
+.organisation-design h1,.organisation-design h3,.organisation-design h4,.organisation-design .chart-title{font-family:Arial,sans-serif}
+.organisation-design .hierarchy-viewport{background-image:radial-gradient(#c7d9ed .85px,transparent .85px)}
+.organisation-design .hierarchy-filters .MuiSelect-select .notranslate{display:none}
+/* Page title sits above the controls at the top-left of the workspace. */
+.organisation-design .organisation-design-header{grid-template-columns:minmax(0,1fr);gap:12px}
+.organisation-design .page-heading{padding:0}
+.organisation-design .page-heading h1{margin:0 0 6px}
+.organisation-design .page-heading p{max-width:none;margin:0}
+/* Use the available window for the organisation chart. */
+.page:has(.organisation-design){padding:14px 16px}
+.organisation-design{padding:10px;border-radius:10px}
+.organisation-design .organisation-design-header{gap:8px;margin-bottom:10px}
+.organisation-design .page-heading h1{font-size:22px;margin-bottom:3px}
+.organisation-design .page-heading p{font-size:12px;line-height:1.4}
+.organisation-design .organisation-command-panel{padding:8px 10px}
+.organisation-design .performance-toolbar.structure-controls-row{margin:0;padding:3px 0 6px;gap:6px;flex-wrap:wrap;overflow:visible}
+.organisation-design .organisation-chart-actions{padding-top:5px}
+.organisation-design .hierarchy-actions{gap:3px}
+.organisation-design .hierarchy-filters{padding:9px 10px;margin-bottom:8px;gap:8px}
+.organisation-design .hierarchy-workspace{gap:8px;grid-template-columns:180px minmax(0,1fr)}
+.organisation-design .hierarchy-workspace.with-details{grid-template-columns:180px minmax(0,1fr) 240px}
+.organisation-design .hierarchy-chart-toolbar{min-height:40px;padding:5px 8px}
+.organisation-design .hierarchy-viewport{height:clamp(340px,calc(100dvh - 355px),1000px)}
+.organisation-design .hierarchy-directory,.organisation-design .hierarchy-detail{max-height:clamp(405px,calc(100dvh - 290px),1065px);padding:10px}
+.organisation-design .hierarchy-directory button{padding:6px}
+.organisation-design .hierarchy-chart-hint{padding:6px 8px}
+.organisation-design .hierarchy-detail dt{margin-top:9px}
+.organisation-design .detail-heading{margin-bottom:8px}
+.organisation-design .detail-avatar{margin-top:10px;width:36px;height:36px;font-size:13px}
+.organisation-design .hierarchy-fullscreen .hierarchy-viewport{height:auto}
+@media(min-width:1100px){.organisation-design .hierarchy-filters{grid-template-columns:minmax(210px,1.4fr) repeat(3,minmax(110px,1fr)) auto}}
+@media(max-width:1000px){.organisation-design .hierarchy-workspace.with-details{grid-template-columns:160px minmax(0,1fr)}.organisation-design .hierarchy-detail{grid-column:1/-1}}
+@media(max-width:700px){.page:has(.organisation-design){padding:8px}.organisation-design{padding:6px}.organisation-design .hierarchy-workspace,.organisation-design .hierarchy-workspace.with-details{grid-template-columns:minmax(0,1fr)}.organisation-design .hierarchy-directory{max-height:150px}.organisation-design .hierarchy-filters{grid-template-columns:1fr}.organisation-design .hierarchy-detail{grid-column:auto}}
+.organisation-design .hierarchy-fullscreen .hierarchy-workspace{grid-template-columns:minmax(0,1fr)}
+
+/* Level colours stay consistent when branches are filtered or collapsed. */
+.hierarchy-tone-0{--level-accent:#0f2a4a;--level-tint:#f8f9fb;--level-border:#c3cbd6}
+.hierarchy-tone-1{--level-accent:#1b4f9c;--level-tint:#f8f9fb;--level-border:#c3cbd6}
+.hierarchy-tone-2{--level-accent:#0b7a75;--level-tint:#f8f9fb;--level-border:#c3cbd6}
+.hierarchy-tone-3{--level-accent:#5b6776;--level-tint:#f8f9fb;--level-border:#c3cbd6}
+.hierarchy-tone-4{--level-accent:#8f5a00;--level-tint:#f8f9fb;--level-border:#c3cbd6}
+.hierarchy-tone-5{--level-accent:#3d6b4f;--level-tint:#f8f9fb;--level-border:#c3cbd6}
+.employee-hierarchy .person-card{border:1px solid var(--level-border);border-top:4px solid var(--level-accent);background:linear-gradient(145deg,var(--level-tint),#fff 88%);box-shadow:0 4px 12px #17335412}
+.employee-hierarchy .person-avatar{background:var(--level-accent);color:#fff;box-shadow:0 2px 5px #17335418}
+.employee-hierarchy .person-main strong{color:#18324b}
+.employee-hierarchy .person-main small,.employee-hierarchy .person-meta,.employee-hierarchy .person-meta span:first-child{color:#46576d}
+.employee-hierarchy .person-footer{background:var(--level-tint);border-color:var(--level-border)}
+.employee-hierarchy .person-footer button{color:var(--level-accent)}
+.employee-hierarchy .person-card:hover{box-shadow:0 5px 16px #17335426}
+.employee-hierarchy .person-card.selected{outline:3px solid #1d4ed8;outline-offset:3px;border-color:var(--level-accent)}
+.employee-hierarchy .person-card.drop-target{outline:3px dashed #a45a0c;outline-offset:3px;background:#fff1d9}
+.hierarchy-level-legend{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:9px 12px;background:#fff;border-top:1px solid #dce5ef;font-size:11px;color:#34465d}
+.hierarchy-level-legend>span{display:inline-flex;align-items:center;gap:6px}
+.hierarchy-level-legend i{width:10px;height:10px;border-radius:3px;background:var(--level-accent)}
+.organisation-design .hierarchy-chart-toolbar{background:linear-gradient(100deg,#edf1ff,#e8f7f4)}
+.organisation-design .hierarchy-viewport{background-color:#f6f8ff;background-image:radial-gradient(#b9c8df .8px,transparent .8px);background-size:20px 20px}
+.organisation-design .hierarchy-directory{background:linear-gradient(180deg,#eef3ff,#f6f4fc)}
+.organisation-design .hierarchy-directory button.selected{background:#e1d9f6;color:#513392;box-shadow:inset 3px 0 #7554ba}
+
+/* The chart uses the full workspace without the removed filters and directory. */
+.organisation-design .organisation-design-header{justify-content:flex-end}
+.organisation-design .organisation-primary-actions{margin-left:auto}
+.organisation-design .hierarchy-workspace{grid-template-columns:minmax(0,1fr)}
+.organisation-design .hierarchy-workspace.with-details{grid-template-columns:minmax(0,1fr) 260px}
+.organisation-design .hierarchy-viewport{height:clamp(420px,calc(100dvh - 270px),1100px)}
+.organisation-mobile-heading{display:none}
+@media(max-width:1000px){.organisation-design .hierarchy-workspace.with-details{grid-template-columns:minmax(0,1fr)}.organisation-design .hierarchy-detail{grid-column:1;max-height:420px}.organisation-mobile-heading{display:block;padding:5px 4px 10px}.organisation-mobile-heading h1{font-size:21px;margin:0 0 3px}.organisation-mobile-heading p{font-size:12px;margin:0;color:#42658f}}
+
+/* Reporting officer 2 is named on the card (no dotted line). */
+.person-meta span.person-ro2,.organisation-design .person-meta span.person-ro2{color:#7a4a00;font-weight:600;font-size:9px;letter-spacing:0}

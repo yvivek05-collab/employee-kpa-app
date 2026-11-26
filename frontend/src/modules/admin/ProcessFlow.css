@@ -1,0 +1,17 @@
+/* Process-flow guide. Colours come from the design-system tokens. */
+.system-process .content-card{padding:16px}
+.process-canvas{overflow:auto;margin-top:12px;border:1px solid var(--ds-border);border-radius:var(--ds-radius);background-color:var(--ds-surface-muted);background-image:radial-gradient(#cfd6e0 .6px,transparent .6px);background-size:18px 18px}
+.process-canvas svg{display:block;width:100%;min-width:780px;max-height:640px}
+.process-step{cursor:pointer;outline:none}
+.process-step rect{fill:#fff;stroke:#c3cbd6;stroke-width:1.5}
+.process-step:hover rect,.process-step:focus rect{stroke:#1b4f9c;stroke-width:2.5}
+.process-step.selected rect{fill:#e9eff8;stroke:#1b4f9c;stroke-width:2}
+.process-number{font:600 10px "Segoe UI",Arial,sans-serif;letter-spacing:1px;fill:#5b6776}
+.process-title{font:600 15px "Segoe UI",Arial,sans-serif;fill:#0f2a4a}
+.process-subtitle{font:11px "Segoe UI",Arial,sans-serif;fill:#5b6776}
+.process-edge-label{font:11px "Segoe UI",Arial,sans-serif;fill:#5b6776;paint-order:stroke;stroke:#f8f9fb;stroke-width:4px}
+.process-detail{display:flex;align-items:start;justify-content:space-between;gap:18px;padding:16px;background:var(--ds-surface-muted);border:1px solid var(--ds-border);border-left:3px solid var(--ds-navy);border-radius:var(--ds-radius-sm);margin-top:12px}
+.process-detail h2{font-size:16px;margin:0 0 8px}
+.process-detail ul{padding-left:18px;margin:0;line-height:1.8;font-size:13px}
+.process-detail .MuiButton-root{flex-shrink:0}
+@media(max-width:700px){.process-detail{flex-direction:column}.system-process .content-card{padding:8px}}
