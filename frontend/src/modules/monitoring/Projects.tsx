@@ -237,13 +237,11 @@ function AppendixEditor({ pid, data }: { pid: string; data: ContractsData }) {
         <Button size="small" variant="contained" onClick={save} disabled={!dirty}>Save Appendix-2</Button></>}>
       <Msg m={msg} onClose={() => setMsg(null)} />
       <div className="pm-table-wrap"><table className="pm-table pm-approval">
-        <thead><tr><th>Group</th><th>Activity</th><th>UOM</th><th className="num">Scope Qty</th><th className="num">Weight %</th><th>Schedule start month</th><th>Schedule finish month</th><th>Schedule start date</th><th>Schedule finish date</th><th>Contract</th>{editable && <th />}</tr></thead>
+        <thead><tr><th>Group</th><th>Activity</th><th className="num">Weight %</th><th>Schedule start month</th><th>Schedule finish month</th><th>Schedule start date</th><th>Schedule finish date</th><th>Contract</th>{editable && <th />}</tr></thead>
         <tbody>{rows.map((r, i) => editable ? (
           <tr key={r.id || `n${i}`}>
             <td><input value={r.grp} onChange={(e) => set(i, "grp", e.target.value)} style={{ minWidth: 110 }} /></td>
             <td><input value={r.name} onChange={(e) => set(i, "name", e.target.value)} style={{ minWidth: 200 }} /></td>
-            <td><input value={r.uom} onChange={(e) => set(i, "uom", e.target.value)} style={{ width: 70 }} /></td>
-            <td><input type="number" min="0" value={r.scope_qty} onChange={(e) => set(i, "scope_qty", e.target.value)} style={{ width: 100 }} /></td>
             <td><input type="number" min="0" max="100" step="0.01" value={r.weight} onChange={(e) => set(i, "weight", e.target.value)} style={{ width: 80 }} /></td>
             <td><input type="number" min="1" max="1200" value={r.start_month ?? ""} onChange={(e) => set(i, "start_month", e.target.value)} style={{ width: 80 }} /></td>
             <td><input type="number" min="1" max="1200" value={r.finish_month ?? ""} onChange={(e) => set(i, "finish_month", e.target.value)} style={{ width: 80 }} /></td>
@@ -253,9 +251,9 @@ function AppendixEditor({ pid, data }: { pid: string; data: ContractsData }) {
             <td className="nowrap"><Button size="small" disabled={!i} onClick={() => move(i, -1)}>↑</Button><Button size="small" disabled={i === rows.length - 1} onClick={() => move(i, 1)}>↓</Button>
               <Button size="small" color="error" onClick={() => { setDirty(true); setRows((x) => x.filter((_, j) => j !== i)); }}>✕</Button></td>
           </tr>) : (
-          <tr key={r.id || i}><td>{r.grp}</td><td>{r.name}</td><td>{r.uom}</td><td className="num">{num(Number(r.scope_qty))}</td><td className="num">{num(Number(r.weight))}</td>
+          <tr key={r.id || i}><td>{r.grp}</td><td>{r.name}</td><td className="num">{num(Number(r.weight))}</td>
             <td>{r.start_month || "—"}</td><td>{r.finish_month || "—"}</td><td>{fmtDate(r.start)}</td><td>{fmtDate(r.finish)}</td><td>{data.contracts.find((c) => c.id === r.contract_id)?.contract_no || "—"}</td></tr>))}</tbody>
-        <tfoot><tr className="pm-total-row"><td colSpan={4}>Total weightage</td><td className="num" style={{ color: Math.abs(total - 100) > 0.01 && rows.length ? "#b3261e" : undefined }}>{num(total)}</td><td colSpan={editable ? 6 : 5} /></tr></tfoot>
+        <tfoot><tr className="pm-total-row"><td colSpan={2}>Total weightage</td><td className="num" style={{ color: Math.abs(total - 100) > 0.01 && rows.length ? "#b3261e" : undefined }}>{num(total)}</td><td colSpan={editable ? 6 : 5} /></tr></tfoot>
       </table>{!rows.length && <Empty>No Appendix-2 activities</Empty>}</div>
     </Card>
   );
