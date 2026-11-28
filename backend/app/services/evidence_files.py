@@ -76,7 +76,7 @@ class Upload:
                 if not chunk:
                     continue
                 self.size += len(chunk)
-                if self.size > max_bytes:
+                if max_bytes is not None and self.size > max_bytes:
                     out.close()
                     self.discard()
                     raise HTTPException(413, f"The file is larger than the {max_bytes // (1024 * 1024)} MB allowed for this file type.")

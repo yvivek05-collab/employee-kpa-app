@@ -60,6 +60,7 @@ export function ProjectApprovals() {
     <div style={{ gridColumn: "1 / -1", border: "1px dashed #b8c4d1", borderRadius: 6, padding: "6px 10px" }}>
       <div className="pm-small"><b>{label}</b> {docs[kind].length ? <Pill tone="green">{docs[kind].length} uploaded</Pill> : <Pill tone="amber">required before saving the date</Pill>}</div>
       {docs[kind].map((d) => <div key={d.id} className="pm-small"><a style={{ cursor: "pointer" }} onClick={() => download(`/mm/project-documents/${d.id}/download`, d.file_name).catch((e) => setFormError(errorMessage(e)))}>{d.file_name}</a>
+        <Button size="small" onClick={async () => { try { const response = await api.get(`/mm/project-documents/${d.id}/preview`, { responseType: "blob" }); const url = URL.createObjectURL(response.data); window.open(url, "_blank", "noopener,noreferrer"); setTimeout(() => URL.revokeObjectURL(url), 300000); } catch (e) { setFormError(errorMessage(e)); } }}>View</Button>
         <span className="pm-muted"> · {(d.size / 1024).toFixed(0)} KB · {d.by} · {new Date(d.at).toLocaleString("en-IN")}</span></div>)}
       {edit?.can_edit && <Button size="small" component="label" disabled={busy}>⤒ Upload {kind === "loa" ? "LOA copy" : "signed contract / effective-date document"}
         <input hidden type="file" onChange={(e) => { const f = e.target.files?.[0]; if (f) void upload(kind, f); e.target.value = ""; }} /></Button>}

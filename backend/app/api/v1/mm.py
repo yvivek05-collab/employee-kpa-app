@@ -1171,7 +1171,7 @@ async def upload_project_document(pid: str, request: Request, kind: Literal["loa
     filename = PurePath(filename.replace("\\", "/")).name
     extension = filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
     rules = evidence_rules.for_upload(db, a.org, extension, "pms")
-    upload = await evidence_files.Upload().receive(request.stream(), rules["max_bytes"])
+    upload = await evidence_files.Upload().receive(request.stream(), None)
     try:
         if not upload.size:
             raise HTTPException(422, "File is empty")
