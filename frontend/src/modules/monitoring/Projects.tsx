@@ -168,21 +168,21 @@ function ContractList({ pid, data }: { pid: string; data: ContractsData }) {
     <Card title="Contract information" actions={data.canCreate && <Button variant="contained" size="small" onClick={() => setEdit(data.defaults)}>＋ Contract</Button>}>
       <Msg m={msg} onClose={() => setMsg(null)} />
       <div className="pm-table-wrap"><table className="pm-table">
-        <thead><tr><th>Contract / LOA</th><th>Contractor / executing agency</th><th>Award</th><th className="num">Value</th><th>Period</th><th /></tr></thead>
+        <thead><tr><th>Contract / LOA</th><th>Contractor / executing agency</th><th>Contract effective date</th><th className="num">Value</th><th>Period</th><th /></tr></thead>
         <tbody>{data.contracts.map((c) => (
-          <tr key={c.id}><td className="pm-code">{c.contract_no}</td><td>{c.contractor || c.executing_agency}</td><td className="nowrap">{fmtDate(c.award_date)}</td>
+          <tr key={c.id}><td className="pm-code">{c.contract_no}</td><td>{c.contractor || c.executing_agency}</td><td className="nowrap">{fmtDate(data.defaults.start || null)}</td>
             <td className="num nowrap">{cr(c.value)}</td><td className="nowrap">{fmtDate(c.start)} → {fmtDate(c.finish)}</td>
             <td className="actions">{data.canEdit && <Button size="small" onClick={() => setEdit(c)}>Edit</Button>}
               {data.canDelete && <Button size="small" color="error" onClick={() => window.confirm(`Delete contract ${c.contract_no}?`) && run(() => mutate("delete", `/projects/${pid}/contracts/${c.id}`))}>Delete</Button>}</td></tr>))}</tbody>
       </table>{!data.contracts.length && <Empty>No contracts recorded</Empty>}</div>
-      {edit && <ContractDialog c={edit} onClose={() => setEdit(null)} onSave={async (body) => {
+      {edit && <ContractDialog c={edit} effectiveDate={data.defaults.start || ""} onClose={() => setEdit(null)} onSave={async (body) => {
         if (await run(() => edit.id ? mutate("put", `/projects/${pid}/contracts/${edit.id}`, body) : mutate("post", `/projects/${pid}/contracts`, body))) setEdit(null);
       }} />}
     </Card>
   );
 }
 
-function ContractDialog({ c, onClose, onSave }: { c: Partial<Contract>; onClose: () => void; onSave: (b: object) => void }) {
+function ContractDialog({ c, effectiveDate, onClose, onSave }: { c: Partial<Contract>; effectiveDate: string; onClose: () => void; onSave: (b: object) => void }) {
   const [f, setF] = useState({ contract_no: c.contract_no || "", award_date: c.award_date || "", contractor: c.contractor || c.executing_agency || "",
     value: c.value != null ? String(c.value) : "", start: c.start || "", finish: c.finish || "", remarks: c.remarks || "" });
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
@@ -192,16 +192,15 @@ function ContractDialog({ c, onClose, onSave }: { c: Partial<Contract>; onClose:
       <DialogTitle>{c.id ? "Edit contract" : "Add contract"}</DialogTitle>
       <DialogContent><div className="pm-form-grid">
         <TextField required label="Contract / LOA no." value={f.contract_no} onChange={set("contract_no")} />
-        <TextField label="Award date" value={f.award_date} onChange={set("award_date")} {...date} />
+        <TextField label="Contract effective date" value={effectiveDate} {...date} InputProps={{ readOnly: true }} helperText="From Project MM" />
         <TextField label="Contractor name / executing agency" value={f.contractor} onChange={set("contractor")} />
         <TextField label="Contract value (₹ Cr)" type="number" value={f.value} onChange={set("value")} inputProps={{ min: 0, step: 0.01 }} />
         <span />
-        <TextField label="Contract start" value={f.start} onChange={set("start")} {...date} />
         <TextField label="Contract finish" value={f.finish} onChange={set("finish")} {...date} />
         <TextField className="full" multiline minRows={2} label="Remarks" value={f.remarks} onChange={set("remarks")} />
       </div></DialogContent>
       <DialogActions><Button onClick={onClose}>Cancel</Button>
-        <Button variant="contained" onClick={() => onSave({ ...f, executing_agency: f.contractor, value: Number(f.value) || 0, award_date: f.award_date || null, start: f.start || null, finish: f.finish || null })}>Save</Button></DialogActions>
+        <Button variant="contained" onClick={() => onSave({ ...f, executing_agency: f.contractor, value: Number(f.value) || 0, award_date: f.award_date || null, start: effectiveDate || null, finish: f.finish || null })}>Save</Button></DialogActions>
     </Dialog>
   );
 }
