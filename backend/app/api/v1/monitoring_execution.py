@@ -66,7 +66,11 @@ def contracts_view(db, a: Access, pid) -> dict:
     locked = st.appendix_lock_after_publish and has_published_plan(db, pid)
     contracts = db.scalars(select(PmContract).where(PmContract.project_id == pid).order_by(PmContract.award_date, PmContract.contract_no))
     appendix = db.scalars(select(PmAppendixActivity).where(PmAppendixActivity.project_id == pid).order_by(PmAppendixActivity.sort))
+    from app.api.v1.project_contract import completion
+    finish = completion(p.start_date, p.schedule_count, p.schedule_unit) if p.start_date and p.schedule_count and p.schedule_unit else None
+    gross = float((p.base_value + p.input_tax) / Decimal("10000000")) if p.base_value is not None and p.input_tax is not None else None
     return {
+        "defaults": {"contract_no": pm.po_no or "", "award_date": iso(p.loa_date), "value": gross, "start": iso(p.start_date), "finish": iso(finish), "contractor": p.contractor or ""},
         "project": {"id": pid, "code": pm.project_no, "name": p.name},
         "contracts": [contract_json(c) for c in contracts],
         "appendix": [{"id": r.id, "contract_id": r.contract_id, "grp": r.grp, "name": r.name, "uom": r.uom, "scope_qty": F(r.scope_qty),

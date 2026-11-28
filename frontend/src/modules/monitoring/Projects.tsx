@@ -130,7 +130,7 @@ export function OngoingProjects() {
 // ------------------------------------------------------------------ Contract Details & Appendix-2, Billing Schedule
 type Contract = { id: string; contract_no: string; contractor: string; executing_agency: string; award_date: string | null; value: number; start: string | null; finish: string | null; remarks: string };
 type Appendix = { id: string | null; contract_id: string | null; grp: string; name: string; uom: string; scope_qty: number | string; weight: number | string; start: string | null; finish: string | null };
-type ContractsData = { project: { id: string; code: string; name: string }; contracts: Contract[]; appendix: Appendix[]; appendixLocked: boolean; canEdit: boolean; canCreate: boolean; canDelete: boolean };
+type ContractsData = { defaults: Partial<Contract>; project: { id: string; code: string; name: string }; contracts: Contract[]; appendix: Appendix[]; appendixLocked: boolean; canEdit: boolean; canCreate: boolean; canDelete: boolean };
 
 /** Projects → Ongoing → Contract Details & Appendix-2 (tabs: Contract Details / Appendix-2 / Billing Schedule). */
 export function ContractWindow() {
@@ -165,7 +165,7 @@ function ContractList({ pid, data }: { pid: string; data: ContractsData }) {
   const { msg, setMsg, run } = useRun();
   const [edit, setEdit] = useState<Partial<Contract> | null>(null);
   return (
-    <Card title="Contract information" actions={data.canCreate && <Button variant="contained" size="small" onClick={() => setEdit({})}>＋ Contract</Button>}>
+    <Card title="Contract information" actions={data.canCreate && <Button variant="contained" size="small" onClick={() => setEdit(data.defaults)}>＋ Contract</Button>}>
       <Msg m={msg} onClose={() => setMsg(null)} />
       <div className="pm-table-wrap"><table className="pm-table">
         <thead><tr><th>Contract / LOA</th><th>Contractor</th><th>Executing agency</th><th>Award</th><th className="num">Value</th><th>Period</th><th /></tr></thead>
