@@ -123,6 +123,10 @@ class PmApprovalValue(Base):
     on_date: Mapped[date | None] = mapped_column(Date)
     gross: Mapped[Decimal | None] = mapped_column(Numeric(14, 4))  # ₹ crore
     net_itc: Mapped[Decimal | None] = mapped_column(Numeric(14, 4))  # ₹ crore
+    # 2026-11-28 (Project MM revised structure): exact amount in ₹ (net of ITC) entered in Project MM,
+    # and the target (planned) date of the milestone for delay / timeline. gross keeps the ₹ crore figure.
+    amount_rs: Mapped[Decimal | None] = mapped_column(Numeric(18, 2))
+    target_date: Mapped[date | None] = mapped_column(Date)
     remark: Mapped[str] = mapped_column(Text, default="")
     updated_by: Mapped[str | None] = mapped_column(String(160))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)

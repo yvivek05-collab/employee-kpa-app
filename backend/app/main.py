@@ -170,7 +170,8 @@ from app.api.v1 import monitoring_capex, monitoring_comms
 app.include_router(monitoring_capex.router, prefix="/api/v1")
 app.include_router(monitoring_comms.router, prefix="/api/v1")
 
-from app.api.v1 import mm, home, mm_indents
+from app.api.v1 import mm, home, mm_indents, mm_chain
+app.include_router(mm_chain.router, prefix="/api/v1")  # Project MM revised structure (2026-11-28)
 app.include_router(mm_indents.router, prefix="/api/v1")  # before mm.router: /mm/indents/export must not hit a {rid} route
 app.include_router(mm.router, prefix="/api/v1")
 app.include_router(home.router, prefix="/api/v1")

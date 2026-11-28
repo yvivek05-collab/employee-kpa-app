@@ -55,6 +55,10 @@ REVOKE DELETE ON mm_indents, mm_indent_history FROM kpa_app;
 REVOKE UPDATE ON mm_indent_history FROM kpa_app;
 -- Planning access grants are withdrawn, never deleted.
 REVOKE DELETE ON pm_planning_access FROM kpa_app;
+-- Project MM revised structure (2026-11-28): registrations, GST Master, Vendor Master and estimate revisions are
+-- never deleted (vendors / GST rows are deactivated or withdrawn); the per-project audit trail is append-only.
+REVOKE DELETE ON mm_projects, mm_gst_rates, mm_vendors, mm_estimate_revisions, mm_chain_history FROM kpa_app;
+REVOKE UPDATE ON mm_chain_history FROM kpa_app;
 -- KPA Library complete deletion (2026-11-20, user's decision): deleting a KPA removes the KPA and every
 -- record linked to it (services/kpa_purge.py). This overrides the "never deleted" rules above for these
 -- tables only, and only that delete uses it. The audit log stays undeletable.

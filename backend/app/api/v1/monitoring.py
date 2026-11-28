@@ -445,9 +445,18 @@ def write_approval_values(db, pid: str, steps: dict, items, today, by_name: str,
         if v.on and v.on > today:
             raise HTTPException(422, f"'{s.name}' date cannot be in the future")
         row = db.get(PmApprovalValue, (pid, v.key))
+        if v.key == "stage2_cost":  # Project MM final freeze: changed only through an approved revision
+            from app.api.v1.mm_chain import guard_frozen, stage_amount
+            new_rs = (Decimal(str(v.gross)) * CRORE).quantize(Decimal("0.01")) if v.gross else None
+            if new_rs != (stage_amount(row) if row else None):
+                guard_frozen(db, pid, new_rs)
         if not v.on and v.gross is None and v.net_itc is None and not v.remark.strip():
-            if row:
+            if row and row.target_date is None:
                 db.delete(row)
+                changed += 1
+            elif row and (row.on_date or row.gross is not None or row.remark):
+                row.on_date, row.gross, row.net_itc, row.amount_rs, row.remark = None, None, None, None, ""
+                row.updated_by = by_name
                 changed += 1
             continue
         new = (v.on, Decimal(str(v.gross)) if v.gross is not None else None,
@@ -457,10 +466,15 @@ def write_approval_values(db, pid: str, steps: dict, items, today, by_name: str,
         if not row:
             row = PmApprovalValue(project_id=pid, step_key=v.key)
             db.add(row)
+        if row.gross != new[1]:  # amount entered here in ₹ crore: keep the ₹ figure (Project MM) in step
+            row.amount_rs = (new[1] * CRORE).quantize(Decimal("0.01")) if new[1] is not None else None
         row.on_date, row.gross, row.net_itc, row.remark = new
         row.updated_by = by_name
         changed += 1
     db.flush()
+    if changed:
+        from app.api.v1.mm_chain import freeze_if_due
+        freeze_if_due(db, pid, by_name)
     return changed
 
 

@@ -84,6 +84,11 @@ const FinanceCapex = page(() => import("./modules/finance/FinanceCapex"), "Finan
 const MonitorSelection = page(() => import("./modules/monitoring/AdminExtras"), "MonitorSelection");
 const ProjectApprovals = page(() => import("./modules/mm/Approvals"), "ProjectApprovals");
 const IndentProgress = page(() => import("./modules/mm/Indents"), "IndentProgress");
+const MmRegistration = page(() => import("./modules/mm/Chain"), "MmRegistration");
+const MmStages = page(() => import("./modules/mm/Chain"), "MmStages");
+const IndentSummary = page(() => import("./modules/mm/Chain"), "IndentSummary");
+const TimelineMis = page(() => import("./modules/mm/Chain"), "TimelineMis");
+const MmMasters = page(() => import("./modules/mm/Chain"), "MmMasters");
 const RegisterDashboard = page(() => import("./modules/registers/Registers"), "RegisterDashboard");
 const RegisterPage = page(() => import("./modules/registers/Registers"), "RegisterPage");
 const RegisterAdmin = page(() => import("./modules/registers/Registers"), "RegisterAdmin");
@@ -188,16 +193,20 @@ function AppRoutes() {
     "/mm": <AtDashboard />,
     "/mm/register": <AtRegisterPage />,
     "/mm/admin": <MmAdmin />,
-    "/mm/registration": <RegisterProject />,
-    // Registered Project List and Project Under Tendering were removed from Project MM (2026-11-20):
-    // Project Stage Management shows every project by stage (tendering is its Tendering tab).
-    // Project Details is not in the menu; it opens when a project name is clicked.
+    // 2026-11-28 revised hierarchical structure (modules/mm/Chain.tsx).
+    "/mm/registration": <MmRegistration />,
+    "/mm/stages": <MmStages />,
+    "/mm/indents": <IndentSummary />,
+    "/mm/timeline": <TimelineMis />,
+    "/mm/masters": <MmMasters />,
+    // The earlier screens stay reachable: lifecycle actions (drop / send back) and the old indent sheet.
+    "/mm/stage-workflow": <StageManagement />,
+    "/mm/registration-classic": <RegisterProject />,
+    "/mm/indents-legacy": <IndentProgress />,
     "/mm/projects": <Navigate to="/mm/stages" replace />,
     "/mm/details": <PmProjectDetails />,
-    "/mm/stages": <StageManagement />,
-    "/mm/tendering": <Navigate to="/mm/stages?tab=tendering" replace />,
+    "/mm/tendering": <Navigate to="/mm/stages" replace />,
     "/mm/approvals": <ProjectApprovals />,
-    "/mm/indents": <IndentProgress />,
     // Safety and Project PPM modules.
     "/safety": <RegisterDashboard mod="safety" key="safety" />,
     ...Object.fromEntries(["incidents", "observations", "permits", "manhours", "training"].map((k) => [`/safety/${k}`, <RegisterPage mod="safety" path={k} key={k} />])),

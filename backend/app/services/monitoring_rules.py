@@ -34,15 +34,16 @@ STAGE_TO_KEY = {s: k for k, s, _ in APPROVAL_STAGE_DEFS}
 STAGE_LABEL = {k: l for k, _, l in APPROVAL_STAGE_DEFS}
 
 P, C, B = "plant", "corporate", "board"
+# 2026-11-28: the Project MM revised structure (items 1–38). EC Meeting moved from Formulation (6A) to
+# Stage-II Approval (36); Stage-II Approval / Cost renumbered 37 / 38. Keys are unchanged (saved data stays).
 DEFAULT_STEPS = {
     "formulation": [
         ("1", "acceptance_assignment_consultant", "Acceptance of Assignment by Consultant", (P, C, B), "Date"),
-        ("2", "submission_fr_ts_eligibility", "Submission of FR, TS & Eligibility Criteria", (P, C, B), "Date"),
+        ("2", "submission_fr_ts_eligibility", "Submission of FR, TS & Eligibility", (P, C, B), "Date"),
         ("3", "formulation_amount", "Amount", (P, C, B), "Amount"),
         ("4", "finalisation_fr_ts", "Finalisation of FR & TS", (P, C, B), "Date"),
         ("5", "plant_level_pag", "Plant Level PAG", (P, C, B), "Date"),
-        ("6", "forwarding_proposal_corporate", "Forwarding Proposal to Corporate Office", (C, B), "Date"),
-        ("6A", "ec_meeting_stage1", "EC Meeting", (C, B), "Date"),
+        ("6", "forwarding_proposal_corporate", "Forwarding Proposal to Corporate", (C, B), "Date"),
     ],
     "stage1": [
         ("7", "cod_corporate_pag", "COD / Corporate PAG", (C, B), "Date"),
@@ -51,26 +52,26 @@ DEFAULT_STEPS = {
         ("10", "agenda_note_chairman", "Approval of Agenda Note by Chairman", (B,), "Date"),
         ("11", "project_committee_sail_board", "Project Committee of SAIL Board", (B,), "Date"),
         ("12", "deliberation_approval_sail_board", "Deliberation & Approval of SAIL Board", (B,), "Date"),
-        ("13", "sanction_letter_mandate_tendering", "Issuance of Sanction Letter / Mandate for Tendering", (C, B), "Date"),
+        ("13", "sanction_letter_mandate_tendering", "Issuance of Sanction Letter / Management Approval", (C, B), "Date"),
         ("14", "stage1_approval", "Stage-I Approval", (P, C, B), "Date"),
-        ("15", "stage1_cost", "Stage-1 Cost", (P, C, B), "Amount"),
+        ("15", "stage1_cost", "Stage-I Cost", (P, C, B), "Amount"),
     ],
     "tendering": [
-        ("16", "receipt_proposal_plant_zone_shop", "Receipt of Proposal in Plant / Zone / Shop", (P, C, B), "Date"),
+        ("16", "receipt_proposal_plant_zone_shop", "Receipt of Proposal in Plant / Zone", (P, C, B), "Date"),
         ("17", "initiation_proposal_nit_approval", "Initiation of Proposal for NIT Approval", (P, C, B), "Date"),
         ("18", "approval_process_nit", "Approval Process for NIT", (P, C, B), "Date"),
         ("19", "uploading_nit", "Uploading of NIT", (P, C, B), "Date"),
         ("20", "opening_offers", "Opening of Offers", (P, C, B), "Date"),
-        ("21", "sending_offers_consultant_shop", "Sending Offers to Consultant / Shop for Evaluation", (P, C, B), "Date"),
+        ("21", "sending_offers_consultant_shop", "Sending Offers to Consultant / Submission", (P, C, B), "Date"),
         ("22", "scrutiny_offers_consultant", "Scrutiny of Offers by Consultant", (P, C, B), "Date"),
-        ("23", "issue_ter_tar", "Issue of TER / TAR", (P, C, B), "Date"),
+        ("23", "issue_ter_tar", "Issue of TBR / TAR", (P, C, B), "Date"),
         ("24", "tec_recommendation", "TEC Recommendation", (P, C, B), "Date"),
-        ("25", "cec_recommendation", "CEC Recommendation (if CET consultant)", (P, C, B), "Date"),
+        ("25", "cec_recommendation", "CEC Recommendation, if CET constituted", (P, C, B), "Date"),
         ("26", "tc_recommendation", "TC Recommendation", (P, C, B), "Date"),
         ("27", "approval_process_tc", "Approval Process after TC", (P, C, B), "Date"),
-        ("28", "letters_revised_price_ra", "Issue of Letters for Revised Price / RA", (P, C, B), "Date"),
+        ("28", "letters_revised_price_ra", "Issue of Letters for Revised Price / Offer", (P, C, B), "Date"),
         ("29", "reverse_auction_revised_price", "Reverse Auction / Revised Price Submission", (P, C, B), "Date"),
-        ("30", "ra_report_l1_breakup", "Submission of RA Report with L-1 Breakup", (P, C, B), "Date"),
+        ("30", "ra_report_l1_breakup", "Submission of RA Report with L-1", (P, C, B), "Date"),
         ("31", "price_evaluation_consultant", "Price Evaluation by Consultant", (P, C, B), "Date"),
         ("32", "tc_award_work", "TC for Award of Work", (P, C, B), "Date"),
         ("33", "approval_process_award", "Approval Process for Award", (P, C, B), "Date"),
@@ -78,12 +79,15 @@ DEFAULT_STEPS = {
     ],
     "stage2": [
         ("35", "sending_proposal_stage2_approval", "Sending Proposal for Stage-II Approval", (P, C, B), "Date"),
-        ("36", "stage2_approval", "Stage-II Approval", (P, C, B), "Date"),
-        ("37", "stage2_cost", "Stage-II Cost", (P, C, B), "Amount"),
+        ("36", "ec_meeting_stage1", "EC Meeting", (C, B), "Date"),
+        ("37", "stage2_approval", "Stage-II Approval", (P, C, B), "Date"),
+        ("38", "stage2_cost", "Stage-II Cost", (P, C, B), "Amount"),
     ],
 }
-SYSTEM_STEPS = {"formulation_amount", "stage1_cost", "stage2_cost", "stage1_approval", "stage2_approval"}
-COST_PREFERENCE = [("stage2_cost", "Stage-2 cost"), ("stage1_cost", "Stage-1 cost"), ("formulation_amount", "Formulation amount")]
+SYSTEM_STEPS = {"formulation_amount", "stage1_cost", "stage2_cost", "stage1_approval", "stage2_approval", "firming_up_cost",
+                "uploading_nit", "opening_offers", "reverse_auction_revised_price", "ra_report_l1_breakup"}
+COST_PREFERENCE = [("stage2_cost", "Stage-2 cost"), ("firming_up_cost", "Firmed-up cost"), ("stage1_cost", "Stage-1 cost"),
+                   ("formulation_amount", "Formulation amount")]
 
 NEXT_ACTIONS: dict[int, dict] = {
     REGISTRATION: {"label": "Submit for Formulation", "approval": False, "needs100": False, "done": "Submitted for formulation"},

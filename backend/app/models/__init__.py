@@ -61,6 +61,7 @@ from app.models.monitoring import (
     PmNotesheetFormat, PmNotesheet, PmNotesheetAction, PmNotesheetTrash, PmContact, PmExpertOpinion, PmProjectDocument, PmPlanningAccess,
 )
 from app.models.mm import MmSettings, MmAtRecord, MmAtHistory, MmDelegation, PageVisibility, MmIndent, MmIndentHistory
+from app.models.mm import MmProject, MmGstRate, MmVendor, MmEstimateRevision, MmChainHistory
 from app.models.registers import SafetyRecord, SafetyHistory, PpmRecord, PpmHistory
 from app.models.finance import FinCapitalSpare
 from app.models.custom_tables import CustomTable, CustomTableVersion, CustomTableRow, CustomTableFile, CustomTableAudit

@@ -35,11 +35,12 @@ BIDDING_TYPES = ["1 Part", "2 Part", "3 Part"]
 YES_NO = ["Yes", "No"]
 IP_OPTIONS = ["Yes", "No", "N/A"]
 STATUSES = ["Tendered", "Technical Evaluation", "Price Bid Opened", "A/T Issued"]
-CODES = ["mm.atr.view", "mm.atr.create", "mm.atr.edit", "mm.atr.all", "mm.atr.archive", "mm.approval.edit"]
+# mm.revision.approve (2026-11-28): authorise revisions of a frozen (final approved) estimate and the GST Master.
+CODES = ["mm.atr.view", "mm.atr.create", "mm.atr.edit", "mm.atr.all", "mm.atr.archive", "mm.approval.edit", "mm.revision.approve"]
 TEMPLATES = {
     "Data Entry User": ["mm.atr.view", "mm.atr.create", "mm.atr.edit", "mm.approval.edit"],
     "Dealing Officer": ["mm.atr.view", "mm.atr.edit", "mm.approval.edit"],
-    "Department Head": ["mm.atr.view", "mm.atr.all", "mm.approval.edit"],
+    "Department Head": ["mm.atr.view", "mm.atr.all", "mm.approval.edit", "mm.revision.approve"],
     "Admin": CODES,
 }
 DEFAULT_DEPARTMENTS = ["PROJECTS-COMML"]
@@ -65,7 +66,7 @@ EDITABLE = ["indent_no", "indenting_department", "tender_no", "tender_date", "bi
             "estimate_net", "estimate_gross", "sanction_type", "tender_mode", "bids_received", "tech_disqualified", "price_bids_opened",
             "l1_awarded", "at_no", "at_date", "contractor", "order_net", "order_gross", "delivery_date", "negotiation",
             "negotiation_savings", "msme", "integrity_pact", "ip_bidders", "dealing_officer_id",
-            "project_id", "schedule_count", "schedule_unit", "remarks"]
+            "project_id", "schedule_count", "schedule_unit", "remarks", "vendor_id", "l1_vendor_id", "bid_validity_date"]
 now = lambda: datetime.now(timezone.utc)  # noqa: E731
 F = lambda v: float(v) if v is not None else None  # noqa: E731
 
@@ -196,6 +197,8 @@ def row_json(r: MmAtRecord, a: MmAccess, names: dict, today: date) -> dict:
         "project_id": r.project_id, "project": names.get(("project", r.project_id)) if r.project_id else None,
         "schedule_count": r.schedule_count, "schedule_unit": r.schedule_unit,
         "remarks": r.remarks, "date_log": r.date_log or {},
+        "vendor_id": r.vendor_id, "l1_vendor_id": r.l1_vendor_id,
+        "bid_validity_date": r.bid_validity_date.isoformat() if r.bid_validity_date else None,
         "last_change": r.updated_at.isoformat() if r.updated_at else None, "last_change_by": names.get(r.updated_by),
         "acting_for": names.get(a.acting_for(r)) if a.acting_for(r) else None,
         "access": "own" if (r.dealing_officer_id == a.id or r.created_by == a.id) else "nominated" if r.dealing_officer_id in a.delegated_from
@@ -333,6 +336,10 @@ class RecordIn(Input):
     project_id: str | None = None
     schedule_count: int | None = Field(default=None, ge=1, le=1200)
     schedule_unit: Literal["Month", "Week"] | None = None
+    # 2026-11-28: Vendor Master links (contractor / L-1 bidder) and the bid validity date.
+    vendor_id: str | None = None
+    l1_vendor_id: str | None = None
+    bid_validity_date: date | None = None
     version: int | None = None
 
     @model_validator(mode="after")
@@ -369,6 +376,77 @@ class RecordIn(Input):
         if self.negotiation != "Yes":
             self.negotiation_savings = None  # shown only when Negotiation = Yes
         return self
+
+
+def fetch_linked(db, a: "MmAccess", body: RecordIn, rid: str | None = None):
+    """Single-entry rule (2026-11-28): for a project registered in Project MM the project details and the
+    estimates are fetched (Dynamic Estimate); the contractor's name / MSME come from the Vendor Master; the
+    gross order value and "Awarded to L-1" are calculated. Duplicate Indent / Tender / A/T numbers are blocked."""
+    from app.api.v1.mm_chain import live_for_at, gst_rows, gst_rate, with_gst, DEFAULT_GST
+    from app.models import MmVendor
+    live = live_for_at(db, a.org, [body.project_id], a.today).get(body.project_id) if body.project_id else None
+    rate = None
+    if live:
+        body.indent_no, body.indenting_department = live["indent_no"], live["indenting_department"]
+        body.description = live["description"] or body.description
+        if live["sanction_type"] in SANCTION_TYPES:
+            body.sanction_type = live["sanction_type"]
+        body.estimate_net, body.estimate_gross = Decimal(str(live["estimate_net"])), Decimal(str(live["estimate_gross"]))
+        rate = Decimal(str(live["gst_rate"])) if live["gst_rate"] is not None else None
+        if not body.dealing_officer_id and live["dealing_officer_id"]:
+            body.dealing_officer_id = live["dealing_officer_id"]
+    for key in ("vendor_id", "l1_vendor_id"):
+        vid = getattr(body, key)
+        if vid:
+            v = db.get(MmVendor, vid)
+            if not v or v.organization_id != a.org:
+                raise HTTPException(422, "Choose the contractor / L-1 bidder from the Vendor Master")
+            if key == "vendor_id":
+                body.contractor, body.msme = v.name, v.msme
+    if body.vendor_id and body.l1_vendor_id:
+        body.l1_awarded = "Yes" if body.vendor_id == body.l1_vendor_id else "No"
+    if body.order_net is not None:
+        if rate is None:
+            rate = gst_rate(gst_rows(db, a.org), DEFAULT_GST[0], a.today)
+        body.order_gross = with_gst(body.order_net, rate)
+    # Duplicate validation among active records.
+    for field, label in (("indent_no", "Indent / PR No."), ("tender_no", "Tender No."), ("at_no", "A/T No.")):
+        val = (getattr(body, field) or "").strip()
+        if not val:
+            continue
+        q = select(MmAtRecord.sl_no).where(MmAtRecord.organization_id == a.org, MmAtRecord.status == "Active",
+                                           func.lower(getattr(MmAtRecord, field)) == val.lower())
+        if rid:
+            q = q.where(MmAtRecord.id != rid)
+        dup = db.scalar(q.limit(1))
+        if dup is not None:
+            raise HTTPException(409, f"{label} {val} is already in the A/T Register (Sl. No. {dup})")
+    return live
+
+
+def overlay(db, a: "MmAccess", rows: list[dict]) -> list[dict]:
+    """Live values for records of registered projects: Dynamic Estimate, savings, tender dates, vendor details."""
+    from app.api.v1.mm_chain import live_for_at
+    from app.models import MmVendor
+    live = live_for_at(db, a.org, [r.get("project_id") for r in rows], a.today)
+    vids = {r.get(k) for r in rows for k in ("vendor_id", "l1_vendor_id") if r.get(k)}
+    vendors = {v.id: v for v in db.scalars(select(MmVendor).where(MmVendor.id.in_(vids)))} if vids else {}
+    for d in rows:
+        lv = live.get(d.get("project_id"))
+        d["registered"] = bool(lv)
+        if lv:
+            d.update({"indent_no": lv["indent_no"], "indenting_department": lv["indenting_department"],
+                      "estimate_net": lv["estimate_net"], "estimate_gross": lv["estimate_gross"], "estimate_source": lv["estimate_source"],
+                      "estimate_frozen": lv["estimate_frozen"], "gst_rate": lv["gst_rate"], "nit_date": lv["nit_date"],
+                      "offer_opening_date": lv["offer_opening_date"], "ra_date": lv["ra_date"], "project_type": lv["project_type"]})
+            if d.get("order_net") is not None and lv["estimate_net"] is not None:
+                d["savings_estimate"] = round(lv["estimate_net"] - d["order_net"], 2)
+        v = vendors.get(d.get("vendor_id"))
+        if v:
+            d.update({"vendor_gstin": v.gstin, "vendor_msme": v.msme, "vendor_contact": " · ".join(x for x in (v.contact_person, v.mobile, v.email) if x)})
+        l1 = vendors.get(d.get("l1_vendor_id"))
+        d["l1_bidder"] = l1.name if l1 else None
+    return rows
 
 
 def apply(r: MmAtRecord, body: RecordIn) -> dict:
@@ -584,14 +662,14 @@ def records(fl: Filters = Depends(), a: MmAccess = Depends(mm_access), db=Depend
     if fl.kw["archived"] and not a.has("mm.atr.archive"):
         raise HTTPException(403, "Only users who can archive records can see the archive")
     names = user_names(db, a.org)
-    return ok([row_json(r, a, names, a.today) for r in filtered(db, a, **fl.kw)])
+    return ok(overlay(db, a, [row_json(r, a, names, a.today) for r in filtered(db, a, **fl.kw)]))
 
 
 @router.get("/records/{rid}")
 def record_detail(rid: str, a: MmAccess = Depends(mm_access), db=Depends(get_db, scope="function")):
     r = own_record(db, a, rid)
     names = user_names(db, a.org)
-    out = row_json(r, a, names, a.today)
+    out = overlay(db, a, [row_json(r, a, names, a.today)])[0]
     out["history"] = [{"at": h.at.isoformat(), "by": h.by_name, "action": h.action, "changes": h.changes, "remark": h.remark}
                       for h in db.scalars(select(MmAtHistory).where(MmAtHistory.record_id == rid).order_by(MmAtHistory.at.desc()))]
     return ok(out)
@@ -609,13 +687,16 @@ def create(body: RecordIn, request: Request, a: MmAccess = Depends(mm_access), d
     officer = body.dealing_officer_id or (a.id if a.has("mm.atr.edit") else None)
     check_officer(db, a, officer)
     check_project(db, a, body.project_id)
+    live = fetch_linked(db, a, body)
+    officer = body.dealing_officer_id or officer
     sl = (db.scalar(select(func.max(MmAtRecord.sl_no)).where(MmAtRecord.organization_id == a.org)) or 0) + 1
     r = MmAtRecord(organization_id=a.org, sl_no=sl, status="Active", created_by=a.id, updated_by=a.id, created_at=now(), updated_at=now(), version=1)
     for k in EDITABLE:
         setattr(r, k, None)
     st = local_stamp(db, a)
     for k in SUBJECTIVE:
-        setattr(body, k, stamp_text(None, getattr(body, k), st))
+        if not (live and k == "description"):  # a registered project's description is fetched as it is
+            setattr(body, k, stamp_text(None, getattr(body, k), st))
     changes = apply(r, body)
     r.dealing_officer_id = officer
     log_dates(r, a, changes, body.extra_dates, now().isoformat())
@@ -625,7 +706,7 @@ def create(body: RecordIn, request: Request, a: MmAccess = Depends(mm_access), d
     db.flush()
     audit(db, request, a.user, "mm.at_created", r, new={"sl_no": sl, "tender_no": r.tender_no})
     moved = activate_project(db, a, r)
-    return ok(row_json(r, a, user_names(db, a.org), a.today), f"A/T record Sl. No. {sl} added" + (f". {moved}" if moved else ""))
+    return ok(overlay(db, a, [row_json(r, a, user_names(db, a.org), a.today)])[0], f"A/T record Sl. No. {sl} added" + (f". {moved}" if moved else ""))
 
 
 @router.put("/records/{rid}")
@@ -641,9 +722,11 @@ def update(rid: str, body: RecordIn, request: Request, a: MmAccess = Depends(mm_
             raise HTTPException(403, "Only the Department Head, an administrator or the record's creator can reassign the Dealing Officer")
         check_officer(db, a, officer)
     check_project(db, a, body.project_id)
+    live = fetch_linked(db, a, body, rid)
     st = local_stamp(db, a)
     for k in SUBJECTIVE:
-        setattr(body, k, stamp_text(getattr(r, k), getattr(body, k), st))
+        if not (live and k == "description"):
+            setattr(body, k, stamp_text(getattr(r, k), getattr(body, k), st))
     changes = apply(r, body)
     log_dates(r, a, changes, body.extra_dates, now().isoformat())
     if not changes:
@@ -654,7 +737,7 @@ def update(rid: str, body: RecordIn, request: Request, a: MmAccess = Depends(mm_
     db.flush()
     audit(db, request, a.user, "mm.at_updated", r, new={"sl_no": r.sl_no, "fields": sorted(changes)})
     moved = activate_project(db, a, r) if {"at_no", "at_date", "project_id", "schedule_count", "schedule_unit"} & set(changes) else None
-    return ok(row_json(r, a, user_names(db, a.org), a.today), f"Sl. No. {r.sl_no} saved" + (f". {moved}" if moved else ""))
+    return ok(overlay(db, a, [row_json(r, a, user_names(db, a.org), a.today)])[0], f"Sl. No. {r.sl_no} saved" + (f". {moved}" if moved else ""))
 
 
 class ArchiveIn(Input):
@@ -753,7 +836,7 @@ def export(request: Request, format: Literal["xlsx", "pdf"] = "xlsx", fl: Filter
     if fl.kw["archived"] and not a.has("mm.atr.archive"):
         raise HTTPException(403, "Only users who can archive records can export the archive")
     names = user_names(db, a.org)
-    rows = [row_json(r, a, names, a.today) for r in filtered(db, a, **fl.kw)]
+    rows = overlay(db, a, [row_json(r, a, names, a.today) for r in filtered(db, a, **fl.kw)])
     heads = [l for _, l in COLUMNS] + ["Savings against Estimate (₹)", "Tender Status", "Dealing Officer", "Project", "Approved Schedule"]
     data = [[cell(r, k) for k, _ in COLUMNS] + [r["savings_estimate"] if r["savings_estimate"] is not None else "", r["tender_status"], r["dealing_officer"] or "",
                                                 r["project"] or "", f"{r['schedule_count']} {r['schedule_unit']}(s)" if r["schedule_count"] else ""]
@@ -989,6 +1072,9 @@ def save_project_approval(pid: str, body: ApprovalDataIn, request: Request, a: M
         if ("stage2_date" if key == "stage2_approval" else "stage2_cost") not in changes:
             continue
         row = db.get(PmApprovalValue, (pid, key))
+        if key == "stage2_cost":  # final freeze (Project MM revised structure)
+            from app.api.v1.mm_chain import guard_frozen
+            guard_frozen(db, pid, (Decimal(str(gross)) * CRORE).quantize(Decimal("0.01")) if gross is not None else None)
         if on is None and gross is None:
             if row:
                 db.delete(row)
@@ -997,6 +1083,8 @@ def save_project_approval(pid: str, body: ApprovalDataIn, request: Request, a: M
             row = PmApprovalValue(project_id=pid, step_key=key, remark="")
             db.add(row)
         row.on_date, row.gross = on, (Decimal(str(gross)) if gross is not None else None)
+        if key == "stage2_cost":
+            row.amount_rs = (row.gross * CRORE).quantize(Decimal("0.01")) if row.gross is not None else None
         row.updated_by = a.name
     pm.pr_no, pm.po_no = new["pr_no"], new["po_no"]
     if "base_cost" in changes or "net_itc" in changes:
@@ -1041,6 +1129,8 @@ def save_project_approval(pid: str, body: ApprovalDataIn, request: Request, a: M
                          remark="; ".join(f"{k}: {v[0] or '—'} → {v[1] or '—'}" for k, v in changes.items())[:1000]))
     sync_project(db, p, pm, a.today)
     db.flush()
+    from app.api.v1.mm_chain import freeze_if_due
+    freeze_if_due(db, pid, a.name)
     if p.start_date and p.planned_completion_date:
         seed_project_capex(db, pid, cost_cr(p), p.start_date, p.planned_completion_date)
     audit(db, request, a.user, "mm.project_approval_saved", p, old={k: v[0] for k, v in changes.items()},

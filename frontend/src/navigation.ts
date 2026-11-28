@@ -254,14 +254,20 @@ export const mmNavigation: NavigationGroup[] = [
   // These pages keep their Project Monitoring rights (pm.*), given in Roles & Permissions.
   // 2026-11-20: Project Stage Management is its own menu entry; Registered Project List, Project Details
   // and Project Under Tendering were removed (details open from a project name; tendering is a stage tab).
-  { title: "Project Registration", pages: [pm("/mm/registration", "Project Registration", ClipboardList, "pm.projects.view")] },
-  { title: "Project Stage Management", pages: [pm("/mm/stages", "Project Stage Management", ClipboardCheck, "pm.projects.view")] },
+  // 2026-11-28 revised hierarchical structure: 1 Registration → 2 Stage Management → 3 A/T Register →
+  // 4 Indent Summary (view only) → 5 Timeline & MIS (view only). Access follows the Project MM module (mm.* rights).
+  { title: "1. Project Registration", pages: [page("/mm/registration", "Project Registration", ClipboardList)] },
+  { title: "2. Project Stage Management", pages: [page("/mm/stages", "Project Stage Management", ClipboardCheck)] },
+  { title: "3. Online A/T Register", pages: [page("/mm/register", "Online A/T Register", ClipboardList)] },
+  { title: "4. Indent Summary", pages: [page("/mm/indents", "Indent Summary", LayoutDashboard)] },
+  { title: "5. Timeline and MIS", pages: [page("/mm/timeline", "Timeline and MIS", ChartNoAxesCombined)] },
   // Stage-II approval, LOA, contract effective date, PR / PO numbers: releases projects to Monitoring.
   { title: "Approval & Contract Data", pages: [page("/mm/approvals", "Approval & Contract Data", FileCheck2)] },
-  { title: "Online A/T Register", pages: [page("/mm/register", "Online A/T Register", ClipboardList)] },
-  // The user's "Summary Indent Progress MM Projects" sheet (2026-11-19); same visibility as the A/T Register.
-  { title: "Summary Indent Progress", pages: [page("/mm/indents", "Summary Indent Progress", ClipboardCheck)] },
-  { title: "Admin", pages: [page("/mm/admin", "Project MM Admin", Settings, "admin.users", true)] },
+  { title: "Masters", pages: [page("/mm/masters", "Vendor / GST Masters & Revisions", Settings)] },
+  // The earlier hand-kept "Summary Indent Progress" sheet stays readable for reference.
+  { title: "Admin", pages: [page("/mm/admin", "Project MM Admin", Settings, "admin.users", true),
+    page("/mm/indents-legacy", "Summary Indent Progress (old sheet)", ClipboardCheck, "admin.users", true),
+    pm("/mm/stage-workflow", "Stage workflow (drop / send back)", ClipboardCheck, "pm.projects.view")] },
 ];
 export const isMmPath = (path: string) => path === "/mm" || path.startsWith("/mm/");
 /** Safety and Project PPM modules: one page per register kind (kinds come from the API). */

@@ -206,8 +206,14 @@ export function AtRegisterPage() {
 type Form = Record<string, string>;
 const FIELD_KEYS = ["indent_no", "indenting_department", "tender_no", "tender_date", "bidding_type", "last_receipt_date", "description", "estimate_net", "estimate_gross",
   "sanction_type", "tender_mode", "bids_received", "tech_disqualified", "price_bids_opened", "l1_awarded", "at_no", "at_date", "contractor", "order_net", "order_gross",
-  "delivery_date", "negotiation", "negotiation_savings", "msme", "integrity_pact", "ip_bidders", "dealing_officer_id", "remarks"];
-const INTS = new Set(["bids_received", "tech_disqualified", "price_bids_opened", "ip_bidders"]);
+  "delivery_date", "negotiation", "negotiation_savings", "msme", "integrity_pact", "ip_bidders", "dealing_officer_id", "remarks",
+  // 2026-11-28: registered project (auto-fetch), Vendor Master, bid validity; the approved schedule is kept.
+  "project_id", "vendor_id", "l1_vendor_id", "bid_validity_date", "schedule_count", "schedule_unit"];
+const INTS = new Set(["bids_received", "tech_disqualified", "price_bids_opened", "ip_bidders", "schedule_count"]);
+type ChainProject = { project_id: string; indent_no: string; name: string; description: string; indenting_department: string; sanction_type: string;
+  dealing_officer_id: string | null; nit_date: string | null; offer_opening_date: string | null; ra_date: string | null;
+  estimate: { net: number | null; gross: number | null; source: string; gst_rate: number | null; frozen: boolean } };
+type Vendor = { id: string; name: string; gstin: string | null; msme: string; contact_person: string | null; mobile: string | null; email: string | null; is_active: boolean };
 
 function RecordDialog({ me, rec, onClose, onSaved }: { me: Me; rec: Rec | null; onClose: () => void; onSaved: (t: string) => void }) {
   const [v, setV] = useState<Form>(() => Object.fromEntries(FIELD_KEYS.map((k) => [k, rec && rec[k] != null ? String(rec[k]) : k === "dealing_officer_id" && !rec ? (me.officers.some((o) => o.id === me.userId) ? me.userId : "") : ""])));
@@ -223,6 +229,27 @@ function RecordDialog({ me, rec, onClose, onSaved }: { me: Me; rec: Rec | null; 
     if (v.tech_disqualified !== "" && (bids === null || Number(v.tech_disqualified) > bids)) e.push("Technically disqualified parties cannot exceed Bids Received");
     return e;
   }, [v]);
+  const { data: projects } = useQuery({ queryKey: ["mm", "chain", "projects"], queryFn: () => get<ChainProject[]>("/mm/chain/projects") });
+  const { data: vendors } = useQuery({ queryKey: ["mm", "chain", "vendors"], queryFn: () => get<Vendor[]>("/mm/chain/vendors") });
+  const linked = projects?.find((p) => p.project_id === v.project_id) || null;
+  const vendor = vendors?.find((x) => x.id === v.vendor_id) || null;
+  const gstRate = linked?.estimate.gst_rate ?? 18;
+  /** Single-entry rule: a registered project's details and Dynamic Estimate are fetched, not typed. */
+  useEffect(() => {
+    if (!linked) return;
+    setV((x) => ({ ...x, indent_no: linked.indent_no, indenting_department: linked.indenting_department, description: linked.description || linked.name,
+      sanction_type: me.options.sanction.includes(linked.sanction_type) ? linked.sanction_type : x.sanction_type,
+      estimate_net: linked.estimate.net == null ? "" : String(linked.estimate.net), estimate_gross: linked.estimate.gross == null ? "" : String(linked.estimate.gross),
+      dealing_officer_id: x.dealing_officer_id || linked.dealing_officer_id || "" }));
+  }, [linked?.project_id, linked?.estimate.net]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (vendor) setV((x) => ({ ...x, contractor: vendor.name, msme: vendor.msme })); }, [vendor?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    setV((x) => {
+      const l1 = x.vendor_id && x.l1_vendor_id ? (x.vendor_id === x.l1_vendor_id ? "Yes" : "No") : x.l1_awarded;
+      const gross = x.order_net !== "" ? String(Math.round(Number(x.order_net) * (1 + gstRate / 100) * 100) / 100) : x.order_gross;
+      return l1 === x.l1_awarded && gross === x.order_gross ? x : { ...x, l1_awarded: l1, order_gross: gross };
+    });
+  }, [v.vendor_id, v.l1_vendor_id, v.order_net, gstRate]);
   const savings = v.estimate_net !== "" && v.order_net !== "" ? Number(v.estimate_net) - Number(v.order_net) : null;
   const save = async () => {
     setBusy(true); setError("");
@@ -269,19 +296,34 @@ function RecordDialog({ me, rec, onClose, onSaved }: { me: Me; rec: Rec | null; 
       <DialogContent>
         {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
         {!!local.length && <Alert severity="warning" sx={{ mb: 2 }}><ul style={{ margin: 0, paddingLeft: 18 }}>{local.map((x) => <li key={x}>{x}</li>)}</ul></Alert>}
+        <h3 className="pm-subhead">Project <span className="pm-small pm-muted">(fetched from Project Registration and Project Stage Management)</span></h3>
+        <div className="pm-form-grid">
+          <Autocomplete className="full" options={projects || []} value={linked} getOptionLabel={(p) => `${p.indent_no} · ${p.name}`}
+            isOptionEqualToValue={(a, b) => a.project_id === b.project_id}
+            onChange={(_, p) => setV((x) => ({ ...x, project_id: p?.project_id || "" }))}
+            renderInput={(p) => <TextField {...p} label="Registered project (Indent No. / PR No.)" helperText={linked ? "Indent No., department, description, sanction and estimates are fetched and cannot be typed here" : "Choose the registered project; older records without one keep their own values"} />} />
+          {linked && <>
+            <TextField label="Dynamic Estimate – Net of ITC (₹)" value={rs(linked.estimate.net)} InputProps={{ readOnly: true }} helperText={`${linked.estimate.source}${linked.estimate.frozen ? " · final (frozen)" : ""}`} />
+            <TextField label="Dynamic Gross Estimate – incl. GST (₹)" value={rs(linked.estimate.gross)} InputProps={{ readOnly: true }} helperText={`GST ${linked.estimate.gst_rate ?? "—"}% (GST Master)`} />
+            <TextField label="NIT Date (Tendering item 19)" value={d8(linked.nit_date)} InputProps={{ readOnly: true }} />
+            <TextField label="Offer Opening Date (item 20)" value={d8(linked.offer_opening_date)} InputProps={{ readOnly: true }} />
+            <TextField label="RA / Price Bid Opening Date (item 29 / 30)" value={d8(linked.ra_date)} InputProps={{ readOnly: true }} />
+          </>}
+        </div>
         <h3 className="pm-subhead">Tender</h3>
         <div className="pm-form-grid">
-          {txt("indent_no", "Indent No.", true)}
-          <Autocomplete options={me.options.departments} freeSolo value={v.indenting_department} onInputChange={(_, x) => setV((s) => ({ ...s, indenting_department: x }))}
-            renderInput={(p) => <TextField {...p} required label="Indenting Department" />} />
+          {linked ? <TextField label="Indent No. / PR No." value={v.indent_no} InputProps={{ readOnly: true }} /> : txt("indent_no", "Indent No.", true)}
+          {linked ? <TextField label="Indenting Department" value={v.indenting_department} InputProps={{ readOnly: true }} />
+            : <Autocomplete options={me.options.departments} freeSolo value={v.indenting_department} onInputChange={(_, x) => setV((s) => ({ ...s, indenting_department: x }))}
+              renderInput={(p) => <TextField {...p} required label="Indenting Department" />} />}
           {txt("tender_no", "Tender No.", true)}
           {dt("tender_date", "Tender Date", true)}
           {sel("bidding_type", "Type of Bidding", me.options.bidding, true)}
           {dt("last_receipt_date", "Last Date of Receipt of Tender", true)}
-          {subj("description", "Description", true)}
-          {money("estimate_net", "Estimate – Net of ITC (₹)", true)}
-          {money("estimate_gross", "Gross Estimate – Including GST (₹)", true)}
-          {sel("sanction_type", "Type of Sanction", me.options.sanction, true)}
+          {linked ? <TextField className="full" multiline label="Description" value={v.description} InputProps={{ readOnly: true }} /> : subj("description", "Description", true)}
+          {!linked && money("estimate_net", "Estimate – Net of ITC (₹)", true)}
+          {!linked && money("estimate_gross", "Gross Estimate – Including GST (₹)", true)}
+          {linked ? <TextField label="Type of Sanction" value={v.sanction_type} InputProps={{ readOnly: true }} /> : sel("sanction_type", "Type of Sanction", me.options.sanction, true)}
           {sel("tender_mode", "Mode of Tender", me.options.mode, true)}
         </div>
         <h3 className="pm-subhead">Bids and evaluation</h3>
@@ -289,22 +331,29 @@ function RecordDialog({ me, rec, onClose, onSaved }: { me: Me; rec: Rec | null; 
           {num("bids_received", "No. of Bids Received")}
           {num("tech_disqualified", "No. of Parties Not Qualified After Technical Evaluation")}
           {num("price_bids_opened", "No. of Price Bids Opened")}
+          <TextField type="date" label="Bid Validity Date" value={v.bid_validity_date} onChange={set("bid_validity_date")} InputLabelProps={{ shrink: true }} />
+          <Autocomplete options={(vendors || []).filter((x) => x.is_active || x.id === v.l1_vendor_id)} value={vendors?.find((x) => x.id === v.l1_vendor_id) || null}
+            getOptionLabel={(x) => x.name} onChange={(_, x) => setV((s) => ({ ...s, l1_vendor_id: x?.id || "" }))}
+            renderInput={(p) => <TextField {...p} label="L-1 bidder (Vendor Master)" />} />
         </div>
         <h3 className="pm-subhead">Acceptance of Tender <span className="pm-small pm-muted">(fill when the A/T is issued — all fields below are then required)</span></h3>
         <div className="pm-form-grid">
-          {sel("l1_awarded", "Whether Contract Awarded to L-1?", me.options.yesNo)}
           {txt("at_no", "A/T No.")}
           {dt("at_date", "A/T Date")}
-          {txt("contractor", "Contractor / Supplier Name")}
+          <Autocomplete options={(vendors || []).filter((x) => x.is_active || x.id === v.vendor_id)} value={vendor} getOptionLabel={(x) => x.name}
+            onChange={(_, x) => setV((s) => ({ ...s, vendor_id: x?.id || "" }))}
+            renderInput={(p) => <TextField {...p} label="Contractor / Supplier (Vendor Master)" helperText={vendor ? `GSTIN ${vendor.gstin || "—"} · MSME ${vendor.msme} · ${[vendor.contact_person, vendor.mobile, vendor.email].filter(Boolean).join(" · ") || "no contact"}` : v.contractor ? `Recorded as: ${v.contractor}` : "Add vendors in Project MM → Masters"} />} />
+          {v.vendor_id && v.l1_vendor_id ? <TextField label="Whether Contract Awarded to L-1?" value={v.l1_awarded} InputProps={{ readOnly: true }} helperText="Compared with the L-1 bidder" />
+            : sel("l1_awarded", "Whether Contract Awarded to L-1?", me.options.yesNo)}
           {money("order_net", "Order Value – Net of ITC (₹)")}
-          {money("order_gross", "Gross Order Value – Including GST (₹)")}
+          <TextField label="Gross Order Value – Including GST (₹)" value={v.order_gross === "" ? "" : rs(v.order_gross)} InputProps={{ readOnly: true }} helperText={`Net order value + GST ${gstRate}%`} />
           {dt("delivery_date", "Delivery / Contract Validity Date")}
           {sel("negotiation", "Negotiation Conducted?", me.options.yesNo)}
           {v.negotiation === "Yes" ? money("negotiation_savings", "Savings Obtained Through Negotiation (₹)", true) : <span />}
-          {sel("msme", "MSME Applicable?", me.options.yesNo)}
+          {vendor ? <TextField label="MSME Applicable?" value={v.msme} InputProps={{ readOnly: true }} helperText="From the Vendor Master" /> : sel("msme", "MSME Applicable?", me.options.yesNo)}
           {sel("integrity_pact", "Integrity Pact Signed", me.options.ip)}
           {num("ip_bidders", "Integrity Pact – No. of Bidders")}
-          <TextField label="Savings against Estimate (calculated)" value={savings === null ? "" : rs(savings)} InputProps={{ readOnly: true }} helperText="Estimate Net of ITC − Order Value Net of ITC" />
+          <TextField label="Savings against Estimate (calculated)" value={savings === null ? "" : rs(savings)} InputProps={{ readOnly: true }} helperText="Current Dynamic Estimate (Net of ITC) − Order Value Net of ITC" />
         </div>
         <h3 className="pm-subhead">Remarks</h3>
         <div className="pm-form-grid">{subj("remarks", "Remarks / status notes")}</div>
@@ -367,7 +416,8 @@ function RecordView({ id, me, onClose, onEdit, onDone }: { id: string; me: Me; o
 type Perm = { codes: string[]; templates: Record<string, string[]>; roles: { id: string; name: string; codes: string[] }[] };
 const CODE_LABEL: Record<string, string> = { "mm.atr.view": "View records", "mm.atr.create": "Add records", "mm.atr.edit": "Edit (own / assigned records)",
   "mm.atr.all": "See all records (consolidated reports)", "mm.atr.archive": "Archive / restore records",
-  "mm.approval.edit": "Enter Approval & Contract Data (PR / PO, Stage-II, LOA, effective date)" };
+  "mm.approval.edit": "Enter Approval & Contract Data and project stage milestones",
+  "mm.revision.approve": "Authorise estimate revisions and the GST Master" };
 
 /** Project MM → Admin: who sees the module and the A/T Register roles. */
 export function MmAdmin() {

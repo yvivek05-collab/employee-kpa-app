@@ -57,6 +57,10 @@ class MmAtRecord(Identity, Base):
     date_log: Mapped[dict | None] = mapped_column(JSON)
     # Subjective notes; every entry starts with "[dd-mm-yyyy hh:mm]".
     remarks: Mapped[str | None] = mapped_column(Text)
+    # 2026-11-28: contractor and L-1 bidder from the Vendor Master; bid validity date.
+    vendor_id: Mapped[str | None] = mapped_column(ForeignKey("mm_vendors.id"))
+    l1_vendor_id: Mapped[str | None] = mapped_column(ForeignKey("mm_vendors.id"))
+    bid_validity_date: Mapped[date | None] = mapped_column(Date)
     status: Mapped[str] = mapped_column(String(10), default="Active")  # Active / Archived
     archive_reason: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
@@ -139,6 +143,109 @@ class PageVisibility(Base):
     role_ids: Mapped[list] = mapped_column(JSON, default=list)
     updated_by: Mapped[str | None] = mapped_column(String(36))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+
+# ------------------------------------------------------------------ Revised hierarchical structure (2026-11-28)
+# Project Registration → Project Stage Management (the pm_approval_values of Project Monitoring, items 1–38)
+# → Online A/T Register → Indent Summary / Timeline & MIS (read-only). Every value is entered once.
+class MmProject(Base):
+    """Project Registration (Project MM): the master data of an indent / PR. One row per company project;
+    the project itself (name, description, indenting department) is the shared Project List row."""
+    __tablename__ = "mm_projects"
+    __table_args__ = (UniqueConstraint("organization_id", "indent_no", name="uq_mm_projects_indent"),
+                      UniqueConstraint("organization_id", "sl_no", name="uq_mm_projects_slno"))
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id"), primary_key=True)
+    organization_id: Mapped[str] = mapped_column(ForeignKey("organizations.id"), index=True)
+    sl_no: Mapped[int] = mapped_column(Integer)
+    indent_no: Mapped[str] = mapped_column(String(80))  # Indent No. / PR No. (unique key)
+    indenting_department: Mapped[str] = mapped_column(String(160))
+    spoc_department_id: Mapped[str | None] = mapped_column(ForeignKey("organization_nodes.id"))
+    spoc_employee_id: Mapped[str | None] = mapped_column(ForeignKey("employees.id"))
+    project_type: Mapped[str] = mapped_column(String(20))  # Plant AMR / Corporate AMR
+    sanction_type: Mapped[str] = mapped_column(String(30))
+    basic_estimate: Mapped[Decimal] = mapped_column(Numeric(18, 2))  # ₹, net of ITC
+    gst_category: Mapped[str] = mapped_column(String(80))  # GST Master category
+    received_date: Mapped[date] = mapped_column(Date)
+    dealing_officer_id: Mapped[str | None] = mapped_column(ForeignKey("users.id"), index=True)
+    # Final Freeze Rule: set when the Stage-II Cost is entered; changed only by an approved revision.
+    final_estimate: Mapped[Decimal | None] = mapped_column(Numeric(18, 2))
+    final_gst_rate: Mapped[Decimal | None] = mapped_column(Numeric(5, 2))
+    frozen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    frozen_by: Mapped[str | None] = mapped_column(String(160))
+    remarks: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    created_by: Mapped[str | None] = mapped_column(String(36))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_by: Mapped[str | None] = mapped_column(String(36))
+    version: Mapped[int] = mapped_column(Integer, default=1)
+
+
+class MmGstRate(Identity, Base):
+    """GST Master: a rate per category with its effective date. A revision adds a row (with the reason);
+    earlier rows are kept. The rate in effect on a day is the latest active row effective on or before it."""
+    __tablename__ = "mm_gst_rates"
+    organization_id: Mapped[str] = mapped_column(ForeignKey("organizations.id"), index=True)
+    category: Mapped[str] = mapped_column(String(80))
+    rate: Mapped[Decimal] = mapped_column(Numeric(5, 2))
+    effective_from: Mapped[date] = mapped_column(Date)
+    reason: Mapped[str] = mapped_column(Text, default="")
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    created_by: Mapped[str] = mapped_column(String(160), default="")
+    withdrawn_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    withdrawn_by: Mapped[str | None] = mapped_column(String(160))
+
+
+class MmVendor(Identity, Base):
+    """Vendor Master: contractors / suppliers chosen in the Online A/T Register."""
+    __tablename__ = "mm_vendors"
+    __table_args__ = (UniqueConstraint("organization_id", "name", name="uq_mm_vendors_name"),)
+    organization_id: Mapped[str] = mapped_column(ForeignKey("organizations.id"), index=True)
+    name: Mapped[str] = mapped_column(String(200))
+    gstin: Mapped[str | None] = mapped_column(String(15))
+    msme: Mapped[str] = mapped_column(String(3), default="No")  # Yes / No
+    msme_no: Mapped[str | None] = mapped_column(String(40))
+    contact_person: Mapped[str | None] = mapped_column(String(120))
+    mobile: Mapped[str | None] = mapped_column(String(30))
+    email: Mapped[str | None] = mapped_column(String(254))
+    address: Mapped[str | None] = mapped_column(Text)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    created_by: Mapped[str | None] = mapped_column(String(160))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_by: Mapped[str | None] = mapped_column(String(160))
+
+
+class MmEstimateRevision(Identity, Base):
+    """Authorised revision of a frozen (final approved) estimate: requested with a reason, then approved or
+    rejected by an authoriser. Approval changes the final estimate and the Stage-II Cost."""
+    __tablename__ = "mm_estimate_revisions"
+    organization_id: Mapped[str] = mapped_column(ForeignKey("organizations.id"), index=True)
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id"), index=True)
+    old_value: Mapped[Decimal] = mapped_column(Numeric(18, 2))
+    new_value: Mapped[Decimal] = mapped_column(Numeric(18, 2))
+    reason: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(10), default="Pending")  # Pending / Approved / Rejected
+    requested_by: Mapped[str] = mapped_column(String(160))
+    requested_by_id: Mapped[str | None] = mapped_column(String(36))
+    requested_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    decided_by: Mapped[str | None] = mapped_column(String(160))
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    decision_note: Mapped[str | None] = mapped_column(Text)
+
+
+class MmChainHistory(Identity, Base):
+    """Audit trail of Project Registration, Stage Management and revisions (per project)."""
+    __tablename__ = "mm_chain_history"
+    __table_args__ = (Index("ix_mm_chain_history_project", "project_id"),)
+    organization_id: Mapped[str] = mapped_column(ForeignKey("organizations.id"))
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id"))
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    by_id: Mapped[str | None] = mapped_column(String(36))
+    by_name: Mapped[str] = mapped_column(String(160))
+    action: Mapped[str] = mapped_column(String(60))
+    changes: Mapped[dict] = mapped_column(JSON, default=dict)
+    remark: Mapped[str] = mapped_column(Text, default="")
 
 
 class MmAtHistory(Identity, Base):

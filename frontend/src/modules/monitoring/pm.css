@@ -107,3 +107,39 @@
 .pm-dl dt { color: #5b6b7a; }
 .pm-dl dd { margin: 0; }
 @media (max-width: 640px) { .pm-split { grid-template-columns: 1fr; } .pm-dl { grid-template-columns: 1fr; } .pm-dl dd { margin-bottom: 6px; } }
+
+/* Project MM revised structure (2026-11-28) */
+.mm-flow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 12.5px; color: #5b6b7d; }
+.mm-flow span { padding: 4px 10px; border-radius: 999px; background: #eef2f6; }
+.mm-flow span.on { background: #0f2a4a; color: #fff; font-weight: 600; }
+.mm-flow b { color: #9aa8b6; font-weight: 400; }
+.mm-head { grid-template-columns: 170px 1fr; }
+.mm-ladder { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+.mm-ladder .step { border: 1px solid #dbe3ec; border-radius: 8px; padding: 8px 10px; background: #fafbfc; display: grid; gap: 2px; opacity: .65; }
+.mm-ladder .step.in { opacity: 1; background: #fff; }
+.mm-ladder .step.cur { border-color: #0f2a4a; box-shadow: inset 0 0 0 1px #0f2a4a; }
+.mm-ladder .step.total { opacity: 1; background: #0f2a4a; color: #fff; border-color: #0f2a4a; }
+.mm-ladder .step small { font-size: 11.5px; text-transform: uppercase; letter-spacing: .02em; }
+.mm-ladder .step strong { font-size: 15px; }
+.mm-ladder .step span { font-size: 11.5px; opacity: .8; }
+.mm-split { display: grid; grid-template-columns: minmax(240px, 320px) minmax(0, 1fr); gap: 12px; align-items: start; }
+@media (max-width: 980px) { .mm-split { grid-template-columns: 1fr; } }
+.mm-plist { display: grid; gap: 6px; max-height: 70vh; overflow: auto; }
+.mm-plist button { text-align: left; border: 1px solid #dbe3ec; background: #fff; border-radius: 6px; padding: 8px 10px; cursor: pointer; font: inherit; font-size: 13px; display: grid; gap: 3px; }
+.mm-plist button:hover { border-color: #8fa3b8; }
+.mm-plist button.on { border-color: #0f2a4a; background: #f2f6fa; box-shadow: inset 3px 0 0 #0f2a4a; }
+.mm-plist button span { font-size: 12px; color: #5b6b7d; }
+.mm-plist button em { color: #b3261e; font-style: normal; }
+.mm-plist .bar, .mm-bar { height: 4px; background: #e6ebf0; border-radius: 2px; overflow: hidden; }
+.mm-plist .bar i, .mm-bar i { display: block; height: 100%; background: #1f7a4d; }
+.mm-stage td { vertical-align: top; }
+.mm-stage .MuiTextField-root { min-width: 140px; }
+.mm-na td { color: #9aa8b6; background: #fafbfc; }
+.mm-tl { font-size: 12.5px; }
+.mm-gantt { position: relative; height: 14px; background: linear-gradient(#dbe3ec, #dbe3ec) center / 100% 2px no-repeat; }
+.mm-gantt i { position: absolute; top: 1px; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; }
+.mm-gantt i.p { border: 2px solid #0f2a4a; background: #fff; }
+.mm-gantt i.a { background: #1f7a4d; }
+.mm-gantt i.a.late { background: #b3261e; }
+.mm-stage td:nth-child(2) { min-width: 220px; }
+.mm-stage td:nth-child(7) .MuiTextField-root { min-width: 180px; }
