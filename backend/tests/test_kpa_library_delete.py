@@ -15,16 +15,38 @@ def test_modify_delete_propagates(admin,db):
     row=db.scalar(select(MonthlyPerformance).where(MonthlyPerformance.plan_id==plans[0]['id']))
     assert row is not None
     monthly_version=row.version
+    from app.models import KpaDefinition, AuditLog, HierarchyResponsibility, UploadBatch, Organization
+    from app.services import audit_chain
+    from sqlalchemy import String, cast, or_
+    org=db.get(KpaDefinition,kpa['id']).organization_id
+    # Traces held without a foreign key: an upload-history row and a chart responsibility naming the KPA.
+    db.add(UploadBatch(organization_id=org,module='kpa_library',file_name='x.xlsx',sha256='0'*64,status='Applied',
+                       rows=[{'KPA_CODE':kpa['code'],'KPA_NAME':'gone'},{'KPA_CODE':'OTHER-1','KPA_NAME':'stays'}]))
+    db.commit()
+    audit_chain.seal(db); db.commit()
+    assert db.scalar(select(AuditLog).where(AuditLog.entity_id==kpa['id'])) is not None
     deleted=admin.delete(url,params={'version':version})
     assert deleted.status_code==200,deleted.text
     db.expire_all()
     # Complete deletion (2026-11-20): the KPA and everything linked to it are gone.
-    from app.models import KpaDefinition, AuditLog
     assert db.get(KpaDefinition,kpa['id']) is None
     assert db.scalar(select(RoleKpaMapping).where(RoleKpaMapping.kpa_id==kpa['id'])) is None
     assert db.scalar(select(EmployeeKpaPlan).where(EmployeeKpaPlan.kpa_id==kpa['id'])) is None
     assert db.scalar(select(MonthlyPerformance).where(MonthlyPerformance.plan_id==plans[0]['id'])) is None
-    assert db.scalar(select(AuditLog).where(AuditLog.action=='kpa.library.deleted')) is not None
+    # No trace anywhere (2026-11-28): no audit entry names the KPA, its lines or its monthly rows.
+    for key in (kpa['id'], plans[0]['id']):
+        assert db.scalar(select(AuditLog).where(or_(AuditLog.entity_id==key, cast(AuditLog.old_value,String).like(f'%{key}%'),
+                                                    cast(AuditLog.new_value,String).like(f'%{key}%')))) is None
+    assert db.scalar(select(AuditLog).where(AuditLog.action=='kpa.library.deleted')) is None
+    assert [r['KPA_CODE'] for r in db.scalar(select(UploadBatch)).rows]==['OTHER-1']
+    audit_chain.seal(db); db.commit()
+    assert audit_chain.verify(db, org)['ok'], audit_chain.verify(db, org)
+    # Every employee: no KPA line, monthly row or KPA Update entry of the deleted KPA is left for anyone.
+    assert len({p['employee_id'] for p in plans})>=1
+    for p in plans:
+        assert db.scalar(select(MonthlyPerformance).where(MonthlyPerformance.plan_id==p['id'])) is None
+    listed=admin.get('/api/v1/performance/plans').json()['data']
+    assert not any(r.get('kpa_id')==kpa['id'] or r.get('kpa_code')==kpa['code'] for r in (listed if isinstance(listed,list) else listed.get('rows',[])))
     assert not any(r['id']==kpa['id'] for r in admin.get('/api/v1/performance/library').json()['data'])
     result=admin.post('/api/v1/performance/workflow/monthly/save',json={'rows':[{'plan_id':plans[0]['id'],'period_id':period['id'],'value':'11','version':monthly_version,'reason':'Attempt after delete'}]})
     assert result.status_code in (404,409,422),result.text

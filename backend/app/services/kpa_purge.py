@@ -144,3 +144,153 @@ def delete_linked(conn, roots, evidence_dir=None, never=NEVER, nullify=False):
             except OSError:
                 pass
     return counts, rows
+
+
+# ------------------------------------------------------------------ no trace left (2026-11-28, user's decision)
+# "In the KPA Library don't keep any thread of a deleted KPA anywhere": after the purge above, the records that
+# mention the KPA without a foreign key are removed too — audit-log entries about the KPA or any of its deleted
+# rows (the audit chain is re-sealed so verification still passes), the Role Target audit trail, KPA links of
+# organisation-chart responsibilities and the rows of upload histories that name the KPA. Core tables only
+# (no ORM), so the one-time migration can use it as well.
+import hashlib as _hashlib
+import sqlalchemy as sa
+
+_audit = sa.table("audit_logs", sa.column("id", sa.String), sa.column("organization_id", sa.String),
+                  sa.column("entity_id", sa.String), sa.column("old_value", sa.JSON), sa.column("new_value", sa.JSON),
+                  sa.column("row_hash", sa.String), sa.column("chain_seq", sa.Integer), sa.column("chain_hash", sa.String))
+_rta = sa.table("role_target_audit", sa.column("id", sa.String), sa.column("entity_id", sa.String), sa.column("line_id", sa.String),
+                sa.column("old_value", sa.JSON), sa.column("new_value", sa.JSON))
+_resp = sa.table("hierarchy_responsibilities", sa.column("id", sa.String), sa.column("kpa_ids", sa.JSON))
+_batches = sa.table("upload_batches", sa.column("id", sa.String), sa.column("rows", sa.JSON), sa.column("decisions", sa.JSON))
+_rtu = sa.table("role_target_uploads", sa.column("id", sa.String), sa.column("results", sa.JSON))
+GENESIS = "0" * 64
+
+
+def _chunks(values, size=500):
+    values = list(values)
+    for i in range(0, len(values), size):
+        yield values[i:i + size]
+
+
+def _json(value):
+    import json
+    return json.loads(value) if isinstance(value, str) else value
+
+
+def _mentions(value, needles) -> bool:
+    """True when a string anywhere in a JSON value equals one of the needles (KPA id or code)."""
+    if isinstance(value, dict):
+        return any(_mentions(v, needles) for v in value.values())
+    if isinstance(value, list):
+        return any(_mentions(v, needles) for v in value)
+    return isinstance(value, (str, int)) and str(value).strip() in needles
+
+
+def _text_like(column, needle):
+    return sa.cast(column, sa.Text).like(f"%{needle}%")
+
+
+def _has_table(conn, name):
+    return sa.inspect(conn).has_table(name)
+
+
+def reseal(conn, organization_id, from_seq):
+    """Renumber and re-link the organisation's sealed audit entries from from_seq (after entries were removed)."""
+    prev = conn.execute(sa.select(_audit.c.chain_hash).where(_audit.c.organization_id == organization_id,
+                                                             _audit.c.chain_seq < from_seq)
+                        .order_by(_audit.c.chain_seq.desc()).limit(1)).scalar()
+    previous, seq = prev or GENESIS, from_seq - 1
+    rows = conn.execute(sa.select(_audit.c.id, _audit.c.row_hash).where(_audit.c.organization_id == organization_id,
+                                                                       _audit.c.chain_seq >= from_seq)
+                        .order_by(_audit.c.chain_seq)).all()
+    for rid, digest in rows:
+        seq += 1
+        previous = _hashlib.sha256((previous + (digest or "")).encode()).hexdigest()
+        conn.execute(_audit.update().where(_audit.c.id == rid).values(chain_seq=seq, chain_hash=previous))
+    return len(rows)
+
+
+def scrub(conn, kpas, deleted_ids=()):
+    """Remove every record that still names the deleted KPAs. kpas: [(id, code)]; deleted_ids: ids of every row
+    the purge removed (KPA lines, targets, evidence ...). Returns {what: count}."""
+    kpa_ids = {str(k) for k, _ in kpas if k}
+    # Very short codes could match unrelated values, so a code is searched only from 3 characters on.
+    codes = {str(c).strip() for _, c in kpas if c and len(str(c).strip()) >= 3}
+    gone = set(map(str, deleted_ids)) | kpa_ids
+    needles = kpa_ids | codes
+    out = {}
+    if not needles:
+        return out
+    if conn.dialect.name == "postgresql":  # lets the audit trigger accept these deletes / re-seal (this transaction only)
+        conn.execute(sa.text("SELECT set_config('kpa.kpa_purge', 'on', true)"))
+    try:
+        return _scrub(conn, kpa_ids, gone, needles, out)
+    finally:
+        if conn.dialect.name == "postgresql":
+            try:
+                conn.execute(sa.text("SELECT set_config('kpa.kpa_purge', 'off', true)"))
+            except Exception:  # transaction already failed: it is rolled back, the flag with it
+                pass
+
+
+def _scrub(conn, kpa_ids, gone, needles, out):
+    # 1. Audit log: entries about the KPA or one of its deleted rows, or whose values carry the KPA id.
+    found = {}
+    for part in _chunks(gone):
+        for rid, org, seq in conn.execute(sa.select(_audit.c.id, _audit.c.organization_id, _audit.c.chain_seq)
+                                          .where(_audit.c.entity_id.in_(part))):
+            found[rid] = (org, seq)
+    for k in kpa_ids:
+        for rid, org, seq in conn.execute(sa.select(_audit.c.id, _audit.c.organization_id, _audit.c.chain_seq)
+                                          .where(sa.or_(_text_like(_audit.c.old_value, k), _text_like(_audit.c.new_value, k)))):
+            found[rid] = (org, seq)
+    for part in _chunks(found):
+        conn.execute(_audit.delete().where(_audit.c.id.in_(part)))
+    first = {}
+    for org, seq in found.values():
+        if seq is not None:
+            first[org] = min(seq, first.get(org, seq))
+    for org, seq in first.items():
+        reseal(conn, org, seq)
+    out["audit_logs"] = len(found)
+    # 2. Role Target audit trail.
+    if _has_table(conn, "role_target_audit"):
+        n = 0
+        for part in _chunks(gone):
+            n += conn.execute(_rta.delete().where(sa.or_(_rta.c.entity_id.in_(part), _rta.c.line_id.in_(part)))).rowcount or 0
+        for k in kpa_ids:
+            n += conn.execute(_rta.delete().where(sa.or_(_text_like(_rta.c.old_value, k), _text_like(_rta.c.new_value, k)))).rowcount or 0
+        out["role_target_audit"] = n
+    # 3. Organisation-chart responsibilities linked to the KPA keep their text, without the KPA link.
+    if _has_table(conn, "hierarchy_responsibilities"):
+        n = 0
+        for k in kpa_ids:
+            for rid, ids in conn.execute(sa.select(_resp.c.id, _resp.c.kpa_ids).where(_text_like(_resp.c.kpa_ids, k))).all():
+                kept = [x for x in (_json(ids) or []) if x not in kpa_ids]
+                conn.execute(_resp.update().where(_resp.c.id == rid).values(kpa_ids=kept))
+                n += 1
+        out["hierarchy_responsibilities"] = n
+    # 4. Upload histories: the rows that name the KPA (by id or code) are removed from the stored upload.
+    for table, cols in ((_batches, ("rows", "decisions")), (_rtu, ("results",))):
+        if not _has_table(conn, table.name):
+            continue
+        n = 0
+        hits = set()
+        for x in needles:  # one search per KPA id / code (a single OR of hundreds of terms is too large)
+            hits |= set(conn.execute(sa.select(table.c.id).where(sa.or_(*[_text_like(table.c[c], x) for c in cols]))).scalars())
+        rows = []
+        for part in _chunks(hits):
+            rows += conn.execute(sa.select(table.c.id, *[table.c[c] for c in cols]).where(table.c.id.in_(part))).all()
+        for row in rows:
+            values = {}
+            for c in cols:
+                items = _json(getattr(row, c))
+                if isinstance(items, list):
+                    kept = [i for i in items if not _mentions(i, needles)]
+                    if len(kept) != len(items):
+                        values[c] = kept
+                        n += len(items) - len(kept)
+            if values:
+                conn.execute(table.update().where(table.c.id == row.id).values(**values))
+        out[table.name] = n
+    return out

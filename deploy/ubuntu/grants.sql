@@ -72,3 +72,7 @@ GRANT DELETE ON kpa_definitions, role_kpa_mappings, project_kpa_mappings, employ
 -- project → Project Manager links are never changed or deleted by the application, except by the
 -- complete KPA deletion above.
 REVOKE DELETE ON upload_batches FROM kpa_app;
+-- KPA Library, no trace left (2026-11-28, user's decision): deleting a KPA also removes the audit-log and
+-- Role Target audit entries about that KPA and its deleted rows (services/kpa_purge.scrub). The audit chain is
+-- re-sealed afterwards (only the sealing columns change). Nothing else deletes from these two tables.
+GRANT DELETE ON audit_logs, role_target_audit TO kpa_app;

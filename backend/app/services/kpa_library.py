@@ -116,18 +116,26 @@ def forget(db, deleted):
 
 
 def purge_kpas(db, request, user, rows, action='kpa.library.deleted'):
-    """Delete KPAs completely with every linked record (see services/kpa_purge.py); audit entries stay."""
-    from app.repositories.foundation import serialize
+    """Delete KPAs completely with every linked record (see services/kpa_purge.py).
+    2026-11-28 (user's decision): no trace is kept anywhere — the audit entries about the KPA and its
+    deleted rows, upload-history rows and chart links naming it are removed too, and the deletion itself
+    is not written to the audit log. Only the number of KPAs deleted is logged, without any KPA detail."""
     from app.services.audit import record
     from app.services.evidence_files import base_dir
-    from app.services.kpa_purge import purge
-    snapshots = [(row, serialize(row)) for row in rows]
+    from app.services.kpa_purge import purge, scrub
+    kpas = [(row.id, row.code) for row in rows]
     db.flush()
     counts, deleted = purge(db.connection(), [row.id for row in rows], str(base_dir()))
     forget(db, deleted)
-    for row, before in snapshots:
-        record(db, request, user, action, row, before, {'removed': counts})
-    return counts
+    scrubbed = scrub(db.connection(), kpas, {i for ids in deleted.values() for i in ids})
+    from app.models import AuditLog
+    for obj in list(db.identity_map.values()):  # audit rows removed directly in the database
+        if isinstance(obj, AuditLog):
+            db.expunge(obj)
+    from app.models import Organization
+    record(db, request, user, 'kpa.library.purged', db.get(Organization, user.organization_id), None,
+           {'kpas_deleted': len(kpas)})
+    return {**counts, **{f'scrub:{k}': v for k, v in scrubbed.items()}}
 
 def save(db, request, user, data, key=None, replace_role=False):
     """replace_role (the Modify dialog): the chosen Role replaces the KPA's other roles instead of
