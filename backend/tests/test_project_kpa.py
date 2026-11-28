@@ -352,3 +352,45 @@ def test_project_without_manager_shifts_automatically_when_manager_is_set(admin,
     assert [r['kpa_name'] for r in personal_plans(db, _request(), newpm, cycle)] == ['Near Miss Resolved (Project without manager)']
     rows = admin.get('/api/v1/performance/project-kpas', params={'cycle_id': cycle.id}).json()['data']['rows']
     assert next(r for r in rows if r['project_id'] == orphan.id)['assignment_status'] == 'Assigned'
+
+
+def test_project_kpa_shows_only_to_its_own_project_manager(admin, db):
+    """2026-11-28: a KPA naming its project ("… (4th Stove for BF-5)") goes only to that project's manager, for that
+    project; role-route lines of other people are removed (or closed when they hold reported values)."""
+    from app.models import BusinessRole, EmployeeBusinessRole, MonthlyPerformance, AppraisalPeriod
+    from app.services import project_kpa
+    (pm, other, third), cycle, (stove, cob, orphan), kpa = _setup(admin, db)
+    org = pm.organization_id
+    role = db.scalar(select(BusinessRole).where(BusinessRole.organization_id == org, BusinessRole.code.startswith('SEC_')))
+    start = cycle.start_date
+    db.flush()
+    end = start + timedelta(days=27)
+    period = AppraisalPeriod(cycle_id=cycle.id, start_date=start, end_date=end, submission_open_date=end, submission_deadline=end,
+                             grace_deadline=end, verification_deadline=end, lock_date=end)
+    db.add(period)
+    stray = {}
+    for person in (other, third, pm):  # lines from the role route, before the KPA became a Project-Manager KPA
+        a = EmployeeBusinessRole(organization_id=org, employee_id=person.employee_id, role_id=role.id, effective_from=start)
+        db.add(a); db.flush()
+        p = EmployeeKpaPlan(organization_id=org, employee_id=person.employee_id, assignment_id=a.id, kpa_id=kpa.id, kpa_code=kpa.code,
+                            kpa_name=kpa.name, unit_name='Number', value_type='Number', aggregation='Sum', evidence_required=False,
+                            effective_from=start)
+        db.add(p); db.flush()
+        stray[person.id] = p.id
+    db.add(MonthlyPerformance(organization_id=org, employee_id=third.employee_id, plan_id=stray[third.id], period_id=period.id,
+                              target='5', actual='3'))
+    db.flush()
+    kpa.name = 'Near Miss Resolved (4th Stove for BF-5)'
+    db.flush()
+    _make_pm_kpa(admin, db.get(KpaDefinition, kpa.id))
+    project_kpa.sync(db, _request(), pm)
+    db.expire_all()
+    live = lambda e: [p for p in db.scalars(select(EmployeeKpaPlan).where(EmployeeKpaPlan.employee_id == e.employee_id,  # noqa: E731
+                                                                          EmployeeKpaPlan.kpa_id == kpa.id))
+                      if p.effective_to is None or p.effective_to >= date.today()]
+    links = list(db.scalars(select(ProjectKpaLink).where(ProjectKpaLink.kpa_id == kpa.id, ProjectKpaLink.status == 'Active')))
+    assert [l.project_id for l in links] == [stove.id]  # not COB#2, although the same manager runs it
+    assert [p.id for p in live(pm)] == [links[0].plan_id]  # only the project line; the role-route line is gone
+    assert live(other) == [] and db.get(EmployeeKpaPlan, stray[other.id]) is None  # nothing reported: removed
+    kept = db.get(EmployeeKpaPlan, stray[third.id])  # reported values: closed, kept as history
+    assert kept is not None and kept.effective_to < date.today() and live(third) == []

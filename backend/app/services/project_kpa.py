@@ -159,6 +159,33 @@ def in_scope(kpa, project: Project, pm: PmProject | None, selected: set[str]) ->
     return is_ongoing(project, pm)
 
 
+def _norm(s) -> str:
+    import re
+    return re.sub(r"[^a-z0-9]+", " ", (s or "").lower()).strip()
+
+
+def named_project(kpa, candidates: dict) -> str | None:
+    """2026-11-28: a KPA whose name ends with a project in brackets, e.g. "Bills processed … (Treatment System-2
+    under ZLD)", belongs to that project only. Returns the id of the candidate project it names (best match,
+    similarity 0.8 or more), else None (the KPA is generic and applies to every project in its scope)."""
+    import difflib
+    suffix = _norm(suffix_of(kpa.name))
+    if not suffix:
+        return None
+    best, score = None, 0.0
+    for pid, (p, m) in candidates.items():
+        for key in (p.name, p.short_name, m.project_no if m else None, p.code):
+            key = _norm(key)
+            if not key:
+                continue
+            r = 1.0 if key == suffix else difflib.SequenceMatcher(None, suffix, key).ratio()
+            if r < 1.0 and (suffix in key or key in suffix):
+                r = max(r, 0.9 if len(suffix) >= 4 else 0.75)
+            if r > score:
+                best, score = pid, r
+    return best if score >= 0.8 else None
+
+
 def selected_projects(db, org) -> dict[str, set[str]]:
     out: dict[str, set[str]] = {}
     for row in db.scalars(select(KpaPmProject).where(KpaPmProject.organization_id == org, KpaPmProject.is_active.is_(True))):
@@ -210,10 +237,12 @@ def state(db, org, project_ids=None) -> dict:
             out["no_role"].append({"kpa": k})
     seen = set()
     for k in kpas:
+        scoped = {pid: pm_ for pid, pm_ in projects.items() if in_scope(k, pm_[0], pm_[1], selected.get(k.id, set()))}
+        own = named_project(k, scoped)  # a KPA that names its project goes to that project's manager only
         for pid, (p, m) in projects.items():
             if project_ids is not None and pid not in project_ids:
                 continue
-            if not in_scope(k, p, m, selected.get(k.id, set())):
+            if pid not in scoped or (own is not None and pid != own):
                 continue
             seen.add((pid, k.id))
             manager = current_manager(db, p)
@@ -354,6 +383,18 @@ def sync(db, request, actor, project_ids=None, notify_admins=True) -> dict:
                        "Automatic: Project Manager changed in Project Monitoring"):
             moved += 1
         s["reassign"].remove(item)
+    # 2026-11-28 (user): project KPAs show only to the Project Manager of the project they belong to. An assignment
+    # outside the KPA's scope (e.g. a KPA naming one project given for another project) ends automatically.
+    ended, ended_plans = 0, set()
+    for item in list(s["end"]):
+        if item.get("why") == "Project no longer in the KPA's scope" and item["link"] is not None:
+            link = item["link"]
+            end_link(db, request, actor, link, max(day - timedelta(days=1), link.effective_from),
+                     "Not this KPA's project: project KPAs go only to the manager of their own project (automatic)")
+            ended += 1
+            ended_plans.add(link.plan_id)
+            s["end"].remove(item)
+    stray = retire_stray_lines(db, request, actor, ended_plans)
     if notify_admins and (s["missing_pm"] or s["reassign"] or s["end"]):
         from app.services.tenancy import notify
         parts = []
@@ -367,7 +408,55 @@ def sync(db, request, actor, project_ids=None, notify_admins=True) -> dict:
         notify(db, actor.organization_id, "company_admin", "project_kpa_exceptions", "Project KPA assignments need attention",
                "; ".join(parts) + ". Open Target Management → Project KPAs.")
     return {"created": created, "moved": moved, "missing_pm": len(s["missing_pm"]), "reassign": len(s["reassign"]), "end": len(s["end"]),
-            "no_role": len(s["no_role"])}
+            "no_role": len(s["no_role"]), "ended_out_of_scope": ended, **stray}
+
+
+def retire_stray_lines(db, request, actor, also=()) -> dict:
+    """KPA lines of Project-Manager KPAs that are not the line of a current project assignment — lines from the
+    role route (everyone holding the role got the KPA) or from an assignment that has ended. A line on which
+    nothing was ever reported (no actual, no evidence, never submitted) is removed with its monthly rows; a line
+    with reported values is closed yesterday and stays as history. Lines of current assignments are untouched."""
+    from app.models import MonthlyPerformance, PerformanceEvidence
+    org = actor.organization_id
+    kpa_ids = pm_kpa_ids(db, org)
+    if not kpa_ids:
+        return {"stray_removed": 0, "stray_closed": 0}
+    day = perf.today(db, actor)
+    valid = set(db.scalars(select(ProjectKpaLink.plan_id).where(ProjectKpaLink.organization_id == org, ProjectKpaLink.status == "Active")))
+    stray = [p for p in db.scalars(select(EmployeeKpaPlan).where(
+        EmployeeKpaPlan.organization_id == org, EmployeeKpaPlan.kpa_id.in_(list(kpa_ids)),
+        or_(EmployeeKpaPlan.effective_to.is_(None), EmployeeKpaPlan.effective_to >= day, EmployeeKpaPlan.id.in_(list(also) or ["-"])))) if p.id not in valid]
+    if not stray:
+        return {"stray_removed": 0, "stray_closed": 0}
+    ids = [p.id for p in stray]
+    used = set()
+    for i in range(0, len(ids), 500):
+        part = ids[i:i + 500]
+        used |= set(db.scalars(select(MonthlyPerformance.plan_id).where(MonthlyPerformance.plan_id.in_(part), or_(
+            func.coalesce(MonthlyPerformance.actual, "") != "",
+            MonthlyPerformance.workflow_status.in_(("Submitted", "Resubmitted", "Under Review", "Approved", "Locked", "Returned"))))))
+        used |= set(db.scalars(select(MonthlyPerformance.plan_id).join(
+            PerformanceEvidence, PerformanceEvidence.monthly_id == MonthlyPerformance.id).where(MonthlyPerformance.plan_id.in_(part))))
+    closed = 0
+    for p in stray:
+        if p.id in used and (p.effective_to is None or p.effective_to >= day):
+            last = max(day - timedelta(days=1), p.effective_from)
+            p.effective_to, p.updated_by = last, actor.id
+            perf.history(db, request, actor, p, "kpa.pm_stray_closed",
+                         "Not a current Project-Manager assignment of this KPA: closed, reported values kept", {"effective_to": last.isoformat()})
+            closed += 1
+    remove = [p.id for p in stray if p.id not in used]
+    if remove:
+        from app.services.evidence_files import base_dir
+        from app.services.kpa_library import forget
+        from app.services.kpa_purge import delete_linked
+        db.flush()
+        _, deleted = delete_linked(db.connection(), {"employee_kpa_plans": set(remove)}, str(base_dir()))
+        forget(db, deleted)
+        _audit(db, request, actor, "project_kpa.stray_lines_removed", db.get(KpaDefinition, stray[0].kpa_id),
+               {"removed": len(remove), "closed": closed})
+    db.flush()
+    return {"stray_removed": len(remove), "stray_closed": closed}
 
 
 def safe_sync(db, request, actor, project_ids=None):
