@@ -3,7 +3,7 @@ Master, Plant Level AMR Master and Scheme. Follows the draft's routers/contracts
 routers/execution.py. BE / RE / Actual columns of the AMR masters come with the CAPEX stage."""
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -46,6 +46,8 @@ class AppendixRow(Input):
     name: str = Field(min_length=1, max_length=160)
     uom: str = Field(default="", max_length=30)
     scope_qty: float = Field(ge=0)
+    start_month: int | None = Field(default=None, ge=1, le=1200)
+    finish_month: int | None = Field(default=None, ge=1, le=1200)
     weight: float = Field(ge=0, le=100)
     start: date | None = None
     finish: date | None = None
@@ -74,7 +76,7 @@ def contracts_view(db, a: Access, pid) -> dict:
         "project": {"id": pid, "code": pm.project_no, "name": p.name},
         "contracts": [contract_json(c) for c in contracts],
         "appendix": [{"id": r.id, "contract_id": r.contract_id, "grp": r.grp, "name": r.name, "uom": r.uom, "scope_qty": F(r.scope_qty),
-                      "weight": F(r.weight), "start": iso(r.start), "finish": iso(r.finish)} for r in appendix],
+                      "weight": F(r.weight), "start": iso(completion(p.start_date, r.start_month - 1, "Month") if p.start_date and r.start_month else r.start), "finish": iso(completion(p.start_date, r.finish_month, "Month") - timedelta(days=1) if p.start_date and r.finish_month else r.finish), "start_month": r.start_month, "finish_month": r.finish_month} for r in appendix],
         "appendixLocked": bool(locked) and not a.admin,
         "canEdit": a.can_on(pid, "contracts", "edit"), "canCreate": a.can_on(pid, "contracts", "create"),
         "canDelete": a.can_on(pid, "contracts", "delete"),
@@ -153,7 +155,16 @@ def save_appendix(pid: str, body: AppendixIn, request: Request, a: Access = Depe
     if body.rows and abs(total - 100) > 0.01:
         raise HTTPException(422, f"Appendix-2 weightage must total 100% (now {total:g}%)")
     contracts = set(db.scalars(select(PmContract.id).where(PmContract.project_id == pid)))
+    from app.api.v1.project_contract import completion
     for i, r in enumerate(body.rows, start=1):
+        if (r.start_month or r.finish_month) and not p.start_date:
+            raise HTTPException(422, "Set the contract effective date in Project MM first")
+        if r.start_month and r.finish_month and r.finish_month < r.start_month:
+            raise HTTPException(422, f"Row {i}: finish month must not be before start month")
+        if r.start_month:
+            r.start = completion(p.start_date, r.start_month - 1, "Month")
+        if r.finish_month:
+            r.finish = completion(p.start_date, r.finish_month, "Month") - timedelta(days=1)
         if r.start and r.finish and r.finish < r.start:
             raise HTTPException(422, f"Row {i} ({r.name}): finish is before start")
         if r.contract_id and r.contract_id not in contracts:
@@ -170,6 +181,7 @@ def save_appendix(pid: str, body: AppendixIn, request: Request, a: Access = Depe
             db.add(row)
         row.contract_id, row.grp, row.name, row.uom = r.contract_id, r.grp.strip(), r.name.strip(), r.uom.strip()
         row.scope_qty, row.weight, row.start, row.finish, row.sort = D(r.scope_qty), D(r.weight), r.start, r.finish, i
+        row.start_month, row.finish_month = r.start_month, r.finish_month
     db.flush()
     record(db, request, a.user, "monitoring.appendix_saved", p, new={"activities": len(body.rows)})
     return ok(contracts_view(db, a, pid), "Appendix-2 saved")

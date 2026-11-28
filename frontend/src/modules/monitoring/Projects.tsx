@@ -129,7 +129,7 @@ export function OngoingProjects() {
 
 // ------------------------------------------------------------------ Contract Details & Appendix-2, Billing Schedule
 type Contract = { id: string; contract_no: string; contractor: string; executing_agency: string; award_date: string | null; value: number; start: string | null; finish: string | null; remarks: string };
-type Appendix = { id: string | null; contract_id: string | null; grp: string; name: string; uom: string; scope_qty: number | string; weight: number | string; start: string | null; finish: string | null };
+type Appendix = { start_month?: number | string | null; finish_month?: number | string | null; id: string | null; contract_id: string | null; grp: string; name: string; uom: string; scope_qty: number | string; weight: number | string; start: string | null; finish: string | null };
 type ContractsData = { defaults: Partial<Contract>; project: { id: string; code: string; name: string }; contracts: Contract[]; appendix: Appendix[]; appendixLocked: boolean; canEdit: boolean; canCreate: boolean; canDelete: boolean };
 
 /** Projects → Ongoing → Contract Details & Appendix-2 (tabs: Contract Details / Appendix-2 / Billing Schedule). */
@@ -205,27 +205,39 @@ function ContractDialog({ c, effectiveDate, onClose, onSave }: { c: Partial<Cont
   );
 }
 
+function appendixDate(effective: string | null | undefined, month: number | string | null | undefined, finish: boolean): string | null {
+  const n = Number(month);
+  if (!effective || !Number.isInteger(n) || n < 1 || n > 1200) return null;
+  const [year, m, day] = effective.split("-").map(Number);
+  const offset = n - (finish ? 0 : 1);
+  const target = new Date(Date.UTC(year, m - 1 + offset, 1));
+  const last = new Date(Date.UTC(target.getUTCFullYear(), target.getUTCMonth() + 1, 0)).getUTCDate();
+  target.setUTCDate(Math.min(day, last));
+  if (finish) target.setUTCDate(target.getUTCDate() - 1);
+  return target.toISOString().slice(0, 10);
+}
+
 function AppendixEditor({ pid, data }: { pid: string; data: ContractsData }) {
   const mutate = usePmMutate();
   const { msg, setMsg, run } = useRun();
   const [rows, setRows] = useState<Appendix[]>([]), [dirty, setDirty] = useState(false);
   useEffect(() => { if (!dirty) setRows(data.appendix.map((a) => ({ ...a }))); }, [data, dirty]);
   const editable = data.canEdit && !data.appendixLocked;
-  const set = (i: number, k: keyof Appendix, v: string) => { setDirty(true); setRows((r) => r.map((x, j) => (j === i ? { ...x, [k]: v } : x))); };
+  const set = (i: number, k: keyof Appendix, v: string) => { setDirty(true); setRows((r) => r.map((x, j) => (j === i ? { ...x, [k]: v, ...(k === "start_month" ? { start: null } : {}), ...(k === "finish_month" ? { finish: null } : {}) } : x))); };
   const move = (i: number, d: number) => { setDirty(true); setRows((r) => { const x = [...r]; [x[i], x[i + d]] = [x[i + d], x[i]]; return x; }); };
   const total = rows.reduce((a, r) => a + (Number(r.weight) || 0), 0);
   const save = () => run(async () => {
     const r = await mutate("put", `/projects/${pid}/appendix`, { rows: rows.map((r) => ({ id: r.id || null, contract_id: r.contract_id || null, grp: r.grp, name: r.name, uom: r.uom,
-      scope_qty: Number(r.scope_qty) || 0, weight: Number(r.weight) || 0, start: r.start || null, finish: r.finish || null })) });
+      scope_qty: Number(r.scope_qty) || 0, weight: Number(r.weight) || 0, start_month: r.start_month ? Number(r.start_month) : null, finish_month: r.finish_month ? Number(r.finish_month) : null, start: r.start_month ? appendixDate(data.defaults.start, r.start_month, false) : r.start || null, finish: r.finish_month ? appendixDate(data.defaults.start, r.finish_month, true) : r.finish || null })) });
     setDirty(false); return r;
   });
   return (
-    <Card title="Appendix-2 activities and dates" sub={`Seeds S-Curve activities · weightage ${num(total)}% of 100%${data.appendixLocked ? " · locked (a plan is published)" : ""}`}
+    <Card title="Appendix-2 activities and dates" sub={`Month 1 starts on the contract effective date · weightage ${num(total)}% of 100%${data.appendixLocked ? " · locked (a plan is published)" : ""}`}
       actions={editable && <><Button size="small" onClick={() => { setDirty(true); setRows((r) => [...r, { id: null, grp: "", name: "", uom: "", scope_qty: 0, weight: 0, start: "", finish: "", contract_id: data.contracts[0]?.id || null }]); }}>＋ Activity</Button>
         <Button size="small" variant="contained" onClick={save} disabled={!dirty}>Save Appendix-2</Button></>}>
       <Msg m={msg} onClose={() => setMsg(null)} />
       <div className="pm-table-wrap"><table className="pm-table pm-approval">
-        <thead><tr><th>Group</th><th>Activity</th><th>UOM</th><th className="num">Scope Qty</th><th className="num">Weight %</th><th>Start</th><th>Finish</th><th>Contract</th>{editable && <th />}</tr></thead>
+        <thead><tr><th>Group</th><th>Activity</th><th>UOM</th><th className="num">Scope Qty</th><th className="num">Weight %</th><th>Schedule start month</th><th>Schedule finish month</th><th>Schedule start date</th><th>Schedule finish date</th><th>Contract</th>{editable && <th />}</tr></thead>
         <tbody>{rows.map((r, i) => editable ? (
           <tr key={r.id || `n${i}`}>
             <td><input value={r.grp} onChange={(e) => set(i, "grp", e.target.value)} style={{ minWidth: 110 }} /></td>
@@ -233,15 +245,17 @@ function AppendixEditor({ pid, data }: { pid: string; data: ContractsData }) {
             <td><input value={r.uom} onChange={(e) => set(i, "uom", e.target.value)} style={{ width: 70 }} /></td>
             <td><input type="number" min="0" value={r.scope_qty} onChange={(e) => set(i, "scope_qty", e.target.value)} style={{ width: 100 }} /></td>
             <td><input type="number" min="0" max="100" step="0.01" value={r.weight} onChange={(e) => set(i, "weight", e.target.value)} style={{ width: 80 }} /></td>
-            <td><input type="date" value={r.start || ""} onChange={(e) => set(i, "start", e.target.value)} /></td>
-            <td><input type="date" value={r.finish || ""} onChange={(e) => set(i, "finish", e.target.value)} /></td>
+            <td><input type="number" min="1" max="1200" value={r.start_month ?? ""} onChange={(e) => set(i, "start_month", e.target.value)} style={{ width: 80 }} /></td>
+            <td><input type="number" min="1" max="1200" value={r.finish_month ?? ""} onChange={(e) => set(i, "finish_month", e.target.value)} style={{ width: 80 }} /></td>
+            <td>{fmtDate(r.start_month ? appendixDate(data.defaults.start, r.start_month, false) : r.start)}</td>
+            <td>{fmtDate(r.finish_month ? appendixDate(data.defaults.start, r.finish_month, true) : r.finish)}</td>
             <td><select value={r.contract_id || ""} onChange={(e) => set(i, "contract_id", e.target.value)}><option value="">—</option>{data.contracts.map((c) => <option key={c.id} value={c.id}>{c.contract_no}</option>)}</select></td>
             <td className="nowrap"><Button size="small" disabled={!i} onClick={() => move(i, -1)}>↑</Button><Button size="small" disabled={i === rows.length - 1} onClick={() => move(i, 1)}>↓</Button>
               <Button size="small" color="error" onClick={() => { setDirty(true); setRows((x) => x.filter((_, j) => j !== i)); }}>✕</Button></td>
           </tr>) : (
           <tr key={r.id || i}><td>{r.grp}</td><td>{r.name}</td><td>{r.uom}</td><td className="num">{num(Number(r.scope_qty))}</td><td className="num">{num(Number(r.weight))}</td>
-            <td>{fmtDate(r.start)}</td><td>{fmtDate(r.finish)}</td><td>{data.contracts.find((c) => c.id === r.contract_id)?.contract_no || "—"}</td></tr>))}</tbody>
-        <tfoot><tr className="pm-total-row"><td colSpan={4}>Total weightage</td><td className="num" style={{ color: Math.abs(total - 100) > 0.01 && rows.length ? "#b3261e" : undefined }}>{num(total)}</td><td colSpan={editable ? 4 : 3} /></tr></tfoot>
+            <td>{r.start_month || "—"}</td><td>{r.finish_month || "—"}</td><td>{fmtDate(r.start)}</td><td>{fmtDate(r.finish)}</td><td>{data.contracts.find((c) => c.id === r.contract_id)?.contract_no || "—"}</td></tr>))}</tbody>
+        <tfoot><tr className="pm-total-row"><td colSpan={4}>Total weightage</td><td className="num" style={{ color: Math.abs(total - 100) > 0.01 && rows.length ? "#b3261e" : undefined }}>{num(total)}</td><td colSpan={editable ? 6 : 5} /></tr></tfoot>
       </table>{!rows.length && <Empty>No Appendix-2 activities</Empty>}</div>
     </Card>
   );
