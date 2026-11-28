@@ -58,7 +58,7 @@ export function ProjectApprovals() {
   /** LOA / contract document: required before the LOA date / effective date can be saved. */
   const docBox = (kind: "loa" | "effective", label: string) => (
     <div style={{ gridColumn: "1 / -1", border: "1px dashed #b8c4d1", borderRadius: 6, padding: "6px 10px" }}>
-      <div className="pm-small"><b>{label}</b> {docs[kind].length ? <Pill tone="green">{docs[kind].length} uploaded</Pill> : <Pill tone="amber">required before saving the date</Pill>}</div>
+      <div className="pm-small"><b>{label}</b> {docs[kind].length ? <Pill tone="green">{docs[kind].length} uploaded</Pill> : <Pill tone="amber">{edit?.admin ? "optional for Admin" : "required before saving the date"}</Pill>}</div>
       {docs[kind].map((d) => <div key={d.id} className="pm-small"><a style={{ cursor: "pointer" }} onClick={() => download(`/mm/project-documents/${d.id}/download`, d.file_name).catch((e) => setFormError(errorMessage(e)))}>{d.file_name}</a>
         <Button size="small" onClick={async () => { try { const response = await api.get(`/mm/project-documents/${d.id}/preview`, { responseType: "blob" }); const url = URL.createObjectURL(response.data); window.open(url, "_blank", "noopener,noreferrer"); setTimeout(() => URL.revokeObjectURL(url), 300000); } catch (e) { setFormError(errorMessage(e)); } }}>View</Button>
         <span className="pm-muted"> · {(d.size / 1024).toFixed(0)} KB · {d.by} · {new Date(d.at).toLocaleString("en-IN")}</span></div>)}
@@ -68,9 +68,9 @@ export function ProjectApprovals() {
   const locked = (key: keyof Row) => !!edit && !edit.admin && edit[key] !== null && edit[key] !== "";
   const save = async () => {
     if (!edit || !form) return;
-    if (form.loa_date && form.loa_date !== (edit.loa_date || "") && !docs.loa.length) { setFormError("Upload the LOA document before saving the LOA date"); return; }
-    if (form.effective_date && form.effective_date !== (edit.effective_date || "") && !docs.effective.length) { setFormError("Upload the contract / effective-date document before saving the contract effective date"); return; }
-    if ((form.base_cost === "") !== (form.net_itc === "")) { setFormError("Enter both Base cost and Net of ITC (0 if none)"); return; }
+    if (!edit.admin && form.loa_date && form.loa_date !== (edit.loa_date || "") && !docs.loa.length) { setFormError("Upload the LOA document before saving the LOA date"); return; }
+    if (!edit.admin && form.effective_date && form.effective_date !== (edit.effective_date || "") && !docs.effective.length) { setFormError("Upload the contract / effective-date document before saving the contract effective date"); return; }
+    if (!edit.admin && (form.base_cost === "") !== (form.net_itc === "")) { setFormError("Enter both Base cost and Net of ITC (0 if none)"); return; }
     setBusy(true); setFormError("");
     try {
       // Stage-II approval date / cost are saved in the stage table below (Stage-2 Clearance), not here.
@@ -159,7 +159,7 @@ export function ProjectApprovals() {
             <TextField size="small" label="Gross cost (₹ crore)" value={gross ? gross.toFixed(4).replace(/\.?0+$/, "") : ""} InputProps={{ readOnly: true }}
               helperText={gross ? `${gross >= threshold ? "Corporate AMR" : "Plant Level AMR"} · Base cost + Net of ITC` : "Base cost + Net of ITC"} />
             {field("loa_date", "LOA date", "date", "loa_date")}
-            {field("effective_date", "Contract effective date *", "date", "effective_date")}
+            {field("effective_date", edit?.admin ? "Contract effective date" : "Contract effective date *", "date", "effective_date")}
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
               {field("schedule_count", "Contract schedule", "number", "schedule_count", { inputProps: { min: 1, max: 1200 } })}
               <TextField size="small" select label="Unit" value={form?.schedule_unit ?? ""} disabled={locked("schedule_unit")}

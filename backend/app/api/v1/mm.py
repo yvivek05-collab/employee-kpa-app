@@ -1048,7 +1048,7 @@ def save_project_approval(pid: str, body: ApprovalDataIn, request: Request, a: M
     changes = {k: [norm(old[k]), norm(new[k])] for k in old if norm(old[k]) != norm(new[k])}
     if not changes:
         return ok(_approval_one(db, a, pid), "No changes")
-    if (new["base_cost"] is None) != (new["net_itc"] is None):
+    if not a.admin and (new["base_cost"] is None) != (new["net_itc"] is None):
         raise HTTPException(422, "Enter both Base cost and Net of ITC (0 if none)")
     # Saved details are changed by Admin only; authorised MM users fill in what is still empty.
     locked = [k for k in changes if old[k] not in (None, "") and not a.admin]
@@ -1058,14 +1058,14 @@ def save_project_approval(pid: str, body: ApprovalDataIn, request: Request, a: M
     # Entering the LOA date or the contract effective date needs its document (2026-11-19).
     have = project_docs(db, [pid]).get(pid, {})
     for key, kind, label in (("loa_date", "loa", "LOA document"), ("effective_date", "effective", "contract / effective-date document")):
-        if key in changes and new[key] is not None and not have.get(kind):
+        if not a.admin and key in changes and new[key] is not None and not have.get(kind):
             raise HTTPException(422, f"Upload the {label} before saving the {'LOA date' if kind == 'loa' else 'contract effective date'}")
     for d, label in ((new["stage2_date"], "Stage-II approval date"), (new["loa_date"], "LOA date")):
         if d and d > a.today:
             raise HTTPException(422, f"{label} cannot be in the future")
     if new["loa_date"] and new["effective_date"] and new["loa_date"] > new["effective_date"]:
         raise HTTPException(422, "LOA date cannot be after the contract effective date")
-    if bool(new["schedule_count"]) != bool(new["schedule_unit"]):
+    if not a.admin and bool(new["schedule_count"]) != bool(new["schedule_unit"]):
         raise HTTPException(422, "Enter the contract schedule as a number together with Months or Weeks")
     # Stage-II values live in the approval processes of the Stage-2 window (same data as Stage Management).
     for key, on, gross in (("stage2_approval", new["stage2_date"], None), ("stage2_cost", None, new["stage2_cost"])):
@@ -1091,7 +1091,7 @@ def save_project_approval(pid: str, body: ApprovalDataIn, request: Request, a: M
         # Same fields as Project Master (Base Value, Input Tax Credit); gross cost = their sum.
         to_rs = lambda v: (Decimal(str(v)) * CRORE).quantize(Decimal("0.01")) if v is not None else None  # noqa: E731
         p.base_value, p.input_tax = to_rs(new["base_cost"]), to_rs(new["net_itc"])
-        if p.base_value is not None:
+        if p.base_value is not None and p.input_tax is not None:
             p.project_value = p.base_value + p.input_tax
     p.loa_date = new["loa_date"]
     p.schedule_count, p.schedule_unit = new["schedule_count"], new["schedule_unit"]
