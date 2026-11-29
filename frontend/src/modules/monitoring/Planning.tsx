@@ -513,12 +513,11 @@ function Summaries({ pid, part }: { pid: string; part: string }) {
 
 // ------------------------------------------------------------------ Home Dashboard → Project Progress
 type ProgressData = { fy: string; months: string[]; portfolio: { label: string; plan: number | null; actual: number | null }[];
-  projects: { id: string; code: string; name: string; stage: string; source: string; plan: string | null; planned: number | null; actual: number; monthly: { label: string; plan: number | null; actual: number | null }[] | null; activities: { id: string; group: string; name: string; monthly: { label: string; plan: number | null; actual: number | null }[] }[] }[];
+  projects: { id: string; code: string; name: string; stage: string; dprActive: boolean; source: string; plan: string | null; planned: number | null; actual: number; monthly: { label: string; plan: number | null; actual: number | null }[] | null; activities: { id: string; group: string; name: string; monthly: { label: string; plan: number | null; actual: number | null }[] }[] }[];
   groups: { projectId: string; project: string; projectName: string; group: string; weight: number; planned: number; actual: number }[] };
 
 export function ProgressSummary() {
   const { me } = usePmMe();
-  const nav = useNavigate();
   const fyOptions = useFyOptions();
   const [fy, setFy] = useState(me?.fy || "");
   const [projectId, setProjectId] = useState("");
@@ -526,8 +525,8 @@ export function ProgressSummary() {
   const [exportError, setExportError] = useState("");
   useEffect(() => { if (!fy && me) setFy(me.fy); }, [me, fy]);
   const { data } = useQuery({ queryKey: ["pm", "progress", fy], enabled: !!fy, queryFn: () => get<ProgressData>("/monitoring/progress/summary", { fy }) });
-  const selected = data?.projects.find(p => p.id === projectId);
-  const projects = selected ? [selected] : data?.projects || [];
+  const eligibleProjects = data?.projects.filter(p => p.dprActive) || [];
+  const selected = eligibleProjects.find(p => p.id === projectId);
   const groups = data?.groups.filter(g => !selected || g.projectId === selected.id) || [];
   const selectedActivity = selected?.activities.find(a => a.id === activityId);
   const curve = selectedActivity ? selectedActivity.monthly : selected ? selected.monthly : data?.portfolio;
@@ -541,7 +540,7 @@ export function ProgressSummary() {
     <div className="pm-page" {...page("Home Dashboard", "Physical Progress Summary", `Rolled up from saved plans and Daily Progress actuals · FY ${fy}`)}>
       <Card><div className="pm-progress-filters"><TextField select size="small" label="FY" value={fy} onChange={(e) => { setFy(e.target.value); setActivityId(""); }}>{fyOptions().map((f) => <MenuItem key={f} value={f}>{f}</MenuItem>)}</TextField>
         <TextField select size="small" label="Project" value={selected?.id || ""} onChange={e => { setProjectId(e.target.value); setActivityId(""); }}>
-          <MenuItem value="">All projects</MenuItem>{data?.projects.map(p => <MenuItem key={p.id} value={p.id}>{p.name} · {p.code}</MenuItem>)}
+          <MenuItem value="">All projects</MenuItem>{eligibleProjects.map(p => <MenuItem key={p.id} value={p.id}>{p.name} · {p.code}</MenuItem>)}
         </TextField>
         {selected && <TextField select size="small" label="Activity" value={selectedActivity?.id || ""} onChange={e => setActivityId(e.target.value)}>
           <MenuItem value="">All activities</MenuItem>{selected.activities.map(a => <MenuItem key={a.id} value={a.id}>{a.group ? `${a.group} - ${a.name}` : a.name}</MenuItem>)}
@@ -550,21 +549,9 @@ export function ProgressSummary() {
         {selected?.monthly && <div className="pm-progress-exports"><Button size="small" variant="outlined" onClick={() => exportProgress("pdf")}>Export PDF</Button><Button size="small" variant="outlined" onClick={() => exportProgress("docx")}>Export Word</Button></div>}
         {exportError && <Alert severity="error" onClose={() => setExportError("")} sx={{ mt: 1 }}>{exportError}</Alert>}</Card>
       {!data ? <CircularProgress size={24} /> : <>
-        <div className="pm-grid g-21">
-          <Card title={selectedActivity ? `${selectedActivity.group ? `${selectedActivity.group} - ` : ""}${selectedActivity.name} · S-Curve` : selected ? `${selected.name} · S-Curve` : "Portfolio S-Curve"} sub={selected ? `Cumulative planned and actual progress · FY ${fy}` : `Average cumulative progress of ${data.projects.filter((p) => p.plan).length} project(s) with active plans`}>
+        <Card title={selectedActivity ? `${selectedActivity.group ? `${selectedActivity.group} - ` : ""}${selectedActivity.name} · S-Curve` : selected ? `${selected.name} · S-Curve` : "Portfolio S-Curve"} sub={selected ? `Cumulative planned and actual progress · FY ${fy}` : `Average cumulative progress of ${data.projects.filter((p) => p.plan).length} project(s) with active plans`}>
             {curve ? <SCurveChart labels={data.months} plan={curve.map((m) => m.plan)} actual={curve.map((m) => m.actual)} /> : <Empty>No active S-Curve plan for this project in FY {fy}. The current progress is {pct(selected?.actual ?? null)}.</Empty>}
           </Card>
-          <Card title="Projects" sub="Rolled up from saved plans and Daily Progress actuals">
-            <table className="pm-table"><thead><tr><th>Project</th><th>Source</th><th className="num">Planned</th><th>Actual</th></tr></thead>
-              <tbody>{projects.map((p) => (
-                <tr key={p.id} className="click" onClick={() => nav(`/monitoring/scurve?id=${p.id}&fy=${fy}`)}>
-                  <td><b>{p.name}</b><div className="pm-code">{p.code} · {p.stage}</div></td>
-                  <td><Pill tone={p.source === "Manual" ? "grey" : "blue"}>{p.plan || p.source}</Pill></td>
-                  <td className="num">{pct(p.planned)}</td><td><Progress v={p.actual} /></td>
-                </tr>))}</tbody></table>
-            {!data.projects.length && <Empty>No ongoing projects</Empty>}
-          </Card>
-        </div>
         {selected && groups.length > 0 && <Card title="Activity-group progress chart" sub="Planned and actual progress by activity group">
           <div style={{ width: "100%", height: Math.max(220, groups.length * 48 + 55) }}><ResponsiveContainer><BarChart data={groups} layout="vertical" margin={{ top: 8, right: 25, left: 15, bottom: 8 }}>
             <CartesianGrid stroke="#edf1f5" horizontal={false} /><XAxis type="number" domain={[0, 100]} unit="%" fontSize={11} /><YAxis type="category" dataKey="group" width={160} fontSize={11} /><Tooltip formatter={(value) => `${value}%`} /><Legend /><Bar dataKey="planned" name="Planned" fill="#8da5bc" /><Bar dataKey="actual" name="Actual" fill="#1e5c9e" />

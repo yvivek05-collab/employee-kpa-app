@@ -718,10 +718,15 @@ def progress_summary(fy: str | None = None, a: Access = Depends(access), db=Depe
     pairs = [(p, m) for p, m in pairs_for(db, a) if m.stage >= R.ONGOING and not m.dropped]
     ap = active_plan_ids(db, fy, [p.id for p, _ in pairs])
     stats = plan_stats(db, list(ap.values()), a.today)
+    from app.api.v1.monitoring import approval_map, gate_missing
+    approval_values = approval_map(db, [p.id for p, _ in pairs])
+    threshold = float(settings_of(db, a.user.organization_id).amr_threshold)
     rows, groups = [], []
     for p, m in pairs:
         st = stats.get(ap.get(p.id, ""))
-        rows.append({"id": p.id, "code": m.project_no, "name": p.name, "stage": R.STAGES[m.stage],
+        is_released = m.admin_released or not gate_missing(p, approval_values.get(p.id, {}), m, threshold)
+        dpr_active = bool(st) and m.stage == R.ONGOING and not m.dropped and is_released
+        rows.append({"id": p.id, "code": m.project_no, "name": p.name, "stage": R.STAGES[m.stage], "dprActive": dpr_active,
                      "source": "S-Curve plan" if st else "Manual", "plan": st["plan"].name if st else None,
                      "planned": st["planned"] if st else None, "actual": st["actual"] if st else f(m.progress),
                      "monthly": st["monthly"] if st else None, "activities": []})
