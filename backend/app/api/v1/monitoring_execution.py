@@ -240,6 +240,70 @@ def get_billing(pid: str, a: Access = Depends(access), db=Depends(get_db, scope=
     return ok(billing_view(db, a, pid))
 
 
+@router.get("/projects/{pid}/export/{section}/{format}")
+def export_contract_section(pid: str, section: Literal["contract", "appendix", "billing"], format: Literal["pdf", "docx"],
+                            a: Access = Depends(access), db=Depends(get_db, scope="function")):
+    """Export saved project data using the same access checks as the corresponding screen."""
+    from io import BytesIO
+    from fastapi.responses import StreamingResponse
+    window = "billing" if section == "billing" else "contracts"
+    a.need(window, "view")
+    if section == "billing":
+        data = billing_view(db, a, pid)
+        titles = ("Milestone", "Contract", "Weight (%)", "Amount (Cr)", "Due date", "Completion date", "Status", "Billed date", "Paid date", "Remarks")
+        contract_names = {c["id"]: c["contract_no"] for c in data["contracts"]}
+        rows = [[r["name"], contract_names.get(r["contract_id"], ""), r["weight"], r["amount"], r["due_date"], r["completion_date"], r["status"], r["billed_date"], r["paid_date"], r["remarks"]] for r in data["milestones"]]
+        title = "Billing Schedule"
+    else:
+        data = contracts_view(db, a, pid)
+        if section == "contract":
+            title = "Contract Information"
+            titles = ("Contract / LOA", "Contractor / executing agency", "Contract effective date", "Value (Cr)", "Contract finish", "Remarks")
+            rows = [[r["contract_no"], r["contractor"] or r["executing_agency"], data["defaults"]["start"], r["value"], r["finish"], r["remarks"]] for r in data["contracts"]]
+        else:
+            title = "Appendix-2 Activities and Dates"
+            titles = ("Group", "Activity", "Schedule start month", "Schedule finish month", "Schedule start date", "Schedule finish date", "Contract")
+            contract_names = {c["id"]: c["contract_no"] for c in data["contracts"]}
+            rows = [[r["grp"], r["name"], r["start_month"], r["finish_month"], r["start"], r["finish"], contract_names.get(r["contract_id"], "")] for r in data["appendix"]]
+    project = data["project"]
+    output = BytesIO()
+    if format == "docx":
+        from docx import Document
+        doc = Document()
+        doc.add_heading(title, 0)
+        doc.add_paragraph(f"{project['code']} - {project['name']}")
+        if section == "appendix":
+            doc.add_paragraph(f"Contract effective date: {data['defaults']['start'] or 'Not set'}")
+        for index, row in enumerate(rows, 1):
+            doc.add_heading(f"{index}. {row[0] or 'Record'}", level=2)
+            for label, value in zip(titles, row):
+                doc.add_paragraph(f"{label}: {value if value is not None and value != '' else '-'}")
+        if not rows:
+            doc.add_paragraph("No records available.")
+        doc.save(output)
+        media = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    else:
+        from reportlab.lib.styles import getSampleStyleSheet
+        from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer
+        from xml.sax.saxutils import escape
+        styles = getSampleStyleSheet()
+        story = [Paragraph(escape(title), styles["Title"]), Paragraph(escape(f"{project['code']} - {project['name']}"), styles["Normal"]), Spacer(1, 12)]
+        if section == "appendix":
+            story.append(Paragraph(escape(f"Contract effective date: {data['defaults']['start'] or 'Not set'}"), styles["Normal"]))
+        for index, row in enumerate(rows, 1):
+            story.append(Paragraph(escape(f"{index}. {row[0] or 'Record'}"), styles["Heading2"]))
+            for label, value in zip(titles, row):
+                text = str(value) if value is not None and value != "" else "-"
+                story.append(Paragraph(f"<b>{escape(label)}:</b> {escape(text)}", styles["Normal"]))
+            story.append(Spacer(1, 10))
+        if not rows:
+            story.append(Paragraph("No records available.", styles["Normal"]))
+        SimpleDocTemplate(output).build(story)
+        media = "application/pdf"
+    output.seek(0)
+    return StreamingResponse(output, media_type=media, headers={"Content-Disposition": f'attachment; filename="{section}.{format}"'})
+
+
 @router.put("/projects/{pid}/billing")
 def save_billing(pid: str, body: BillingIn, request: Request, a: Access = Depends(access), db=Depends(get_db, scope="function")):
     p, _ = get_pair(db, a, pid)

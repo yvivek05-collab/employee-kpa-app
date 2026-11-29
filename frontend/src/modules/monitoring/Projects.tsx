@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Alert, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, TextField } from "@mui/material";
 import { ArrowLeft } from "lucide-react";
 import { get } from "../../api/client";
+import { download } from "../../api/download";
 import { Card, CatBadge, Empty, FyBadge, Kpi, Pill, Progress, StageBadge, StatusBadge } from "./components";
 import { ST, cr, fmtDate, num, pct, usePmMe, usePmMutate, useProjects, type PmProject } from "./pm";
 import { QuickProjectDialog } from "./AdminExtras";
@@ -137,6 +138,7 @@ export function ContractWindow() {
   const [params, setParams] = useSearchParams();
   const id = params.get("id");
   const tab = params.get("tab") || "info";
+  const [exportError, setExportError] = useState("");
   const { data, isLoading, error } = useQuery({ queryKey: ["pm", "contracts", id], enabled: !!id, queryFn: () => get<ContractsData>(`/monitoring/projects/${id}/contracts`) });
   if (!id) return <NeedProject />;
   return (
@@ -144,9 +146,15 @@ export function ContractWindow() {
       <Back to={`/monitoring/ongoing?tab=corporate&id=${id}`} />
       <Card>
         {data && <div className="pm-small pm-muted" style={{ marginBottom: 8 }}><span className="pm-code">{data.project.code}</span> · <b>{data.project.name}</b></div>}
+        {tab === "appendix" && data && <div style={{ marginBottom: 12 }}><strong>Contract effective date: {fmtDate(data.defaults.start || null)}</strong></div>}
+        {exportError && <Alert severity="error" onClose={() => setExportError("")}>{exportError}</Alert>}
         <div className="pm-tabs">
           {[["info", "Contract Details"], ["appendix", "Appendix-2"], ["billing", "Billing Schedule"]].map(([k, l]) =>
             <button key={k} type="button" className={`pm-tab ${k === tab ? "active" : ""}`} onClick={() => setParams({ id, tab: k })}>{l}</button>)}
+        </div>
+        <div style={{ display: "flex", gap: 8, marginTop: 12, alignItems: "center", flexWrap: "wrap" }}>
+          {(["pdf", "docx"] as const).map(format => <Button key={format} size="small" variant="outlined" onClick={() => { setExportError(""); const section = tab === "appendix" ? "appendix" : tab === "billing" ? "billing" : "contract"; void download(`/monitoring/projects/${id}/export/${section}/${format}`, `${section}.${format}`).catch(() => setExportError("Could not export the saved data.")); }}>Export {format === "pdf" ? "PDF" : "Word"}</Button>)}
+          <span className="pm-small pm-muted">Exports saved data</span>
         </div>
       </Card>
       {tab === "billing" ? <Billing pid={id} /> : isLoading ? <CircularProgress size={24} /> : error || !data ? <Alert severity="warning">{String((error as Error)?.message || "Not available")}</Alert>
