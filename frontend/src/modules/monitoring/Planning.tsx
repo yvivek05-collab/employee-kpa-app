@@ -206,7 +206,7 @@ export function SCurvePlanning() {
             <div className="pm-actions">
               <Button size="small" onClick={exportCsv}>⤓ Export</Button>
               {editable && <Button size="small" component="label">⤒ Upload<input hidden type="file" accept=".csv,text/csv" onChange={(e) => { const fl = e.target.files?.[0]; if (fl) void upload(fl); e.target.value = ""; }} /></Button>}
-              {editable && <Button size="small" onClick={() => { setDirty(true); setActs((x) => [...x, { id: null, grp: x.at(-1)?.grp || "", name: "New activity", uom: "", scope_qty: 0, weight: 0, actual_till_last_fy: 0, start: x.at(-1)?.start || null, finish: x.at(-1)?.finish || null, expected_finish: null, months: Array(12).fill(0), base_editable: true, actual_months: Array(12).fill(0) }]); }}>＋ Activity</Button>}
+              {editable && <Button size="small" onClick={() => { const group = window.prompt("Group name", acts.at(-1)?.grp || ""); if (group === null) return; const name = window.prompt("Activity name"); if (!name?.trim()) return; setDirty(true); setActs((x) => [...x, { id: null, grp: group.trim(), name: name.trim(), uom: "", scope_qty: 0, weight: 0, actual_till_last_fy: 0, start: x.at(-1)?.start || null, finish: x.at(-1)?.finish || null, expected_finish: null, months: Array(12).fill(0), base_editable: true, actual_months: Array(12).fill(0) }]); }}>＋ Activity</Button>}
               {editable && data.plan.status === "draft" && <Button size="small" title="Add missing Appendix-II activities and take their start / finish dates" disabled={busy}
                 onClick={async () => { if (dirty && !window.confirm("Unsaved changes will be discarded. Continue?")) return; const r = await run(() => mutate("post", `/scurve/plans/${current}/appendix-sync`)); if (r) setDirty(false); }}>⟳ Appendix-II</Button>}
               {editable && <Button size="small" variant="outlined" onClick={saveDraft} disabled={busy || !dirty}>Save Draft</Button>}
@@ -231,7 +231,7 @@ export function SCurvePlanning() {
                   const bal = (Number(a.scope_qty) || 0) - (Number(a.actual_till_last_fy) || 0) - planned;
                   return (
                     <tr key={a.id || `n${i}`} className="click" onDoubleClick={() => setMonthCard(i)} title="Double-click for month-wise planning">
-                      <td><b>{a.grp ? `${a.grp} - ${a.name}` : a.name}</b>{base && <><input aria-label="Group" value={a.grp} onChange={(e) => set(i, "grp", e.target.value)} placeholder="Group" style={{ marginTop: 4, marginBottom: 4 }} /><input aria-label="Activity name" value={a.name} onChange={(e) => set(i, "name", e.target.value)} style={{ minWidth: 180 }} /></>}{!base && a.base_locked && <div className="pm-small pm-muted">🔒 base fields from source plan</div>}</td>
+                      <td><b>{a.grp ? `${a.grp} - ${a.name}` : a.name}</b>{!base && a.base_locked && <div className="pm-small pm-muted">🔒 base fields from source plan</div>}</td>
                       <td>{base ? <input value={a.uom} onChange={(e) => set(i, "uom", e.target.value)} style={{ width: 60 }} /> : a.uom}</td>
                       <td className="num">{base ? <input type="number" min="0" step="0.01" value={a.weight} onChange={(e) => set(i, "weight", e.target.value)} style={{ width: 70 }} /> : num(Number(a.weight))}</td>
                       <td className="num">{base ? <input type="number" min="0" value={a.scope_qty} onChange={(e) => set(i, "scope_qty", e.target.value)} style={{ width: 90 }} /> : num(Number(a.scope_qty))}</td>
