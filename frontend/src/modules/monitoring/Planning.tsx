@@ -105,10 +105,16 @@ export function SCurvePlanning() {
   };
   const editable = !!data?.canEdit;
   const set = (i: number, k: keyof Act, v: unknown) => { setDirty(true); setActs((x) => x.map((a, j) => (j === i ? { ...a, [k]: v } : a))); };
+  const moveActivity = (index: number, direction: number) => {
+    const target = index + direction;
+    if (target < 0 || target >= acts.length) return;
+    setDirty(true);
+    setActs(current => { const next = [...current]; [next[index], next[target]] = [next[target], next[index]]; return next; });
+  };
   const totalW = acts.reduce((s, a) => s + (Number(a.weight) || 0), 0);
   const groups = useMemo(() => {
     const g: { k: string; rows: [Act, number][] }[] = [];
-    acts.forEach((a, i) => { const k = a.grp || "General"; let x = g.find((y) => y.k === k); if (!x) { x = { k, rows: [] }; g.push(x); } x.rows.push([a, i]); });
+    acts.forEach((a, i) => { const k = a.grp || "General"; let x = g[g.length - 1]; if (!x || x.k !== k) { x = { k, rows: [] }; g.push(x); } x.rows.push([a, i]); });
     return g;
   }, [acts]);
   const run = async (fn: () => Promise<{ message: string; data: unknown }>) => {
@@ -216,8 +222,8 @@ export function SCurvePlanning() {
           <div className="pm-table-wrap"><table className="pm-table pm-approval">
             <thead><tr><th>Activity</th><th>UOM</th><th className="num">Weight %</th><th className="num">Scope Qty</th><th className="num">Actual till last FY</th><th>Start</th><th>Finish</th><th>Expected finish</th>
               <th className="num">Planned FY</th><th className="num">Balance</th><th className="num">Actual FY</th><th className="num">Progress</th>{editable && <th />}</tr></thead>
-            <tbody>{groups.map((g) => (
-              <Fragment key={g.k}>
+            <tbody>{groups.map((g, groupIndex) => (
+              <Fragment key={`${g.k}-${groupIndex}`}>
                 <tr className="pm-group-row"><td colSpan={2}>{g.k}</td><td className="num">{num(g.rows.reduce((s, [a]) => s + (Number(a.weight) || 0), 0))}</td><td colSpan={editable ? 10 : 9} /></tr>
                 {g.rows.map(([a, i]) => {
                   const base = editable && a.base_editable !== false;
@@ -225,8 +231,7 @@ export function SCurvePlanning() {
                   const bal = (Number(a.scope_qty) || 0) - (Number(a.actual_till_last_fy) || 0) - planned;
                   return (
                     <tr key={a.id || `n${i}`} className="click" onDoubleClick={() => setMonthCard(i)} title="Double-click for month-wise planning">
-                      <td>{base ? <><input value={a.grp} onChange={(e) => set(i, "grp", e.target.value)} placeholder="Group" style={{ marginBottom: 4 }} /><input value={a.name} onChange={(e) => set(i, "name", e.target.value)} style={{ minWidth: 180 }} /></>
-                        : <><b>{a.name}</b>{a.base_locked && <div className="pm-small pm-muted">🔒 base fields from source plan</div>}</>}</td>
+                      <td><b>{a.grp ? `${a.grp} - ${a.name}` : a.name}</b>{base && <><input aria-label="Group" value={a.grp} onChange={(e) => set(i, "grp", e.target.value)} placeholder="Group" style={{ marginTop: 4, marginBottom: 4 }} /><input aria-label="Activity name" value={a.name} onChange={(e) => set(i, "name", e.target.value)} style={{ minWidth: 180 }} /></>}{!base && a.base_locked && <div className="pm-small pm-muted">🔒 base fields from source plan</div>}</td>
                       <td>{base ? <input value={a.uom} onChange={(e) => set(i, "uom", e.target.value)} style={{ width: 60 }} /> : a.uom}</td>
                       <td className="num">{base ? <input type="number" min="0" step="0.01" value={a.weight} onChange={(e) => set(i, "weight", e.target.value)} style={{ width: 70 }} /> : num(Number(a.weight))}</td>
                       <td className="num">{base ? <input type="number" min="0" value={a.scope_qty} onChange={(e) => set(i, "scope_qty", e.target.value)} style={{ width: 90 }} /> : num(Number(a.scope_qty))}</td>
@@ -238,7 +243,7 @@ export function SCurvePlanning() {
                       <td className="num" style={{ color: bal < -1e-9 ? "#b3261e" : undefined }}>{num(bal)}</td>
                       <td className="num">{num(a.actual_fy || 0)}</td>
                       <td className="num">{pct(a.pct_actual || 0)}<div className="pm-small pm-muted">plan {pct(a.pct_planned || 0)}</div></td>
-                      {editable && <td>{base && <Button size="small" color="error" onClick={(e) => { e.stopPropagation(); setDirty(true); setActs((x) => x.filter((_, j) => j !== i)); }}>✕</Button>}</td>}
+                      {editable && <td className="nowrap"><Button size="small" aria-label={`Move ${a.name} up`} disabled={i === 0} onClick={() => moveActivity(i, -1)}>↑</Button><Button size="small" aria-label={`Move ${a.name} down`} disabled={i === acts.length - 1} onClick={() => moveActivity(i, 1)}>↓</Button>{base && <Button size="small" color="error" onClick={(e) => { e.stopPropagation(); setDirty(true); setActs((x) => x.filter((_, j) => j !== i)); }}>✕</Button>}</td>}
                     </tr>);
                 })}
               </Fragment>))}</tbody>
