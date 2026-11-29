@@ -643,7 +643,7 @@ def progress_summary(fy: str | None = None, a: Access = Depends(access), db=Depe
                 y["plan"] += x["weight"] * x["pct_planned"] / 100
                 y["actual"] += x["weight"] * x["pct_actual"] / 100
             for k, y in g.items():
-                groups.append({"project": m.project_no, "projectName": p.name, "group": k, "weight": round(y["weight"], 2),
+                groups.append({"projectId": p.id, "project": m.project_no, "projectName": p.name, "group": k, "weight": round(y["weight"], 2),
                                "planned": round(y["plan"] / y["weight"] * 100, 2) if y["weight"] else 0,
                                "actual": round(y["actual"] / y["weight"] * 100, 2) if y["weight"] else 0})
     months = [R.fy_month_label(fy, i) for i in range(12)]

@@ -512,27 +512,35 @@ function Summaries({ pid, part }: { pid: string; part: string }) {
 
 // ------------------------------------------------------------------ Home Dashboard → Project Progress
 type ProgressData = { fy: string; months: string[]; portfolio: { label: string; plan: number | null; actual: number | null }[];
-  projects: { id: string; code: string; name: string; stage: string; source: string; plan: string | null; planned: number | null; actual: number }[];
-  groups: { project: string; projectName: string; group: string; weight: number; planned: number; actual: number }[] };
+  projects: { id: string; code: string; name: string; stage: string; source: string; plan: string | null; planned: number | null; actual: number; monthly: { label: string; plan: number | null; actual: number | null }[] | null }[];
+  groups: { projectId: string; project: string; projectName: string; group: string; weight: number; planned: number; actual: number }[] };
 
 export function ProgressSummary() {
   const { me } = usePmMe();
   const nav = useNavigate();
   const fyOptions = useFyOptions();
   const [fy, setFy] = useState(me?.fy || "");
+  const [projectId, setProjectId] = useState("");
   useEffect(() => { if (!fy && me) setFy(me.fy); }, [me, fy]);
   const { data } = useQuery({ queryKey: ["pm", "progress", fy], enabled: !!fy, queryFn: () => get<ProgressData>("/monitoring/progress/summary", { fy }) });
+  const selected = data?.projects.find(p => p.id === projectId);
+  const projects = selected ? [selected] : data?.projects || [];
+  const groups = data?.groups.filter(g => !selected || g.projectId === selected.id) || [];
+  const curve = selected ? selected.monthly : data?.portfolio;
   return (
     <div className="pm-page" {...page("Home Dashboard", "Physical Progress Summary", `Rolled up from saved plans and Daily Progress actuals · FY ${fy}`)}>
-      <Card><TextField select size="small" label="FY" value={fy} onChange={(e) => setFy(e.target.value)}>{fyOptions().map((f) => <MenuItem key={f} value={f}>{f}</MenuItem>)}</TextField></Card>
+      <Card><div className="pm-actions"><TextField select size="small" label="FY" value={fy} onChange={(e) => setFy(e.target.value)}>{fyOptions().map((f) => <MenuItem key={f} value={f}>{f}</MenuItem>)}</TextField>
+        <TextField select size="small" label="Project" value={selected?.id || ""} onChange={e => setProjectId(e.target.value)} sx={{ minWidth: 300 }}>
+          <MenuItem value="">All projects</MenuItem>{data?.projects.map(p => <MenuItem key={p.id} value={p.id}>{p.name} · {p.code}</MenuItem>)}
+        </TextField></div></Card>
       {!data ? <CircularProgress size={24} /> : <>
         <div className="pm-grid g-21">
-          <Card title="Portfolio S-Curve" sub={`Average cumulative progress of ${data.projects.filter((p) => p.plan).length} project(s) with active plans`}>
-            <SCurveChart labels={data.months} plan={data.portfolio.map((m) => m.plan)} actual={data.portfolio.map((m) => m.actual)} />
+          <Card title={selected ? `${selected.name} · S-Curve` : "Portfolio S-Curve"} sub={selected ? `Cumulative planned and actual progress · FY ${fy}` : `Average cumulative progress of ${data.projects.filter((p) => p.plan).length} project(s) with active plans`}>
+            {curve ? <SCurveChart labels={data.months} plan={curve.map((m) => m.plan)} actual={curve.map((m) => m.actual)} /> : <Empty>No active S-Curve plan for this project in FY {fy}. The current progress is {pct(selected?.actual ?? null)}.</Empty>}
           </Card>
           <Card title="Projects" sub="Rolled up from saved plans and Daily Progress actuals">
             <table className="pm-table"><thead><tr><th>Project</th><th>Source</th><th className="num">Planned</th><th>Actual</th></tr></thead>
-              <tbody>{data.projects.map((p) => (
+              <tbody>{projects.map((p) => (
                 <tr key={p.id} className="click" onClick={() => nav(`/monitoring/scurve?id=${p.id}&fy=${fy}`)}>
                   <td><b>{p.name}</b><div className="pm-code">{p.code} · {p.stage}</div></td>
                   <td><Pill tone={p.source === "Manual" ? "grey" : "blue"}>{p.plan || p.source}</Pill></td>
@@ -541,12 +549,17 @@ export function ProgressSummary() {
             {!data.projects.length && <Empty>No ongoing projects</Empty>}
           </Card>
         </div>
+        {selected && groups.length > 0 && <Card title="Activity-group progress chart" sub="Planned and actual progress by activity group">
+          <div style={{ width: "100%", height: Math.max(220, groups.length * 48 + 55) }}><ResponsiveContainer><BarChart data={groups} layout="vertical" margin={{ top: 8, right: 25, left: 15, bottom: 8 }}>
+            <CartesianGrid stroke="#edf1f5" horizontal={false} /><XAxis type="number" domain={[0, 100]} unit="%" fontSize={11} /><YAxis type="category" dataKey="group" width={160} fontSize={11} /><Tooltip formatter={(value) => `${value}%`} /><Legend /><Bar dataKey="planned" name="Planned" fill="#8da5bc" /><Bar dataKey="actual" name="Actual" fill="#1e5c9e" />
+          </BarChart></ResponsiveContainer></div>
+        </Card>}
         <Card title="Activity-group progress" sub="Weighted planned vs actual by activity group">
           <div className="pm-table-wrap"><table className="pm-table"><thead><tr><th>Project</th><th>Activity group</th><th className="num">Weight %</th><th className="num">Planned</th><th>Actual</th><th className="num">Variance</th></tr></thead>
-            <tbody>{data.groups.map((g, i) => (
+            <tbody>{groups.map((g, i) => (
               <tr key={i}><td className="pm-code">{g.project}</td><td>{g.group}</td><td className="num">{num(g.weight)}</td><td className="num">{pct(g.planned)}</td>
                 <td><Progress v={g.actual} /></td><td className="num" style={{ color: g.actual < g.planned - 2 ? "#b3261e" : "#2e7d32" }}>{(g.actual - g.planned).toFixed(1)}</td></tr>))}</tbody></table>
-            {!data.groups.length && <Empty>No activity data</Empty>}</div>
+            {!groups.length && <Empty>No activity data</Empty>}</div>
         </Card>
       </>}
     </div>
