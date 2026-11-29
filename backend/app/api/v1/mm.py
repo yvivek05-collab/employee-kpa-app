@@ -1003,8 +1003,8 @@ class ApprovalDataIn(Input):
     schedule_count: int | None = Field(default=None, ge=1, le=1200)
     schedule_unit: Literal["Month", "Week"] | None = None
     # Gross cost = Base cost + Net of ITC (₹ crore; stored on the project like Project Master's Base Value / ITC).
-    base_cost: Decimal | None = Field(default=None, ge=0, max_digits=14, decimal_places=4)
-    net_itc: Decimal | None = Field(default=None, ge=0, max_digits=14, decimal_places=4)
+    base_cost: Decimal | None = Field(default=None, ge=0, max_digits=23, decimal_places=9)
+    net_itc: Decimal | None = Field(default=None, ge=0, max_digits=23, decimal_places=9)
     remark: str = Field(default="", max_length=1000)
     version: int | None = None
 
@@ -1044,7 +1044,7 @@ def save_project_approval(pid: str, body: ApprovalDataIn, request: Request, a: M
     for k in ("stage2_cost", "base_cost", "net_itc"):
         if k in sent:
             new[k] = float(getattr(body, k)) if getattr(body, k) is not None else None
-    norm = lambda v: v.isoformat() if hasattr(v, "isoformat") else (round(v, 4) if isinstance(v, float) else v)  # noqa: E731
+    norm = lambda v: v.isoformat() if hasattr(v, "isoformat") else (round(v, 9) if isinstance(v, float) else v)  # noqa: E731
     changes = {k: [norm(old[k]), norm(new[k])] for k in old if norm(old[k]) != norm(new[k])}
     if not changes:
         return ok(_approval_one(db, a, pid), "No changes")

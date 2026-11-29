@@ -184,8 +184,8 @@ export function WorkflowActions({ p, onOpen }: { p: PmProject; onOpen: (kind: "a
 /** Stage-wise approval processes of one project. Saving never clears a stage. */
 type StageValue = { key: string; on: string | null; gross: number | null; net_itc: number | null; remark: string };
 /** onSave: Project MM → Approval & Contract Data saves through its own endpoint (same records). */
-export function ApprovalPanel({ project, onlyStage, onSave }: {
-  project: Pick<PmProject, "id" | "stage" | "route" | "routeName" | "approvalStages">; onlyStage?: number; onSave?: (values: StageValue[]) => Promise<void>;
+export function ApprovalPanel({ project, onlyStage, onSave, stage2Suggestion }: {
+  project: Pick<PmProject, "id" | "stage" | "route" | "routeName" | "approvalStages">; onlyStage?: number; onSave?: (values: StageValue[]) => Promise<void>; stage2Suggestion?: { gross: number; net: number };
 }) {
   const mutate = usePmMutate();
   const stages = project.approvalStages || [];
@@ -201,8 +201,12 @@ export function ApprovalPanel({ project, onlyStage, onSave }: {
     if (dirty || !st) return;
     const d: typeof draft = {};
     st.steps.forEach((s) => { d[s.key] = { on: s.value?.date || "", gross: s.value?.gross != null ? String(s.value.gross) : "", net_itc: s.value?.net_itc != null ? String(s.value.net_itc) : "", remark: s.value?.remark || "" }; });
+    if (st.editable && stage2Suggestion && d.stage2_cost && !d.stage2_cost.gross) {
+      d.stage2_cost.gross = String(Number(stage2Suggestion.gross.toFixed(4)));
+      d.stage2_cost.net_itc = String(Number(stage2Suggestion.net.toFixed(4)));
+    }
     setDraft(d);
-  }, [sig, tab]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [sig, tab, stage2Suggestion?.gross, stage2Suggestion?.net]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!st) return null;
   const set = (key: string, field: "on" | "gross" | "net_itc" | "remark", v: string) => { setDirty(true); setDraft((d) => ({ ...d, [key]: { ...d[key], [field]: v } })); };
   const applicable = st.steps.filter((s) => s.applicable);

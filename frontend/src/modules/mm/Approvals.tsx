@@ -33,6 +33,7 @@ export function ProjectApprovals() {
   const { data, isLoading, error } = useQuery({ queryKey: ["mm", "approvals"], queryFn: () => get<Data>("/mm/project-approvals") });
   const [q, setQ] = useState(""), [filter, setFilter] = useState("pending");
   const [edit, setEdit] = useState<Row | null>(null), [form, setForm] = useState<Form | null>(null);
+  const [focusedCost, setFocusedCost] = useState<string | null>(null);
   const [busy, setBusy] = useState(false), [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null), [formError, setFormError] = useState("");
   const rows = useMemo(() => (data?.rows || []).filter((r) =>
     (!q || `${r.reg_no} ${r.name} ${r.pr_no || ""} ${r.po_no || ""}`.toLowerCase().includes(q.toLowerCase())) &&
@@ -76,7 +77,7 @@ export function ProjectApprovals() {
       // Stage-II approval date / cost are saved in the stage table below (Stage-2 Clearance), not here.
       const body = { pr_no: form.pr_no || null, po_no: form.po_no || null, loa_date: form.loa_date || null, effective_date: form.effective_date || null,
         schedule_count: form.schedule_count ? Number(form.schedule_count) : null, schedule_unit: form.schedule_unit || null,
-        base_cost: form.base_cost === "" ? null : Number(form.base_cost), net_itc: form.net_itc === "" ? null : Number(form.net_itc),
+        base_cost: form.base_cost === "" ? null : Number(Number(form.base_cost).toFixed(9)), net_itc: form.net_itc === "" ? null : Number(Number(form.net_itc).toFixed(9)),
         remark: form.remark, version: edit.version };
       const r = await api.put(`/mm/project-approvals/${edit.project_id}`, body);
       setMsg({ ok: true, text: `${edit.name}: ${r.data.message}` });
@@ -100,7 +101,8 @@ export function ProjectApprovals() {
     catch (e) { setMsg({ ok: false, text: errorMessage(e) }); }
   };
   const field = (k: keyof Form, label: string, type = "text", lockKey?: keyof Row, extra?: object) => (
-    <TextField size="small" label={label} type={type} value={form?.[k] ?? ""} disabled={!!lockKey && locked(lockKey)}
+    <TextField size="small" label={label} type={type} value={((k === "base_cost" || k === "net_itc") && focusedCost !== k && form?.[k] !== "" && form?.[k] != null && Number.isFinite(Number(form[k]))) ? Number(form[k]).toFixed(2) : form?.[k] ?? ""} disabled={!!lockKey && locked(lockKey)}
+      onFocus={() => { if (k === "base_cost" || k === "net_itc") setFocusedCost(k); }} onBlur={() => setFocusedCost(null)}
       onChange={(e) => setForm((f) => f && { ...f, [k]: e.target.value })} InputLabelProps={type === "date" ? { shrink: true } : undefined}
       helperText={lockKey && locked(lockKey) ? "Saved · Admin only" : undefined} {...extra} />
   );
@@ -156,7 +158,7 @@ export function ProjectApprovals() {
             <div />
             {field("base_cost", "Base cost (₹ crore)", "number", "base_cost", { inputProps: { min: 0, step: "0.0001" } })}
             {field("net_itc", "Net of ITC (₹ crore)", "number", "net_itc", { inputProps: { min: 0, step: "0.0001" } })}
-            <TextField size="small" label="Gross cost (₹ crore)" value={gross ? gross.toFixed(4).replace(/\.?0+$/, "") : ""} InputProps={{ readOnly: true }}
+            <TextField size="small" label="Gross cost (₹ crore)" value={gross ? (focusedCost === "gross" ? String(gross) : gross.toFixed(2)) : ""} onFocus={() => setFocusedCost("gross")} onBlur={() => setFocusedCost(null)} InputProps={{ readOnly: true }}
               helperText={gross ? `${gross >= threshold ? "Corporate AMR" : "Plant Level AMR"} · Base cost + Net of ITC` : "Base cost + Net of ITC"} />
             {field("loa_date", "LOA date", "date", "loa_date")}
             {field("effective_date", edit?.admin ? "Contract effective date" : "Contract effective date *", "date", "effective_date")}
@@ -175,7 +177,7 @@ export function ProjectApprovals() {
             {edit?.can_edit && <Button variant="contained" onClick={save} disabled={busy}>Save contract details</Button>}
           </div>
           {edit?.approvalStages && <ApprovalPanel project={{ id: edit.project_id, stage: edit.stageNo ?? 0, route: (edit.route || "plant") as Route, routeName: edit.routeName || "", approvalStages: edit.approvalStages }}
-            onSave={saveStages} />}
+            onSave={saveStages} stage2Suggestion={form?.base_cost !== "" && form?.net_itc !== "" && form ? { gross, net: Number(form.net_itc) } : undefined} />}
           <p className="pm-small pm-muted">The stage tables are the same records as Project Stage Management: a value saved here shows there and the other way round. Stage-II approval date and cost are in Stage-2 Clearance.</p>
         </DialogContent>
         <DialogActions><Button onClick={() => setEdit(null)} disabled={busy}>Close</Button></DialogActions>
