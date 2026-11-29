@@ -54,9 +54,9 @@ type PlanData = { plan: PlanRow; project: { id: string; code: string; name: stri
 const CSV_HEAD = ["group", "activity", "uom", "weight", "scope", "actual_till_last_fy", "start", "finish", "expected_finish", ...MONTHS.map((m) => m.toLowerCase())];
 
 function monthAllowed(fy: string, a: Act): boolean[] {
-  if (!a.start || !a.finish) return Array(12).fill(false);
+  if (!a.start || !(a.finish || a.expected_finish)) return Array(12).fill(false);
   const y = Number(fy.slice(0, 4));
-  const end = a.expected_finish && a.expected_finish > a.finish ? a.expected_finish : a.finish;
+  const end = a.expected_finish && (!a.finish || a.expected_finish > a.finish) ? a.expected_finish : a.finish!;
   return MONTHS.map((_, m) => {
     const yy = y + (m >= 9 ? 1 : 0), mm = ((m + 3) % 12) + 1;
     const first = `${yy}-${String(mm).padStart(2, "0")}-01`;
@@ -231,7 +231,7 @@ export function SCurvePlanning() {
                   const bal = (Number(a.scope_qty) || 0) - (Number(a.actual_till_last_fy) || 0) - planned;
                   return (
                     <tr key={a.id || `n${i}`} className="click" onDoubleClick={() => setMonthCard(i)} title="Double-click for month-wise planning">
-                      <td><b>{a.grp ? `${a.grp} - ${a.name}` : a.name}</b>{!base && a.base_locked && <div className="pm-small pm-muted">🔒 base fields from source plan</div>}</td>
+                      <td><b>{a.grp ? `${a.grp} - ${a.name}` : a.name}</b>{base && <Button size="small" onDoubleClick={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); const name = window.prompt("Activity name", a.name); if (name !== null && name.trim()) set(i, "name", name.trim()); }}>Rename</Button>}{!base && a.base_locked && <div className="pm-small pm-muted">🔒 base fields from source plan</div>}</td>
                       <td>{base ? <input value={a.uom} onChange={(e) => set(i, "uom", e.target.value)} style={{ width: 60 }} /> : a.uom}</td>
                       <td className="num">{base ? <input type="number" min="0" step="0.01" value={a.weight} onChange={(e) => set(i, "weight", e.target.value)} style={{ width: 70 }} /> : num(Number(a.weight))}</td>
                       <td className="num">{base ? <input type="number" min="0" value={a.scope_qty} onChange={(e) => set(i, "scope_qty", e.target.value)} style={{ width: 90 }} /> : num(Number(a.scope_qty))}</td>
@@ -268,6 +268,7 @@ function MonthCard({ fy, act, editable, onApply, onClose }: { fy: string; act: A
   const scope = Number(act.scope_qty) || 0, atl = Number(act.actual_till_last_fy) || 0;
   const balance = scope - atl - planned;
   const y = Number(fy.slice(0, 4));
+  const effectiveEnd = act.expected_finish && (!act.finish || act.expected_finish > act.finish) ? act.expected_finish : act.finish;
   const spread = () => {
     const idx = allowed.map((ok, m) => (ok ? m : -1)).filter((m) => m >= 0);
     const bal = Math.max(scope - atl, 0);
@@ -288,10 +289,10 @@ function MonthCard({ fy, act, editable, onApply, onClose }: { fy: string; act: A
               <small className="pm-muted">actual {num(act.actual_months?.[i] || 0)}</small>
             </label>))}
         </div>
-        <p className="pm-small pm-muted">Months outside {fmtDate(act.start)} → {fmtDate(act.expected_finish || act.finish)} are locked. Allocation must stay within the available scope.</p>
+        <p className="pm-small pm-muted">Planning is available from {fmtDate(act.start)} to {fmtDate(effectiveEnd)}. Select another financial year to plan its months. Allocation must stay within the available scope.</p>
       </DialogContent>
       <DialogActions>
-        {editable && <Button onClick={spread}>Spread balance evenly</Button>}
+        {editable && <Button onClick={spread} disabled={!allowed.some(Boolean)}>Spread balance evenly</Button>}
         <Button onClick={onClose}>Close</Button>
         {editable && <Button variant="contained" disabled={balance < -1e-9} onClick={() => onApply(months.map((x) => Number(x) || 0))}>Apply</Button>}
       </DialogActions>

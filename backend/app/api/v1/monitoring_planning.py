@@ -68,9 +68,9 @@ def plan_row(db, a: Access, plan_id):
 
 
 def allowed_months(fy: str, start, finish, expected) -> list[bool]:
-    if not start or not finish:
+    if not start or not (finish or expected):
         return [False] * 12
-    end = max(finish, expected or finish)
+    end = max(d for d in (finish, expected) if d is not None)
     return [not (R.fy_month_end(fy, m) < start or R.fy_month_start(fy, m) > end) for m in range(12)]
 
 
