@@ -50,7 +50,7 @@ function Notice({ m, onClose }: { m: Msg; onClose: () => void }) {
 // ------------------------------------------------------------------ S-Curve Planning
 type PlanRow = { id: string; name: string; status: string; active: boolean; fy: string; created_by: string; created_at: string | null; published_by: string | null; published_at: string | null };
 type Act = { id: string | null; grp: string; name: string; uom: string; scope_qty: number | string; weight: number | string; actual_till_last_fy: number | string; start: string | null; finish: string | null; expected_finish: string | null; months: (number | string)[]; base_editable?: boolean; base_locked?: boolean; actual_months?: number[]; actual_fy?: number; pct_actual?: number; pct_planned?: number };
-type PlanData = { plan: PlanRow; project: { id: string; code: string; name: string }; activities: Act[]; months: string[]; monthly: { label: string; plan: number; actual: number | null }[]; planned: number; actual: number; issues: string[]; canEdit: boolean; canEditActualTillLastFy: boolean; canDelete: boolean };
+type PlanData = { plan: PlanRow; project: { id: string; code: string; name: string }; activities: Act[]; months: string[]; monthly: { label: string; plan: number; actual: number | null }[]; planned: number; actual: number; issues: string[]; canEdit: boolean; canEditExpectedFinish: boolean; canEditActualTillLastFy: boolean; canDelete: boolean };
 const CSV_HEAD = ["group", "activity", "uom", "weight", "scope", "actual_till_last_fy", "start", "finish", "expected_finish", ...MONTHS.map((m) => m.toLowerCase())];
 
 function monthAllowed(fy: string, a: Act): boolean[] {
@@ -206,7 +206,7 @@ export function SCurvePlanning() {
             <div className="pm-actions">
               <Button size="small" onClick={exportCsv}>⤓ Export</Button>
               {editable && <Button size="small" component="label">⤒ Upload<input hidden type="file" accept=".csv,text/csv" onChange={(e) => { const fl = e.target.files?.[0]; if (fl) void upload(fl); e.target.value = ""; }} /></Button>}
-              {editable && <Button size="small" onClick={() => { const group = window.prompt("Group name", acts.at(-1)?.grp || ""); if (group === null) return; const name = window.prompt("Activity name"); if (!name?.trim()) return; setDirty(true); setActs((x) => [...x, { id: null, grp: group.trim(), name: name.trim(), uom: "", scope_qty: 0, weight: 0, actual_till_last_fy: 0, start: x.at(-1)?.start || null, finish: x.at(-1)?.finish || null, expected_finish: null, months: Array(12).fill(0), base_editable: true, actual_months: Array(12).fill(0) }]); }}>＋ Activity</Button>}
+              {editable && <Button size="small" onClick={() => { const group = window.prompt("Group name", acts.at(-1)?.grp || ""); if (group === null) return; const name = window.prompt("Activity name"); if (!name?.trim()) return; setDirty(true); setActs((x) => [...x, { id: null, grp: group.trim(), name: name.trim(), uom: "", scope_qty: 0, weight: 0, actual_till_last_fy: 0, start: x.at(-1)?.start || null, finish: x.at(-1)?.finish || null, expected_finish: x.at(-1)?.finish || null, months: Array(12).fill(0), base_editable: true, actual_months: Array(12).fill(0) }]); }}>＋ Activity</Button>}
               {editable && data.plan.status === "draft" && <Button size="small" title="Add missing Appendix-II activities and take their start / finish dates" disabled={busy}
                 onClick={async () => { if (dirty && !window.confirm("Unsaved changes will be discarded. Continue?")) return; const r = await run(() => mutate("post", `/scurve/plans/${current}/appendix-sync`)); if (r) setDirty(false); }}>⟳ Appendix-II</Button>}
               {editable && <Button size="small" variant="outlined" onClick={saveDraft} disabled={busy || !dirty}>Save Draft</Button>}
@@ -238,7 +238,7 @@ export function SCurvePlanning() {
                       <td className="num">{data.canEditActualTillLastFy ? <input type="number" min="0" value={a.actual_till_last_fy} onChange={(e) => set(i, "actual_till_last_fy", e.target.value)} style={{ width: 90 }} /> : num(Number(a.actual_till_last_fy))}</td>
                       <td>{base ? <input type="date" value={a.start || ""} onChange={(e) => set(i, "start", e.target.value)} /> : fmtDate(a.start)}</td>
                       <td>{base ? <input type="date" value={a.finish || ""} onChange={(e) => set(i, "finish", e.target.value)} /> : fmtDate(a.finish)}</td>
-                      <td>{editable ? <input type="date" value={a.expected_finish || ""} onChange={(e) => set(i, "expected_finish", e.target.value)} /> : fmtDate(a.expected_finish)}</td>
+                      <td>{data.canEditExpectedFinish ? <input type="date" value={a.expected_finish || a.finish || ""} onChange={(e) => set(i, "expected_finish", e.target.value)} /> : fmtDate(a.expected_finish || a.finish)}</td>
                       <td className="num"><Button size="small" onClick={() => setMonthCard(i)}>{num(planned)}</Button></td>
                       <td className="num" style={{ color: bal < -1e-9 ? "#b3261e" : undefined }}>{num(bal)}</td>
                       <td className="num">{num(a.actual_fy || 0)}</td>

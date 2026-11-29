@@ -146,11 +146,12 @@ def plan_payload(db, a: Access, plan: PmScurvePlan, p, pm) -> dict:
                   "pct_planned": s.get("pct_planned", 0.0), "committed": committed.get(x["lineage"] or x["id"], 0.0),
                   "allowed": allowed_months(plan.fy, x["start"], x["finish"], x["expected_finish"]),
                   "base_editable": editable,  # authorised users may modify Appendix-II / copied activities (2026-11-19)
-                  "start": iso(x["start"]), "finish": iso(x["finish"]), "expected_finish": iso(x["expected_finish"])})
+                  "start": iso(x["start"]), "finish": iso(x["finish"]), "expected_finish": iso(x["expected_finish"] or x["finish"])})
     return {"plan": plan_json(plan), "project": {"id": p.id, "code": pm.project_no, "name": p.name},
             "activities": acts, "months": [R.fy_month_label(plan.fy, m) for m in range(12)],
             "monthly": stats["monthly"], "planned": stats["planned"], "actual": stats["actual"],
             "issues": issues, "planningIncomplete": bool(issues), "canEdit": editable,
+            "canEditExpectedFinish": editable and (a.admin or bool(a.employee_id and a.employee_id == p.manager_id)),
             "canEditActualTillLastFy": editable and a.admin, "canPublish": editable, "canDelete": a.admin}
 
 
@@ -181,7 +182,7 @@ def new_activity(plan_id, s: dict, sort: int, base_locked=False) -> PmPlanActivi
     aid = str(uuid.uuid4())
     return PmPlanActivity(id=aid, plan_id=plan_id, grp=s["grp"], name=s["name"], uom=s["uom"], scope_qty=D(s["scope_qty"]),
                           weight=D(s["weight"]), actual_till_last_fy=D(s.get("atl", s.get("actual_till_last_fy", 0))),
-                          start=s["start"], finish=s["finish"], expected_finish=s.get("expected_finish"), sort=sort,
+                          start=s["start"], finish=s["finish"], expected_finish=s.get("expected_finish") or s.get("finish"), sort=sort,
                           appendix_id=s.get("appendix_id"), base_locked=base_locked, lineage=s.get("lineage") or aid,
                           months=[round(float(x or 0), 4) for x in s.get("months", [0.0] * 12)])
 
@@ -265,6 +266,11 @@ def save_draft(plan_id: str, body: PlanSaveIn, request: Request, a: Access = Dep
                 same = abs(float(ov or 0) - float(nv or 0)) < 1e-9 if isinstance(nv, float) else (ov or None) == (nv or None) or str(ov or "") == str(nv or "")
                 if not same:
                     raise HTTPException(403, f"Row {i + 1} ({old.name}): base fields of a copied plan are locked for non-admin users")
+        can_edit_expected = a.admin or bool(a.employee_id and a.employee_id == p.manager_id)
+        previous_expected = (old.expected_finish or old.finish) if old else d["finish"]
+        if not can_edit_expected and d["expected_finish"] != previous_expected:
+            raise HTTPException(403, "Only the Project Manager or Admin can change the expected finish date")
+        d["expected_finish"] = d["expected_finish"] or d["finish"]
         if not a.admin:
             d["actual_till_last_fy"] = f(old.actual_till_last_fy) if old else 0.0
         d["lineage"] = old.lineage if old else None
