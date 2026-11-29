@@ -1,7 +1,7 @@
 import { useEffect, useState, type CSSProperties } from "react";
 import { useNavigate } from "react-router-dom";
 import { Alert, Button, Checkbox, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, IconButton, InputAdornment, TextField, Tooltip } from "@mui/material";
-import { ArrowRight, Eye, EyeOff, KeyRound, RefreshCw, ShieldCheck } from "lucide-react";
+import { ArrowRight, BarChart3, ClipboardCheck, Eye, EyeOff, KeyRound, LockKeyhole, RefreshCw, Rocket, Settings, ShieldCheck, UserRound } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import { api, errorMessage, get, setToken } from "../../api/client";
 import { useBranding, rememberCompany, rememberedCompany, logoOf } from "../../context/branding";
@@ -63,19 +63,26 @@ export function LoginPage() {
   const panelStyle = {
     "--login-primary": brand.primary_color || "#1b4f9c",
     "--login-accent": brand.accent_color || "#0f2a4a",
-    ...(brand.login_image_url ? { backgroundImage: `linear-gradient(160deg, rgba(10,25,45,.78), rgba(10,25,45,.55)), url(${brand.login_image_url})` } : {}),
+    "--login-image": `url("${brand.login_image_url || "/branding/signin-industrial.png"}")`,
   } as CSSProperties;
-  const heading = brand.welcome_heading || `Welcome to ${brand.organization_name}`;
+  const heading = brand.welcome_heading || (brand.legacy_default_logo !== false ? "Welcome to Sutradhar PM" : `Welcome to ${brand.organization_name}`);
   const statement = brand.welcome_message || "Monitor projects from registration to commissioning, and manage performance and appraisals, in one secure platform.";
   const canSubmit = identifier.trim() && (mode === "password" ? password : otpSent ? /^\d{6}$/.test(code.trim()) : true) && (!captcha || answer.trim().length >= 4) && (!needCompany || company.trim());
   return (
     <div className="signin">
       <aside className="signin-brand" style={panelStyle}>
-        <div className="signin-brand-logo">{logoOf(brand) ? <img src={logoOf(brand)!} alt={`${brand.short_name} logo`} /> : <span className="signin-brand-initials">{brand.short_name}</span>}</div>
+        <div className="signin-brand-scene" aria-hidden="true" />
+        <div className="signin-brand-logo">
+          {logoOf(brand) ? <img src={logoOf(brand)!} alt={`${brand.short_name} logo`} /> : <span className="signin-brand-initials">{brand.short_name}</span>}
+          <div className="signin-brand-identity"><strong>{brand.legacy_default_logo !== false ? "Steel Authority of India Limited" : brand.short_name}</strong><span>{brand.organization_name}</span></div>
+        </div>
         <div className="signin-brand-text">
           <span className="signin-product">{brand.application_name}</span>
           <h1>{heading}</h1>
           <p>{statement}</p>
+          <div className="signin-brand-steps" aria-label="Plan, monitor, control and deliver">
+            <span><ClipboardCheck size={21} />Plan</span><span><BarChart3 size={21} />Monitor</span><span><Settings size={21} />Control</span><span><Rocket size={21} />Deliver</span>
+          </div>
         </div>
         <span className="signin-brand-org">{brand.organization_name}</span>
       </aside>
@@ -89,11 +96,11 @@ export function LoginPage() {
             {notice && !error && <Alert severity="info">{notice}</Alert>}
             {needCompany && <TextField label="Company Code" value={company} onChange={(e) => setCompany(e.target.value.toUpperCase())} required
               helperText="Your login ID is used in more than one company. Ask your administrator for your Company Code." slotProps={{ htmlInput: { maxLength: 30 } }} />}
-            <TextField label="Employee ID or Email" value={identifier} onChange={(e) => setIdentifier(e.target.value)} autoComplete="username" autoFocus={!identifier} required />
+            <TextField label="Employee ID or Email" value={identifier} onChange={(e) => setIdentifier(e.target.value)} autoComplete="username" autoFocus={!identifier} required slotProps={{ input: { startAdornment: <InputAdornment position="start"><UserRound size={19} /></InputAdornment> } }} />
             {mode === "password" ? (
               <TextField label="Password" type={show ? "text" : "password"} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" autoFocus={!!identifier} required
                 helperText={`First-time password: your ${brand.legacy_default_logo !== false ? "SAIL Personal Number" : "Employee ID"}.`}
-                slotProps={{ input: { endAdornment: <InputAdornment position="end"><IconButton aria-label={show ? "Hide password" : "Show password"} aria-pressed={show} onMouseDown={(e) => e.preventDefault()} onClick={() => setShow((v) => !v)} edge="end">{show ? <EyeOff size={20} /> : <Eye size={20} />}</IconButton></InputAdornment> } }} />
+                slotProps={{ input: { startAdornment: <InputAdornment position="start"><LockKeyhole size={19} /></InputAdornment>, endAdornment: <InputAdornment position="end"><IconButton aria-label={show ? "Hide password" : "Show password"} aria-pressed={show} onMouseDown={(e) => e.preventDefault()} onClick={() => setShow((v) => !v)} edge="end">{show ? <EyeOff size={20} /> : <Eye size={20} />}</IconButton></InputAdornment> } }} />
             ) : otpSent ? (
               <TextField label="6-digit code from your email" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))} inputMode="numeric" autoComplete="one-time-code" required />
             ) : null}
