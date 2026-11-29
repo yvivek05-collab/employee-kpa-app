@@ -429,6 +429,79 @@ def sync_from_appendix(plan_id: str, request: Request, a: Access = Depends(acces
     return ok(plan_payload(db, a, plan, p, pm), f"Appendix-II applied: {added} activit{'y' if added == 1 else 'ies'} added, {updated} date(s) updated")
 
 
+@router.get("/progress/summary/export")
+def export_progress_summary(project_id: str, fy: str, format: Literal["pdf", "docx"], activity_id: str | None = None,
+                            a: Access = Depends(access), db=Depends(get_db, scope="function")):
+    """Export a project's saved progress curve, optionally for one activity."""
+    from io import BytesIO
+    from fastapi.responses import StreamingResponse
+    from PIL import Image, ImageDraw
+    from xml.sax.saxutils import escape
+    result = progress_summary(fy, a, db)["data"]
+    project = next((row for row in result["projects"] if row["id"] == project_id), None)
+    if not project:
+        raise HTTPException(404, "Project not found")
+    activity = next((row for row in project["activities"] if row["id"] == activity_id), None) if activity_id else None
+    if activity_id and not activity:
+        raise HTTPException(404, "Activity not found in the active plan")
+    curve = activity["monthly"] if activity else project["monthly"]
+    if not curve:
+        raise HTTPException(422, "No active plan for this project and financial year")
+    title = f"{activity['group']} - {activity['name']}" if activity and activity["group"] else activity["name"] if activity else "Project progress"
+    chart = Image.new("RGB", (1200, 460), "white")
+    draw = ImageDraw.Draw(chart)
+    left, top, right, bottom = 65, 25, 1170, 395
+    for val in (0, 25, 50, 75, 100):
+        y = bottom - (bottom - top) * val / 100
+        draw.line((left, y, right, y), fill="#dce4ed", width=2)
+        draw.text((12, y - 6), f"{val}%", fill="#263d57")
+    for i, point in enumerate(curve):
+        x = left + (right - left) * i / max(len(curve) - 1, 1)
+        draw.text((x - 16, bottom + 10), str(point["label"]), fill="#263d57")
+    for key, color in (("plan", "#90a8be"), ("actual", "#164c83")):
+        previous = None
+        for i, point in enumerate(curve):
+            value = point.get(key)
+            if value is None:
+                previous = None
+                continue
+            x = left + (right - left) * i / max(len(curve) - 1, 1)
+            y = bottom - (bottom - top) * max(0, min(float(value), 100)) / 100
+            if previous:
+                draw.line((previous[0], previous[1], x, y), fill=color, width=4)
+            draw.ellipse((x-4, y-4, x+4, y+4), fill=color)
+            previous = (x, y)
+    draw.text((450, 435), "Planned", fill="#90a8be")
+    draw.text((650, 435), "Actual", fill="#164c83")
+    picture = BytesIO(); chart.save(picture, format="PNG"); picture.seek(0)
+    output = BytesIO()
+    def percent(value):
+        return f"{value:.2f}%" if value is not None else "-"
+    if format == "docx":
+        from docx import Document
+        from docx.shared import Inches
+        doc = Document(); doc.add_heading("Physical Progress Summary", 0)
+        doc.add_paragraph(f"{project['name']} ({project['code']}) - FY {fy}")
+        doc.add_heading(title, level=1); doc.add_picture(picture, width=Inches(6.3))
+        table = doc.add_table(rows=1, cols=3); table.style = "Table Grid"
+        for cell, label in zip(table.rows[0].cells, ("Month", "Planned", "Actual")): cell.text = label
+        for point in curve:
+            for cell, value in zip(table.add_row().cells, (point["label"], percent(point["plan"]), percent(point["actual"]))): cell.text = value
+        doc.save(output); media = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    else:
+        from reportlab.lib import colors
+        from reportlab.lib.styles import getSampleStyleSheet
+        from reportlab.platypus import SimpleDocTemplate, Paragraph, Image as PdfImage, Spacer, Table, TableStyle
+        styles = getSampleStyleSheet()
+        story = [Paragraph("Physical Progress Summary", styles["Title"]), Paragraph(escape(f"{project['name']} ({project['code']}) - FY {fy}"), styles["Normal"]),
+                 Paragraph(escape(title), styles["Heading2"]), PdfImage(picture, width=500, height=192), Spacer(1, 10)]
+        table = Table([["Month", "Planned", "Actual"]] + [[p["label"], percent(p["plan"]), percent(p["actual"])] for p in curve], repeatRows=1, colWidths=[150, 150, 150])
+        table.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#173e6b")), ("TEXTCOLOR", (0, 0), (-1, 0), colors.white), ("GRID", (0, 0), (-1, -1), .35, colors.grey), ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#f2f6fa")])]))
+        story.append(table); SimpleDocTemplate(output).build(story); media = "application/pdf"
+    output.seek(0)
+    return StreamingResponse(output, media_type=media, headers={"Content-Disposition": f'attachment; filename="progress-{fy}.{format}"'})
+
+
 # ------------------------------------------------------------------ Expert Opinion (per project, append-only)
 class OpinionIn(Input):
     fy: str | None = Field(default=None, pattern=r"^\d{4}-\d{2}$")
@@ -633,8 +706,21 @@ def progress_summary(fy: str | None = None, a: Access = Depends(access), db=Depe
         rows.append({"id": p.id, "code": m.project_no, "name": p.name, "stage": R.STAGES[m.stage],
                      "source": "S-Curve plan" if st else "Manual", "plan": st["plan"].name if st else None,
                      "planned": st["planned"] if st else None, "actual": st["actual"] if st else f(m.progress),
-                     "monthly": st["monthly"] if st else None})
+                     "monthly": st["monthly"] if st else None, "activities": []})
         if st:
+            activity_curves = []
+            for x in st["activities"]:
+                planned = actual = x["actual_till_last_fy"]
+                curve = []
+                for i in range(12):
+                    planned += x["months"][i]
+                    actual += x["actual_months"][i]
+                    scope = x["scope_qty"]
+                    curve.append({"label": st["monthly"][i]["label"],
+                                  "plan": round(min(planned / scope, 1) * 100, 2) if scope else 0,
+                                  "actual": (round(min(actual / scope, 1) * 100, 2) if scope else 0) if st["monthly"][i]["actual"] is not None else None})
+                activity_curves.append({"id": x["id"], "group": x["grp"], "name": x["name"], "monthly": curve})
+            rows[-1]["activities"] = activity_curves
             g: dict[str, dict] = {}
             for x in st["activities"]:
                 k = x["grp"] or "General"

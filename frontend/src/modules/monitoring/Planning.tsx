@@ -5,6 +5,7 @@ import { Alert, Button, CircularProgress, Dialog, DialogActions, DialogContent, 
 import { ArrowLeft } from "lucide-react";
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis, Bar, BarChart } from "recharts";
 import { get } from "../../api/client";
+import { download } from "../../api/download";
 import { Card, Empty, Kpi, Pill, Progress } from "./components";
 import { ST, fmtDate, num, pct, todayIso, usePmMe, usePmMutate, useProjects } from "./pm";
 import { ReportButtons } from "../reports/Reports";
@@ -512,7 +513,7 @@ function Summaries({ pid, part }: { pid: string; part: string }) {
 
 // ------------------------------------------------------------------ Home Dashboard → Project Progress
 type ProgressData = { fy: string; months: string[]; portfolio: { label: string; plan: number | null; actual: number | null }[];
-  projects: { id: string; code: string; name: string; stage: string; source: string; plan: string | null; planned: number | null; actual: number; monthly: { label: string; plan: number | null; actual: number | null }[] | null }[];
+  projects: { id: string; code: string; name: string; stage: string; source: string; plan: string | null; planned: number | null; actual: number; monthly: { label: string; plan: number | null; actual: number | null }[] | null; activities: { id: string; group: string; name: string; monthly: { label: string; plan: number | null; actual: number | null }[] }[] }[];
   groups: { projectId: string; project: string; projectName: string; group: string; weight: number; planned: number; actual: number }[] };
 
 export function ProgressSummary() {
@@ -521,21 +522,35 @@ export function ProgressSummary() {
   const fyOptions = useFyOptions();
   const [fy, setFy] = useState(me?.fy || "");
   const [projectId, setProjectId] = useState("");
+  const [activityId, setActivityId] = useState("");
+  const [exportError, setExportError] = useState("");
   useEffect(() => { if (!fy && me) setFy(me.fy); }, [me, fy]);
   const { data } = useQuery({ queryKey: ["pm", "progress", fy], enabled: !!fy, queryFn: () => get<ProgressData>("/monitoring/progress/summary", { fy }) });
   const selected = data?.projects.find(p => p.id === projectId);
   const projects = selected ? [selected] : data?.projects || [];
   const groups = data?.groups.filter(g => !selected || g.projectId === selected.id) || [];
-  const curve = selected ? selected.monthly : data?.portfolio;
+  const selectedActivity = selected?.activities.find(a => a.id === activityId);
+  const curve = selectedActivity ? selectedActivity.monthly : selected ? selected.monthly : data?.portfolio;
+  const exportProgress = (format: "pdf" | "docx") => {
+    if (!selected) return;
+    setExportError("");
+    void download("/monitoring/progress/summary/export", `progress-${fy}.${format}`, { project_id: selected.id, fy, format, ...(selectedActivity ? { activity_id: selectedActivity.id } : {}) })
+      .catch(() => setExportError("Could not export the progress report."));
+  };
   return (
     <div className="pm-page" {...page("Home Dashboard", "Physical Progress Summary", `Rolled up from saved plans and Daily Progress actuals · FY ${fy}`)}>
-      <Card><div className="pm-actions"><TextField select size="small" label="FY" value={fy} onChange={(e) => setFy(e.target.value)}>{fyOptions().map((f) => <MenuItem key={f} value={f}>{f}</MenuItem>)}</TextField>
-        <TextField select size="small" label="Project" value={selected?.id || ""} onChange={e => setProjectId(e.target.value)} sx={{ minWidth: 300 }}>
+      <Card><div className="pm-actions"><TextField select size="small" label="FY" value={fy} onChange={(e) => { setFy(e.target.value); setActivityId(""); }}>{fyOptions().map((f) => <MenuItem key={f} value={f}>{f}</MenuItem>)}</TextField>
+        <TextField select size="small" label="Project" value={selected?.id || ""} onChange={e => { setProjectId(e.target.value); setActivityId(""); }} sx={{ minWidth: 300 }}>
           <MenuItem value="">All projects</MenuItem>{data?.projects.map(p => <MenuItem key={p.id} value={p.id}>{p.name} · {p.code}</MenuItem>)}
-        </TextField></div></Card>
+        </TextField>
+        {selected && <TextField select size="small" label="Activity" value={selectedActivity?.id || ""} onChange={e => setActivityId(e.target.value)} sx={{ minWidth: 300 }}>
+          <MenuItem value="">All activities</MenuItem>{selected.activities.map(a => <MenuItem key={a.id} value={a.id}>{a.group ? `${a.group} - ${a.name}` : a.name}</MenuItem>)}
+        </TextField>}
+        {selected?.monthly && <><Button size="small" variant="outlined" onClick={() => exportProgress("pdf")}>Export PDF</Button><Button size="small" variant="outlined" onClick={() => exportProgress("docx")}>Export Word</Button></>}
+        </div>{exportError && <Alert severity="error" onClose={() => setExportError("")} sx={{ mt: 1 }}>{exportError}</Alert>}</Card>
       {!data ? <CircularProgress size={24} /> : <>
         <div className="pm-grid g-21">
-          <Card title={selected ? `${selected.name} · S-Curve` : "Portfolio S-Curve"} sub={selected ? `Cumulative planned and actual progress · FY ${fy}` : `Average cumulative progress of ${data.projects.filter((p) => p.plan).length} project(s) with active plans`}>
+          <Card title={selectedActivity ? `${selectedActivity.group ? `${selectedActivity.group} - ` : ""}${selectedActivity.name} · S-Curve` : selected ? `${selected.name} · S-Curve` : "Portfolio S-Curve"} sub={selected ? `Cumulative planned and actual progress · FY ${fy}` : `Average cumulative progress of ${data.projects.filter((p) => p.plan).length} project(s) with active plans`}>
             {curve ? <SCurveChart labels={data.months} plan={curve.map((m) => m.plan)} actual={curve.map((m) => m.actual)} /> : <Empty>No active S-Curve plan for this project in FY {fy}. The current progress is {pct(selected?.actual ?? null)}.</Empty>}
           </Card>
           <Card title="Projects" sub="Rolled up from saved plans and Daily Progress actuals">
