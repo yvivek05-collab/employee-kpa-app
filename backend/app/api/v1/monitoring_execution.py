@@ -167,7 +167,8 @@ def save_appendix(pid: str, body: AppendixIn, request: Request, a: Access = Depe
     if st.appendix_lock_after_publish and has_published_plan(db, pid) and not a.admin:
         raise HTTPException(403, "Appendix-2 is locked because an S-Curve plan has been published (Admin override only)")
     contracts = set(db.scalars(select(PmContract.id).where(PmContract.project_id == pid)))
-    month_origin = body.month_origin if body.month_origin is not None else pm.appendix_month_origin
+    first_start = body.rows[0].start_month if body.rows else None
+    month_origin = int(first_start) if first_start in (Decimal(0), Decimal(1)) else pm.appendix_month_origin
     for i, r in enumerate(body.rows, start=1):
         if any(value is not None and value < month_origin for value in (r.start_month, r.finish_month)):
             raise HTTPException(422, f"Row {i}: month must be at least {month_origin} for the selected numbering")

@@ -237,9 +237,10 @@ function AppendixEditor({ pid, data }: { pid: string; data: ContractsData }) {
   const mutate = usePmMutate();
   const { msg, setMsg, run } = useRun();
   const [rows, setRows] = useState<Appendix[]>([]), [dirty, setDirty] = useState(false);
-  const [monthOrigin, setMonthOrigin] = useState<0 | 1>(data.appendix_month_origin ?? 1);
-  useEffect(() => { if (!dirty) { setRows(data.appendix.map((a) => ({ ...a }))); setMonthOrigin(data.appendix_month_origin ?? 1); } }, [data, dirty]);
+  useEffect(() => { if (!dirty) setRows(data.appendix.map((a) => ({ ...a }))); }, [data, dirty]);
   const hasMonth = (v: number | string | null | undefined) => v !== "" && v != null;
+  const firstStart = rows[0]?.start_month;
+  const monthOrigin: 0 | 1 = hasMonth(firstStart) && (Number(firstStart) === 0 || Number(firstStart) === 1) ? Number(firstStart) as 0 | 1 : data.appendix_month_origin ?? 1;
   const editable = data.canEdit && !data.appendixLocked;
   const set = (i: number, k: keyof Appendix, v: string) => { setDirty(true); setRows((r) => r.map((x, j) => (j === i ? { ...x, [k]: v, ...(k === "start_month" ? { start: null } : {}), ...(k === "finish_month" ? { finish: null } : {}) } : x))); };
   const move = (i: number, d: number) => { setDirty(true); setRows((r) => { const x = [...r]; [x[i], x[i + d]] = [x[i + d], x[i]]; return x; }); };
@@ -255,21 +256,18 @@ function AppendixEditor({ pid, data }: { pid: string; data: ContractsData }) {
     setDirty(false); return r;
   });
   return (
-    <Card title="Appendix-2 activities and dates" sub={`Contract effective date: ${fmtDate(data.defaults.start || null)} · Month ${monthOrigin} starts on this date${data.appendixLocked ? " · locked (a plan is published)" : ""}`}
+    <Card title="Appendix-2 activities and dates" sub={`Contract effective date: ${fmtDate(data.defaults.start || null)} · First activity start month 0 or 1 sets the numbering · Month ${monthOrigin} starts on this date${data.appendixLocked ? " · locked (a plan is published)" : ""}`}
       actions={<><Button size="small" onClick={exportAppendix}>Export CSV</Button>{editable && <><Button size="small" onClick={() => { setDirty(true); setRows((r) => [...r, { id: null, grp: "", name: "", uom: "", scope_qty: 0, weight: 0, start: "", finish: "", contract_id: data.contracts[0]?.id || null }]); }}>＋ Activity</Button>
         <Button size="small" variant="contained" onClick={save} disabled={!dirty}>Save Appendix-2</Button></>}</>}>
       <Msg m={msg} onClose={() => setMsg(null)} />
-      <TextField select size="small" label="Starting month number" value={monthOrigin} disabled={!editable} onChange={e => { setMonthOrigin(Number(e.target.value) as 0 | 1); setDirty(true); }} helperText={`Month ${monthOrigin} begins on the contract effective date. Changing this recalculates activity dates.`} sx={{ mb: 2, minWidth: 200 }}>
-        <MenuItem value={0}>0</MenuItem><MenuItem value={1}>1</MenuItem>
-      </TextField>
       <div className="pm-table-wrap"><table className="pm-table pm-approval">
         <thead><tr><th>Group</th><th>Activity</th><th>Schedule start month</th><th>Schedule finish month</th><th>Schedule start date</th><th>Schedule finish date</th><th>Contract</th>{editable && <th />}</tr></thead>
         <tbody>{rows.map((r, i) => editable ? (
           <tr key={r.id || `n${i}`}>
             <td><input value={r.grp} onChange={(e) => set(i, "grp", e.target.value)} style={{ minWidth: 110 }} /></td>
             <td><input value={r.name} onChange={(e) => set(i, "name", e.target.value)} style={{ minWidth: 200 }} /></td>
-            <td><input type="number" min={monthOrigin} max="1200" step="0.001" value={r.start_month ?? ""} onChange={(e) => set(i, "start_month", e.target.value)} style={{ width: 80 }} /></td>
-            <td><input type="number" min={monthOrigin} max="1200" step="0.001" value={r.finish_month ?? ""} onChange={(e) => set(i, "finish_month", e.target.value)} style={{ width: 80 }} /></td>
+            <td><input type="number" min="0" max="1200" step="0.001" value={r.start_month ?? ""} onChange={(e) => set(i, "start_month", e.target.value)} style={{ width: 80 }} /></td>
+            <td><input type="number" min="0" max="1200" step="0.001" value={r.finish_month ?? ""} onChange={(e) => set(i, "finish_month", e.target.value)} style={{ width: 80 }} /></td>
             <td>{fmtDate(hasMonth(r.start_month) ? appendixDate(data.defaults.start, r.start_month, false, monthOrigin) : r.start)}</td>
             <td>{fmtDate(hasMonth(r.finish_month) ? appendixDate(data.defaults.start, r.finish_month, true, monthOrigin) : r.finish)}</td>
             <td><select value={r.contract_id || ""} onChange={(e) => set(i, "contract_id", e.target.value)}><option value="">—</option>{data.contracts.map((c) => <option key={c.id} value={c.id}>{c.contract_no}</option>)}</select></td>
