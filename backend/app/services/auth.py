@@ -123,10 +123,13 @@ def login(db, request, data):
     earlier = failures(db, "login:" + identifier)
     throttle(db, "login:" + identifier, settings().failed_login_limit)  # lockout comes first
     ip_attempt = throttle(db, "ip:" + (request.client.host if request.client else ""), 100)
-    # After repeated failures for this login ID a CAPTCHA must be solved as well.
-    if earlier >= CAPTCHA_AFTER:
+    # Verify a supplied challenge on every attempt. Existing API clients may omit it
+    # until the normal failed-attempt threshold requires the security check.
+    token = getattr(data, "captcha_token", None)
+    answer = getattr(data, "captcha_answer", None)
+    if earlier >= CAPTCHA_AFTER or token or answer:
         from app.services import captcha
-        captcha.verify(db, getattr(data, "captcha_token", None), getattr(data, "captcha_answer", None))
+        captcha.verify(db, token, answer)
     user = resolve_user(db, data, identifier, admin_alias)
     valid = check_password(data.password, user.password_hash if user else DUMMY_HASH)
     employee = db.get(Employee, user.employee_id) if user and user.employee_id else None

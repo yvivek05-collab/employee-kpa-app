@@ -81,6 +81,19 @@ def test_branding_approval_mode(admin, platform, db):
     assert {"branding.submitted_for_approval", "branding.request_approved", "branding.request_rejected", "branding.updated"} <= actions
 
 
+def test_supplied_captcha_is_verified_before_repeated_failures(client, monkeypatch):
+    from app.services import captcha
+    monkeypatch.setattr(captcha.secrets, "choice", lambda alphabet: "A")
+    challenge = client.get("/api/v1/auth/captcha").json()["data"]
+    payload = {"identifier": "admin@example.org", "password": "TestPassword!123",
+               "captcha_token": challenge["token"], "captcha_answer": "XXXXX"}
+    assert client.post("/api/v1/auth/login", json=payload).status_code == 400
+    fresh = client.get("/api/v1/auth/captcha").json()["data"]
+    response = client.post("/api/v1/auth/login", json={**payload, "captcha_token": fresh["token"], "captcha_answer": "aaaaa"})
+    assert response.status_code == 200, response.text
+    assert client.post("/api/v1/auth/login", json={**payload, "captcha_token": fresh["token"], "captcha_answer": "aaaaa"}).status_code == 400
+
+
 def test_captcha_after_repeated_failures(client, admin):
     wrong = {"identifier": "admin@example.org", "password": "Wrong!Password1"}
     for _ in range(3):
