@@ -204,8 +204,8 @@ def create_plan(pid: str, body: PlanCreateIn, request: Request, a: Access = Depe
         if appendix:
             from app.api.v1.monitoring_execution import appendix_schedule_date
             seeds = [{"grp": x.grp, "name": x.name, "uom": x.uom, "scope_qty": f(x.scope_qty), "weight": f(x.weight),
-                      "start": appendix_schedule_date(p.start_date, x.start_month) if p.start_date and x.start_month else x.start,
-                      "finish": appendix_schedule_date(p.start_date, x.finish_month, True) if p.start_date and x.finish_month else x.finish,
+                      "start": appendix_schedule_date(p.start_date, x.start_month, origin=pm.appendix_month_origin) if p.start_date and x.start_month is not None else x.start,
+                      "finish": appendix_schedule_date(p.start_date, x.finish_month, True, pm.appendix_month_origin) if p.start_date and x.finish_month is not None else x.finish,
                       "appendix_id": x.id, "atl": round(prior.get(x.id, prior.get(x.name, 0.0)), 3)} for x in appendix]
             source = "Appendix-2"
         else:  # fall back to the latest earlier plan's activity structure

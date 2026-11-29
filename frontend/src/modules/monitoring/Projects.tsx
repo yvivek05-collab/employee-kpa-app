@@ -131,7 +131,7 @@ export function OngoingProjects() {
 // ------------------------------------------------------------------ Contract Details & Appendix-2, Billing Schedule
 type Contract = { id: string; contract_no: string; contractor: string; executing_agency: string; award_date: string | null; value: number; start: string | null; finish: string | null; remarks: string };
 type Appendix = { start_month?: number | string | null; finish_month?: number | string | null; id: string | null; contract_id: string | null; grp: string; name: string; uom: string; scope_qty: number | string; weight: number | string; start: string | null; finish: string | null };
-type ContractsData = { defaults: Partial<Contract>; project: { id: string; code: string; name: string }; contracts: Contract[]; appendix: Appendix[]; appendixLocked: boolean; canEdit: boolean; canCreate: boolean; canDelete: boolean };
+type ContractsData = { appendix_month_origin: 0 | 1; defaults: Partial<Contract>; project: { id: string; code: string; name: string }; contracts: Contract[]; appendix: Appendix[]; appendixLocked: boolean; canEdit: boolean; canCreate: boolean; canDelete: boolean };
 
 /** Projects → Ongoing → Contract Details & Appendix-2 (tabs: Contract Details / Appendix-2 / Billing Schedule). */
 export function ContractWindow() {
@@ -213,9 +213,11 @@ function ContractDialog({ c, effectiveDate, onClose, onSave }: { c: Partial<Cont
   );
 }
 
-function appendixDate(effective: string | null | undefined, month: number | string | null | undefined, finish: boolean): string | null {
-  const n = Number(month);
-  if (!effective || !Number.isFinite(n) || n < 1 || n > 1200) return null;
+function appendixDate(effective: string | null | undefined, month: number | string | null | undefined, finish: boolean, origin: 0 | 1): string | null {
+  if (month === "" || month == null) return null;
+  const raw = Number(month);
+  if (!effective || !Number.isFinite(raw) || raw < origin || raw > 1200) return null;
+  const n = raw + 1 - origin;
   const [year, m, day] = effective.split("-").map(Number);
   const whole = Math.floor(n), fraction = n - whole;
   const offset = finish && fraction === 0 ? whole : whole - 1;
@@ -235,42 +237,47 @@ function AppendixEditor({ pid, data }: { pid: string; data: ContractsData }) {
   const mutate = usePmMutate();
   const { msg, setMsg, run } = useRun();
   const [rows, setRows] = useState<Appendix[]>([]), [dirty, setDirty] = useState(false);
-  useEffect(() => { if (!dirty) setRows(data.appendix.map((a) => ({ ...a }))); }, [data, dirty]);
+  const [monthOrigin, setMonthOrigin] = useState<0 | 1>(data.appendix_month_origin ?? 1);
+  useEffect(() => { if (!dirty) { setRows(data.appendix.map((a) => ({ ...a }))); setMonthOrigin(data.appendix_month_origin ?? 1); } }, [data, dirty]);
+  const hasMonth = (v: number | string | null | undefined) => v !== "" && v != null;
   const editable = data.canEdit && !data.appendixLocked;
   const set = (i: number, k: keyof Appendix, v: string) => { setDirty(true); setRows((r) => r.map((x, j) => (j === i ? { ...x, [k]: v, ...(k === "start_month" ? { start: null } : {}), ...(k === "finish_month" ? { finish: null } : {}) } : x))); };
   const move = (i: number, d: number) => { setDirty(true); setRows((r) => { const x = [...r]; [x[i], x[i + d]] = [x[i + d], x[i]]; return x; }); };
   const exportAppendix = () => {
     const csvCell = (value: unknown) => { const raw = String(value ?? ""); const safe = /^[\s]*[=+@\-\t\r]/.test(raw) ? "'" + raw : raw; return `"${safe.replace(/"/g, '""')}"`; };
-    const lines = [["Group", "Activity", "Schedule start month", "Schedule finish month", "Schedule start date", "Schedule finish date", "Contract"], ...rows.map(r => [r.grp, r.name, r.start_month ?? "", r.finish_month ?? "", r.start_month ? appendixDate(data.defaults.start, r.start_month, false) : r.start, r.finish_month ? appendixDate(data.defaults.start, r.finish_month, true) : r.finish, data.contracts.find(c => c.id === r.contract_id)?.contract_no || ""])];
+    const lines = [["Group", "Activity", "Schedule start month", "Schedule finish month", "Schedule start date", "Schedule finish date", "Contract"], ...rows.map(r => [r.grp, r.name, r.start_month ?? "", r.finish_month ?? "", hasMonth(r.start_month) ? appendixDate(data.defaults.start, r.start_month, false, monthOrigin) : r.start, hasMonth(r.finish_month) ? appendixDate(data.defaults.start, r.finish_month, true, monthOrigin) : r.finish, data.contracts.find(c => c.id === r.contract_id)?.contract_no || ""])];
     const url = URL.createObjectURL(new Blob(["\ufeff" + lines.map(line => line.map(csvCell).join(",")).join("\r\n")], { type: "text/csv;charset=utf-8" }));
     const link = document.createElement("a"); link.href = url; link.download = "appendix-2.csv"; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
   const save = () => run(async () => {
-    const r = await mutate("put", `/projects/${pid}/appendix`, { rows: rows.map((r) => ({ id: r.id || null, contract_id: r.contract_id || null, grp: r.grp, name: r.name, uom: r.uom,
-      scope_qty: Number(r.scope_qty) || 0, weight: Number(r.weight) || 0, start_month: r.start_month ? Number(r.start_month) : null, finish_month: r.finish_month ? Number(r.finish_month) : null, start: r.start_month ? appendixDate(data.defaults.start, r.start_month, false) : r.start || null, finish: r.finish_month ? appendixDate(data.defaults.start, r.finish_month, true) : r.finish || null })) });
+    const r = await mutate("put", `/projects/${pid}/appendix`, { month_origin: monthOrigin, rows: rows.map((r) => ({ id: r.id || null, contract_id: r.contract_id || null, grp: r.grp, name: r.name, uom: r.uom,
+      scope_qty: Number(r.scope_qty) || 0, weight: Number(r.weight) || 0, start_month: hasMonth(r.start_month) ? Number(r.start_month) : null, finish_month: hasMonth(r.finish_month) ? Number(r.finish_month) : null, start: hasMonth(r.start_month) ? appendixDate(data.defaults.start, r.start_month, false, monthOrigin) : r.start || null, finish: hasMonth(r.finish_month) ? appendixDate(data.defaults.start, r.finish_month, true, monthOrigin) : r.finish || null })) });
     setDirty(false); return r;
   });
   return (
-    <Card title="Appendix-2 activities and dates" sub={`Contract effective date: ${fmtDate(data.defaults.start || null)} · Month 1 starts on this date${data.appendixLocked ? " · locked (a plan is published)" : ""}`}
+    <Card title="Appendix-2 activities and dates" sub={`Contract effective date: ${fmtDate(data.defaults.start || null)} · Month ${monthOrigin} starts on this date${data.appendixLocked ? " · locked (a plan is published)" : ""}`}
       actions={<><Button size="small" onClick={exportAppendix}>Export CSV</Button>{editable && <><Button size="small" onClick={() => { setDirty(true); setRows((r) => [...r, { id: null, grp: "", name: "", uom: "", scope_qty: 0, weight: 0, start: "", finish: "", contract_id: data.contracts[0]?.id || null }]); }}>＋ Activity</Button>
         <Button size="small" variant="contained" onClick={save} disabled={!dirty}>Save Appendix-2</Button></>}</>}>
       <Msg m={msg} onClose={() => setMsg(null)} />
+      <TextField select size="small" label="Starting month number" value={monthOrigin} disabled={!editable} onChange={e => { setMonthOrigin(Number(e.target.value) as 0 | 1); setDirty(true); }} helperText={`Month ${monthOrigin} begins on the contract effective date. Changing this recalculates activity dates.`} sx={{ mb: 2, minWidth: 200 }}>
+        <MenuItem value={0}>0</MenuItem><MenuItem value={1}>1</MenuItem>
+      </TextField>
       <div className="pm-table-wrap"><table className="pm-table pm-approval">
         <thead><tr><th>Group</th><th>Activity</th><th>Schedule start month</th><th>Schedule finish month</th><th>Schedule start date</th><th>Schedule finish date</th><th>Contract</th>{editable && <th />}</tr></thead>
         <tbody>{rows.map((r, i) => editable ? (
           <tr key={r.id || `n${i}`}>
             <td><input value={r.grp} onChange={(e) => set(i, "grp", e.target.value)} style={{ minWidth: 110 }} /></td>
             <td><input value={r.name} onChange={(e) => set(i, "name", e.target.value)} style={{ minWidth: 200 }} /></td>
-            <td><input type="number" min="1" max="1200" step="0.001" value={r.start_month ?? ""} onChange={(e) => set(i, "start_month", e.target.value)} style={{ width: 80 }} /></td>
-            <td><input type="number" min="1" max="1200" step="0.001" value={r.finish_month ?? ""} onChange={(e) => set(i, "finish_month", e.target.value)} style={{ width: 80 }} /></td>
-            <td>{fmtDate(r.start_month ? appendixDate(data.defaults.start, r.start_month, false) : r.start)}</td>
-            <td>{fmtDate(r.finish_month ? appendixDate(data.defaults.start, r.finish_month, true) : r.finish)}</td>
+            <td><input type="number" min={monthOrigin} max="1200" step="0.001" value={r.start_month ?? ""} onChange={(e) => set(i, "start_month", e.target.value)} style={{ width: 80 }} /></td>
+            <td><input type="number" min={monthOrigin} max="1200" step="0.001" value={r.finish_month ?? ""} onChange={(e) => set(i, "finish_month", e.target.value)} style={{ width: 80 }} /></td>
+            <td>{fmtDate(hasMonth(r.start_month) ? appendixDate(data.defaults.start, r.start_month, false, monthOrigin) : r.start)}</td>
+            <td>{fmtDate(hasMonth(r.finish_month) ? appendixDate(data.defaults.start, r.finish_month, true, monthOrigin) : r.finish)}</td>
             <td><select value={r.contract_id || ""} onChange={(e) => set(i, "contract_id", e.target.value)}><option value="">—</option>{data.contracts.map((c) => <option key={c.id} value={c.id}>{c.contract_no}</option>)}</select></td>
             <td className="nowrap"><Button size="small" disabled={!i} onClick={() => move(i, -1)}>↑</Button><Button size="small" disabled={i === rows.length - 1} onClick={() => move(i, 1)}>↓</Button>
               <Button size="small" color="error" onClick={() => { setDirty(true); setRows((x) => x.filter((_, j) => j !== i)); }}>✕</Button></td>
           </tr>) : (
           <tr key={r.id || i}><td>{r.grp}</td><td>{r.name}</td>
-            <td>{r.start_month || "—"}</td><td>{r.finish_month || "—"}</td><td>{fmtDate(r.start)}</td><td>{fmtDate(r.finish)}</td><td>{data.contracts.find((c) => c.id === r.contract_id)?.contract_no || "—"}</td></tr>))}</tbody>
+            <td>{r.start_month ?? "—"}</td><td>{r.finish_month ?? "—"}</td><td>{fmtDate(r.start)}</td><td>{fmtDate(r.finish)}</td><td>{data.contracts.find((c) => c.id === r.contract_id)?.contract_no || "—"}</td></tr>))}</tbody>
 
       </table>{!rows.length && <Empty>No Appendix-2 activities</Empty>}</div>
     </Card>

@@ -20,6 +20,7 @@ class PmProject(Base):
     organization_id: Mapped[str] = mapped_column(ForeignKey("organizations.id"), index=True)
     project_no: Mapped[str] = mapped_column(String(60))  # e.g. RSP/Proj/2026-2027/001
     stage: Mapped[int] = mapped_column(Integer, default=0)
+    appendix_month_origin: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
     route: Mapped[str] = mapped_column(String(12), default="plant")  # plant / corporate / board
     dropped: Mapped[bool] = mapped_column(Boolean, default=False)
     dept_name: Mapped[str | None] = mapped_column(String(120))  # shown when no department is linked

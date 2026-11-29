@@ -46,14 +46,15 @@ class AppendixRow(Input):
     name: str = Field(min_length=1, max_length=160)
     uom: str = Field(default="", max_length=30)
     scope_qty: float = Field(ge=0)
-    start_month: Decimal | None = Field(default=None, ge=1, le=1200, max_digits=7, decimal_places=3)
-    finish_month: Decimal | None = Field(default=None, ge=1, le=1200, max_digits=7, decimal_places=3)
+    start_month: Decimal | None = Field(default=None, ge=0, le=1200, max_digits=7, decimal_places=3)
+    finish_month: Decimal | None = Field(default=None, ge=0, le=1200, max_digits=7, decimal_places=3)
     weight: float = Field(ge=0, le=100)
     start: date | None = None
     finish: date | None = None
 
 
 class AppendixIn(Input):
+    month_origin: Literal[0, 1] | None = None
     rows: list[AppendixRow]
 
 
@@ -62,10 +63,10 @@ def contract_json(c: PmContract) -> dict:
             "award_date": iso(c.award_date), "value": F(c.value), "start": iso(c.start), "finish": iso(c.finish), "remarks": c.remarks}
 
 
-def appendix_schedule_date(effective: date, month: Decimal, finish: bool = False) -> date:
+def appendix_schedule_date(effective: date, month: Decimal, finish: bool = False, origin: int = 1) -> date:
     """Month 1 begins on the effective date; fractional months use that contract month's length."""
     from app.api.v1.project_contract import completion
-    value = Decimal(str(month))
+    value = Decimal(str(month)) + (1 - origin)
     whole = int(value)
     fraction = value - whole
     offset = whole if finish and not fraction else whole - 1
@@ -87,9 +88,10 @@ def contracts_view(db, a: Access, pid) -> dict:
     return {
         "defaults": {"contract_no": pm.po_no or "", "award_date": iso(p.loa_date), "value": gross, "start": iso(p.start_date), "finish": iso(finish), "contractor": p.contractor or ""},
         "project": {"id": pid, "code": pm.project_no, "name": p.name},
+        "appendix_month_origin": pm.appendix_month_origin,
         "contracts": [contract_json(c) for c in contracts],
         "appendix": [{"id": r.id, "contract_id": r.contract_id, "grp": r.grp, "name": r.name, "uom": r.uom, "scope_qty": F(r.scope_qty),
-                      "weight": F(r.weight), "start": iso(appendix_schedule_date(p.start_date, r.start_month) if p.start_date and r.start_month else r.start), "finish": iso(appendix_schedule_date(p.start_date, r.finish_month, True) if p.start_date and r.finish_month else r.finish), "start_month": F(r.start_month), "finish_month": F(r.finish_month)} for r in appendix],
+                      "weight": F(r.weight), "start": iso(appendix_schedule_date(p.start_date, r.start_month, origin=pm.appendix_month_origin) if p.start_date and r.start_month is not None else r.start), "finish": iso(appendix_schedule_date(p.start_date, r.finish_month, True, pm.appendix_month_origin) if p.start_date and r.finish_month is not None else r.finish), "start_month": F(r.start_month), "finish_month": F(r.finish_month)} for r in appendix],
         "appendixLocked": bool(locked) and not a.admin,
         "canEdit": a.can_on(pid, "contracts", "edit"), "canCreate": a.can_on(pid, "contracts", "create"),
         "canDelete": a.can_on(pid, "contracts", "delete"),
@@ -159,26 +161,29 @@ def delete_contract(pid: str, cid: str, request: Request, a: Access = Depends(ac
 @router.put("/projects/{pid}/appendix")
 def save_appendix(pid: str, body: AppendixIn, request: Request, a: Access = Depends(access), db=Depends(get_db, scope="function")):
     """Replace the Appendix-2 activity structure (weights must total 100%)."""
-    p, _ = get_pair(db, a, pid)
+    p, pm = get_pair(db, a, pid)
     a.need_on(pid, "contracts", "edit")
     st = settings_of(db, a.user.organization_id)
     if st.appendix_lock_after_publish and has_published_plan(db, pid) and not a.admin:
         raise HTTPException(403, "Appendix-2 is locked because an S-Curve plan has been published (Admin override only)")
     contracts = set(db.scalars(select(PmContract.id).where(PmContract.project_id == pid)))
-    from app.api.v1.project_contract import completion
+    month_origin = body.month_origin if body.month_origin is not None else pm.appendix_month_origin
     for i, r in enumerate(body.rows, start=1):
-        if (r.start_month or r.finish_month) and not p.start_date:
+        if any(value is not None and value < month_origin for value in (r.start_month, r.finish_month)):
+            raise HTTPException(422, f"Row {i}: month must be at least {month_origin} for the selected numbering")
+        if (r.start_month is not None or r.finish_month is not None) and not p.start_date:
             raise HTTPException(422, "Set the contract effective date in Project MM first")
-        if r.start_month and r.finish_month and r.finish_month < r.start_month:
+        if r.start_month is not None and r.finish_month is not None and r.finish_month < r.start_month:
             raise HTTPException(422, f"Row {i}: finish month must not be before start month")
-        if r.start_month:
-            r.start = appendix_schedule_date(p.start_date, r.start_month)
-        if r.finish_month:
-            r.finish = appendix_schedule_date(p.start_date, r.finish_month, True)
+        if r.start_month is not None:
+            r.start = appendix_schedule_date(p.start_date, r.start_month, origin=month_origin)
+        if r.finish_month is not None:
+            r.finish = appendix_schedule_date(p.start_date, r.finish_month, True, month_origin)
         if r.start and r.finish and r.finish < r.start:
             raise HTTPException(422, f"Row {i} ({r.name}): finish is before start")
         if r.contract_id and r.contract_id not in contracts:
             raise HTTPException(422, f"Row {i} ({r.name}): unknown contract")
+    pm.appendix_month_origin = month_origin
     existing = {x.id: x for x in db.scalars(select(PmAppendixActivity).where(PmAppendixActivity.project_id == pid))}
     keep = {r.id for r in body.rows if r.id}
     for rid, row in existing.items():
@@ -193,7 +198,7 @@ def save_appendix(pid: str, body: AppendixIn, request: Request, a: Access = Depe
         row.scope_qty, row.weight, row.start, row.finish, row.sort = D(r.scope_qty), D(r.weight), r.start, r.finish, i
         row.start_month, row.finish_month = r.start_month, r.finish_month
     db.flush()
-    record(db, request, a.user, "monitoring.appendix_saved", p, new={"activities": len(body.rows)})
+    record(db, request, a.user, "monitoring.appendix_saved", p, new={"activities": len(body.rows), "month_origin": month_origin})
     return ok(contracts_view(db, a, pid), "Appendix-2 saved")
 
 
