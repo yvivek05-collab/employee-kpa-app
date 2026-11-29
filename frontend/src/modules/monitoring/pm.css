@@ -143,3 +143,9 @@
 .mm-gantt i.a.late { background: #b3261e; }
 .mm-stage td:nth-child(2) { min-width: 220px; }
 .mm-stage td:nth-child(7) .MuiTextField-root { min-width: 180px; }
+
+/* Progress dashboard controls */
+.pm-progress-filters { display: grid; grid-template-columns: minmax(115px, 0.45fr) minmax(0, 1fr) minmax(0, 1fr); gap: 10px; align-items: center; }
+.pm-progress-filters > .MuiFormControl-root { width: 100%; min-width: 0; }
+.pm-progress-exports { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+@media (max-width: 700px) { .pm-progress-filters { grid-template-columns: minmax(0, 1fr); } }

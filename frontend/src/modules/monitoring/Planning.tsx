@@ -539,15 +539,16 @@ export function ProgressSummary() {
   };
   return (
     <div className="pm-page" {...page("Home Dashboard", "Physical Progress Summary", `Rolled up from saved plans and Daily Progress actuals · FY ${fy}`)}>
-      <Card><div className="pm-actions"><TextField select size="small" label="FY" value={fy} onChange={(e) => { setFy(e.target.value); setActivityId(""); }}>{fyOptions().map((f) => <MenuItem key={f} value={f}>{f}</MenuItem>)}</TextField>
-        <TextField select size="small" label="Project" value={selected?.id || ""} onChange={e => { setProjectId(e.target.value); setActivityId(""); }} sx={{ minWidth: 300 }}>
+      <Card><div className="pm-progress-filters"><TextField select size="small" label="FY" value={fy} onChange={(e) => { setFy(e.target.value); setActivityId(""); }}>{fyOptions().map((f) => <MenuItem key={f} value={f}>{f}</MenuItem>)}</TextField>
+        <TextField select size="small" label="Project" value={selected?.id || ""} onChange={e => { setProjectId(e.target.value); setActivityId(""); }}>
           <MenuItem value="">All projects</MenuItem>{data?.projects.map(p => <MenuItem key={p.id} value={p.id}>{p.name} · {p.code}</MenuItem>)}
         </TextField>
-        {selected && <TextField select size="small" label="Activity" value={selectedActivity?.id || ""} onChange={e => setActivityId(e.target.value)} sx={{ minWidth: 300 }}>
+        {selected && <TextField select size="small" label="Activity" value={selectedActivity?.id || ""} onChange={e => setActivityId(e.target.value)}>
           <MenuItem value="">All activities</MenuItem>{selected.activities.map(a => <MenuItem key={a.id} value={a.id}>{a.group ? `${a.group} - ${a.name}` : a.name}</MenuItem>)}
         </TextField>}
-        {selected?.monthly && <><Button size="small" variant="outlined" onClick={() => exportProgress("pdf")}>Export PDF</Button><Button size="small" variant="outlined" onClick={() => exportProgress("docx")}>Export Word</Button></>}
-        </div>{exportError && <Alert severity="error" onClose={() => setExportError("")} sx={{ mt: 1 }}>{exportError}</Alert>}</Card>
+        </div>
+        {selected?.monthly && <div className="pm-progress-exports"><Button size="small" variant="outlined" onClick={() => exportProgress("pdf")}>Export PDF</Button><Button size="small" variant="outlined" onClick={() => exportProgress("docx")}>Export Word</Button></div>}
+        {exportError && <Alert severity="error" onClose={() => setExportError("")} sx={{ mt: 1 }}>{exportError}</Alert>}</Card>
       {!data ? <CircularProgress size={24} /> : <>
         <div className="pm-grid g-21">
           <Card title={selectedActivity ? `${selectedActivity.group ? `${selectedActivity.group} - ` : ""}${selectedActivity.name} · S-Curve` : selected ? `${selected.name} · S-Curve` : "Portfolio S-Curve"} sub={selected ? `Cumulative planned and actual progress · FY ${fy}` : `Average cumulative progress of ${data.projects.filter((p) => p.plan).length} project(s) with active plans`}>
