@@ -273,6 +273,12 @@ def gross_cost_cr(p: Project, values: dict) -> tuple[float, str]:
     return R.effective_cost(values, cost_cr(p))
 
 
+def project_amr_category(p: Project, pm: PmProject, values: dict, threshold: float) -> str:
+    if p.contract_type in ("COM", "BOM"):
+        return "Corporate AMR" if pm.route in ("corporate", "board") else "Plant Level AMR"
+    return R.category(gross_cost_cr(p, values)[0], threshold)
+
+
 def selection_label(threshold: float) -> str:
     return f"Admin selection for monitoring (Plant Level AMR, gross cost below {threshold:g} Cr)"
 
@@ -282,8 +288,10 @@ def gate_missing(p: Project, values: dict, pm: PmProject | None = None, threshol
     also needs Admin's selection."""
     g = gate_values(p, values)
     out = [label for key, label in GATE_FIELDS if g[key] is None]
+    if p.contract_type == "EPC" and (p.base_value is None or p.input_tax is None):
+        out.append("EPC base cost and Net of ITC")
     if pm is not None and threshold is not None and not out and not pm.monitor_selected \
-            and gross_cost_cr(p, values)[0] < threshold:
+            and project_amr_category(p, pm, values, threshold) == "Plant Level AMR":
         out.append(selection_label(threshold))
     return out
 
@@ -328,7 +336,7 @@ def serialize(a: Access, p: Project, pm: PmProject, ctx) -> dict:
     registered = cost_cr(p)
     eff, src = gross_cost_cr(p, values)
     threshold = float(ctx["settings"].amr_threshold)
-    cat = R.category(eff, threshold)
+    cat = project_amr_category(p, pm, values, threshold)
     status, delay_days = R.delay_status(stage, dropped, start, finish, expected, today)
     plan = ctx["plans"].get(p.id)
     if plan and stage >= R.ONGOING:

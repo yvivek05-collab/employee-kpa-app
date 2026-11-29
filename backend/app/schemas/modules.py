@@ -49,7 +49,7 @@ class ProjectInput(Input):
         for end in [self.planned_completion_date, self.actual_completion_date]:
             if end and self.start_date and end < self.start_date:
                 raise ValueError("Completion date cannot precede start date")
-        if self.contract_type in ("EPC", "BOM") and self.project_value is None:
+        if self.contract_type in ("EPC",) and self.project_value is None:
             raise ValueError(f"CAPEX is required for {self.contract_type} contracts")
         return self
 

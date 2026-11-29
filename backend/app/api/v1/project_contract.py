@@ -19,7 +19,7 @@ from app.repositories.foundation import serialize
 
 router=APIRouter(prefix='/performance/project-contracts',tags=['Project Master'])
 CONTRACT_TYPES={'EPC':'Engineering, Procurement & Construction','BOM':'Build, Operate & Maintain','COM':'Construct, Operate & Maintain'}
-CAPEX_REQUIRED={'EPC','BOM'}
+CAPEX_REQUIRED={'EPC'}
 class ContractInput(Input):
     name:str=Field(min_length=2,max_length=160)
     contract_type:Literal['EPC','BOM','COM']

@@ -67,7 +67,7 @@ class Project(ScopedMaster, Base):
             name="ck_projects_contract_type",
         ),
         CheckConstraint(
-            "contract_type IS NULL OR contract_type = 'COM' OR project_value IS NOT NULL",
+            "contract_type IS NULL OR contract_type IN ('COM','BOM') OR project_value IS NOT NULL",
             name="ck_projects_capex_required",
         ),
     )

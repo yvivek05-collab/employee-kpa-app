@@ -102,13 +102,14 @@ def payload(db, a: FinAccess, fy: str) -> dict:
         actual.setdefault(r.project_id, [0.0] * 12)[r.m] = f(r.amount)
     plans = {c.project_id: c for c in db.scalars(select(PmCapex).where(PmCapex.fy == fy, PmCapex.project_id.in_(ids or [""])))}
     earlier = opening_derived(db, ids, fy)
+    from app.api.v1.monitoring import project_amr_category
     rows = []
     for p, m in pairs:
         months = actual.get(p.id, [0.0] * 12)
         gross = gross_cost_cr(p, vals.get(p.id, {}))[0]
         c = plans.get(p.id)
         stored = c.opening if c is not None else None
-        rows.append({"key": p.id, "kind": "project", "code": display_no(p, m), "name": p.name, "amr": R.category(gross, threshold),
+        rows.append({"key": p.id, "kind": "project", "code": display_no(p, m), "name": p.name, "amr": project_amr_category(p, m, vals.get(p.id, {}), threshold),
                      "gross_cost": round(gross, 4), "be": f(c.be) if c else 0.0, "re": f(c.re) if c else 0.0,
                      "opening": f(stored) if stored is not None else round(earlier.get(p.id, 0.0), 4), "openingSet": stored is not None,
                      "months": months, "total": round(sum(months), 4)})

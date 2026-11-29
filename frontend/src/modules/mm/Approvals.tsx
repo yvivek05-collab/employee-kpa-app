@@ -12,14 +12,14 @@ type Row = {
   stage: string; stage2_date: string | null; stage2_cost: number | null; loa_date: string | null; effective_date: string | null; finish: string | null;
   schedule_count: number | null; schedule_unit: "Month" | "Week" | null; missing: string[]; released: boolean; can_edit: boolean; admin: boolean; version: number;
   admin_released: boolean; released_by: string | null; release_note: string | null;
-  base_cost: number | null; net_itc: number | null; gross_cost: number; gross_source: string; threshold: number; amr: string; monitor_selected: boolean;
+  contract_type: "EPC" | "COM" | "BOM" | null; base_cost: number | null; net_itc: number | null; gross_cost: number; gross_source: string; threshold: number; amr: string; monitor_selected: boolean;
   documents: Record<"loa" | "effective", Doc[]>;
   // Only on the single-project read (dialog): the stage-wise approval processes.
   approvalStages?: ApprovalStage[]; id?: string; stageNo?: number; route?: string; routeName?: string;
 };
 type Doc = { id: string; file_name: string; size: number; by: string; at: string; media_type: string };
 type Data = { rows: Row[]; canEdit: boolean; admin: boolean };
-type Form = { pr_no: string; po_no: string; loa_date: string; effective_date: string; schedule_count: string; schedule_unit: string; base_cost: string; net_itc: string; remark: string };
+type Form = { contract_type: string; amr_category: string; pr_no: string; po_no: string; loa_date: string; effective_date: string; schedule_count: string; schedule_unit: string; base_cost: string; net_itc: string; remark: string };
 const page = { "data-page-eyebrow": "Project MM", "data-page-title": "Approval & Contract Data", "data-page-description": "Stage approvals, PR / PO numbers, gross cost, LOA and contract effective date — releases projects to Project Monitoring" };
 
 /** Project MM → Approval & Contract Data (2026-11-20).
@@ -38,7 +38,7 @@ export function ProjectApprovals() {
   const rows = useMemo(() => (data?.rows || []).filter((r) =>
     (!q || `${r.reg_no} ${r.name} ${r.pr_no || ""} ${r.po_no || ""}`.toLowerCase().includes(q.toLowerCase())) &&
     (filter === "all" || (filter === "pending" ? !r.released && r.stage !== "Project Dropped" : r.released))), [data, q, filter]);
-  const fill = (r: Row) => setForm({ pr_no: r.pr_no || "", po_no: r.po_no || "", loa_date: r.loa_date || "", effective_date: r.effective_date || "",
+  const fill = (r: Row) => setForm({ contract_type: r.contract_type || "", amr_category: r.amr, pr_no: r.pr_no || "", po_no: r.po_no || "", loa_date: r.loa_date || "", effective_date: r.effective_date || "",
     schedule_count: r.schedule_count ? String(r.schedule_count) : "", schedule_unit: r.schedule_unit || "",
     base_cost: r.base_cost == null ? "" : String(r.base_cost), net_itc: r.net_itc == null ? "" : String(r.net_itc), remark: "" });
   const open = async (r: Row) => {
@@ -71,11 +71,11 @@ export function ProjectApprovals() {
     if (!edit || !form) return;
     if (!edit.admin && form.loa_date && form.loa_date !== (edit.loa_date || "") && !docs.loa.length) { setFormError("Upload the LOA document before saving the LOA date"); return; }
     if (!edit.admin && form.effective_date && form.effective_date !== (edit.effective_date || "") && !docs.effective.length) { setFormError("Upload the contract / effective-date document before saving the contract effective date"); return; }
-    if (!edit.admin && (form.base_cost === "") !== (form.net_itc === "")) { setFormError("Enter both Base cost and Net of ITC (0 if none)"); return; }
+    if (!edit.admin && form.contract_type === "EPC" && (form.base_cost === "") !== (form.net_itc === "")) { setFormError("Enter both Base cost and Net of ITC (0 if none)"); return; }
     setBusy(true); setFormError("");
     try {
       // Stage-II approval date / cost are saved in the stage table below (Stage-2 Clearance), not here.
-      const body = { pr_no: form.pr_no || null, po_no: form.po_no || null, loa_date: form.loa_date || null, effective_date: form.effective_date || null,
+      const body = { ...(form.contract_type ? { contract_type: form.contract_type } : {}), ...(["COM", "BOM"].includes(form.contract_type) ? { amr_category: form.amr_category } : {}), pr_no: form.pr_no || null, po_no: form.po_no || null, loa_date: form.loa_date || null, effective_date: form.effective_date || null,
         schedule_count: form.schedule_count ? Number(form.schedule_count) : null, schedule_unit: form.schedule_unit || null,
         base_cost: form.base_cost === "" ? null : Number(Number(form.base_cost).toFixed(9)), net_itc: form.net_itc === "" ? null : Number(Number(form.net_itc).toFixed(9)),
         remark: form.remark, version: edit.version };
@@ -106,7 +106,7 @@ export function ProjectApprovals() {
       onChange={(e) => setForm((f) => f && { ...f, [k]: e.target.value })} InputLabelProps={type === "date" ? { shrink: true } : undefined}
       helperText={lockKey && locked(lockKey) ? "Saved · Admin only" : undefined} {...extra} />
   );
-  const gross = form && form.base_cost !== "" && form.net_itc !== "" ? Number(form.base_cost) + Number(form.net_itc) : edit?.gross_cost ?? 0;
+  const gross = form && form.base_cost !== "" && form.net_itc !== "" ? Number(form.base_cost) + Number(form.net_itc) : 0;
   const threshold = edit?.threshold ?? 30;
   const status = (r: Row) => r.released ? <Pill tone="green">In Monitoring</Pill> : r.stage === "Project Dropped" ? <Pill>Dropped</Pill>
     : r.effective_date && r.amr === "Plant Level AMR" ? <Pill tone="amber">Awaiting Admin selection</Pill> : <Pill tone="amber">Awaiting effective date</Pill>;
@@ -151,15 +151,22 @@ export function ProjectApprovals() {
         <DialogTitle>{edit?.name}<div className="pm-small pm-muted">Registration No. {edit?.reg_no} (internal reference, unchanged) · {edit?.stage}</div></DialogTitle>
         <DialogContent sx={{ pt: "8px !important" }}>
           {formError && <Alert severity="error" sx={{ mb: 1 }}>{formError}</Alert>}
-          {edit && !edit.released && <Alert severity="info" sx={{ mb: 1 }}>Saving the contract effective date makes the project Ongoing. With a gross cost of {threshold} Cr or more (Corporate AMR) it shows in Project Monitoring at once; below {threshold} Cr (Plant Level AMR) once Admin selects it in Project Monitoring → Admin Panel → Plant Level AMR Selection.</Alert>}
+          {edit && !edit.released && !["COM", "BOM"].includes(form?.contract_type || "") && <Alert severity="info" sx={{ mb: 1 }}>Saving the contract effective date makes the project Ongoing. With a gross cost of {threshold} Cr or more (Corporate AMR) it shows in Project Monitoring at once; below {threshold} Cr (Plant Level AMR) once Admin selects it in Project Monitoring → Admin Panel → Plant Level AMR Selection.</Alert>}
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 16 }}>
+            <TextField size="small" select label="Project type" value={form?.contract_type || ""} disabled={!!edit?.contract_type && !edit?.admin} onChange={e => setForm(f => f && ({ ...f, contract_type: e.target.value }))}>
+              <MenuItem value="">Not set</MenuItem><MenuItem value="EPC">EPC</MenuItem><MenuItem value="COM">COM</MenuItem><MenuItem value="BOM">BOM</MenuItem>
+            </TextField>
+            {["COM", "BOM"].includes(form?.contract_type || "") ? <TextField size="small" select label="AMR category" value={form?.amr_category || "Plant Level AMR"} onChange={e => setForm(f => f && ({ ...f, amr_category: e.target.value }))}>
+              <MenuItem value="Plant Level AMR">Plant Level AMR</MenuItem><MenuItem value="Corporate AMR">Corporate AMR</MenuItem>
+            </TextField> : <div />}
+            <div />
             {field("pr_no", "PR No. (Purchase Requisition)", "text", "pr_no", { inputProps: { maxLength: 60 } })}
             {field("po_no", "PO No. (Purchase Order)", "text", "po_no", { inputProps: { maxLength: 60 } })}
             <div />
             {field("base_cost", "Base cost (₹ crore)", "number", "base_cost", { inputProps: { min: 0, step: "0.0001" } })}
             {field("net_itc", "Net of ITC (₹ crore)", "number", "net_itc", { inputProps: { min: 0, step: "0.0001" } })}
             <TextField size="small" label="Gross cost (₹ crore)" value={gross ? (focusedCost === "gross" ? String(gross) : gross.toFixed(2)) : ""} onFocus={() => setFocusedCost("gross")} onBlur={() => setFocusedCost(null)} InputProps={{ readOnly: true }}
-              helperText={gross ? `${gross >= threshold ? "Corporate AMR" : "Plant Level AMR"} · Base cost + Net of ITC` : "Base cost + Net of ITC"} />
+              helperText={["COM", "BOM"].includes(form?.contract_type || "") ? "Cost optional · AMR category selected above" : gross ? `${gross >= threshold ? "Corporate AMR" : "Plant Level AMR"} · Base cost + Net of ITC` : "Base cost + Net of ITC"} />
             {field("loa_date", "LOA date", "date", "loa_date")}
             {field("effective_date", edit?.admin ? "Contract effective date" : "Contract effective date *", "date", "effective_date")}
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>

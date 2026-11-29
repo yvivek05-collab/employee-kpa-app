@@ -909,7 +909,7 @@ def can_enter_approvals(a: MmAccess) -> bool:
 
 def approval_row(db, p, pm, values, a: MmAccess, docs: dict | None = None, stages: bool = False) -> dict:
     """stages=True adds the stage-wise approval processes (same data as Project Stage Management)."""
-    from app.api.v1.monitoring import gate_values, display_no, contract_signed, monitor_missing, gross_cost_cr, settings_of, approval_stages, CRORE
+    from app.api.v1.monitoring import gate_values, display_no, contract_signed, monitor_missing, gross_cost_cr, settings_of, approval_stages, CRORE, project_amr_category
     from app.services import monitoring_rules as R
     g = gate_values(p, values)
     missing = monitor_missing(db, p, pm, values)
@@ -921,10 +921,10 @@ def approval_row(db, p, pm, values, a: MmAccess, docs: dict | None = None, stage
         extra = {"approvalStages": approval_stages(db, a.org, pm, values, [R.FORMULATION, R.STAGE1, R.TENDERING, R.STAGE2] if can_edit else []),
                  "id": p.id, "stageNo": pm.stage, "route": pm.route, "routeName": R.ROUTES.get(pm.route, pm.route)}
     return {**extra, "project_id": p.id, "reg_no": pm.project_no, "name": p.name, "pr_no": pm.pr_no, "po_no": pm.po_no,
-            "base_cost": float(p.base_value / CRORE) if p.base_value is not None else None,
+            "contract_type": p.contract_type, "base_cost": float(p.base_value / CRORE) if p.base_value is not None else None,
             "net_itc": float(p.input_tax / CRORE) if p.input_tax is not None else None,
             "gross_cost": round(gross, 4), "gross_source": gross_src, "threshold": threshold,
-            "amr": R.category(gross, threshold), "monitor_selected": bool(pm.monitor_selected),
+            "amr": project_amr_category(p, pm, values, threshold), "monitor_selected": bool(pm.monitor_selected),
             "display_no": display_no(p, pm), "contract_signed": contract_signed(p),
             "stage": "Project Dropped" if pm.dropped else R.STAGES[pm.stage],
             "stage2_date": g["stage2_date"].isoformat() if g["stage2_date"] else None, "stage2_cost": g["stage2_cost"],
@@ -994,6 +994,8 @@ def save_project_stage_values(pid: str, body: StageValuesIn, request: Request, a
 
 class ApprovalDataIn(Input):
     """Only the fields sent are changed (the Stage-II values may also come from the stage table)."""
+    contract_type: Literal["EPC", "COM", "BOM"] | None = None
+    amr_category: Literal["Plant Level AMR", "Corporate AMR"] | None = None
     pr_no: str | None = Field(default=None, max_length=60)
     po_no: str | None = Field(default=None, max_length=60)
     stage2_date: date | None = None
@@ -1032,7 +1034,7 @@ def save_project_approval(pid: str, body: ApprovalDataIn, request: Request, a: M
     values = approval_map(db, [pid]).get(pid, {})
     g = gate_values(p, values)
     crore = lambda v: float(v / CRORE) if v is not None else None  # noqa: E731
-    old = {"pr_no": pm.pr_no, "po_no": pm.po_no, "stage2_date": g["stage2_date"], "stage2_cost": g["stage2_cost"],
+    old = {"contract_type": p.contract_type, "amr_category": ("Corporate AMR" if pm.route in ("corporate", "board") else "Plant Level AMR"), "pr_no": pm.pr_no, "po_no": pm.po_no, "stage2_date": g["stage2_date"], "stage2_cost": g["stage2_cost"],
            "loa_date": p.loa_date, "effective_date": p.start_date, "schedule_count": p.schedule_count, "schedule_unit": p.schedule_unit,
            "base_cost": crore(p.base_value), "net_itc": crore(p.input_tax)}
     sent = body.model_fields_set  # fields left out keep their saved value
@@ -1050,10 +1052,14 @@ def save_project_approval(pid: str, body: ApprovalDataIn, request: Request, a: M
         return ok(_approval_one(db, a, pid), "No changes")
     if not a.admin and (new["base_cost"] is None) != (new["net_itc"] is None):
         raise HTTPException(422, "Enter both Base cost and Net of ITC (0 if none)")
+    if new["contract_type"] == "EPC" and (new["base_cost"] is None or new["net_itc"] is None) and ("contract_type" in changes or (not a.admin and "effective_date" in changes and new["effective_date"])):
+        raise HTTPException(422, "EPC projects require both Base cost and Net of ITC (enter 0 if none)")
+    if "amr_category" in changes and new["contract_type"] not in ("COM", "BOM"):
+        raise HTTPException(422, "Select the AMR category for COM or BOM projects")
     # Saved details are changed by Admin only; authorised MM users fill in what is still empty.
-    locked = [k for k in changes if old[k] not in (None, "") and not a.admin]
+    locked = [k for k in changes if k != "amr_category" and old[k] not in (None, "") and not a.admin]
     if locked:
-        labels = FIELD_LABELS | {"pr_no": "PR No.", "po_no": "PO No.", "schedule_count": "Schedule", "schedule_unit": "Schedule"}
+        labels = FIELD_LABELS | {"contract_type": "Project type", "pr_no": "PR No.", "po_no": "PO No.", "schedule_count": "Schedule", "schedule_unit": "Schedule"}
         raise HTTPException(403, "Only Admin can change saved details: " + ", ".join(sorted({labels[k] for k in locked})))
     # Entering the LOA date or the contract effective date needs its document (2026-11-19).
     have = project_docs(db, [pid]).get(pid, {})
@@ -1087,6 +1093,9 @@ def save_project_approval(pid: str, body: ApprovalDataIn, request: Request, a: M
             row.amount_rs = (row.gross * CRORE).quantize(Decimal("0.01")) if row.gross is not None else None
         row.updated_by = a.name
     pm.pr_no, pm.po_no = new["pr_no"], new["po_no"]
+    p.contract_type = new["contract_type"]
+    if p.contract_type in ("COM", "BOM") and "amr_category" in changes:
+        pm.route = "corporate" if new["amr_category"] == "Corporate AMR" else "plant"
     if "base_cost" in changes or "net_itc" in changes:
         # Same fields as Project Master (Base Value, Input Tax Credit); gross cost = their sum.
         to_rs = lambda v: (Decimal(str(v)) * CRORE).quantize(Decimal("0.01")) if v is not None else None  # noqa: E731
@@ -1107,7 +1116,7 @@ def save_project_approval(pid: str, body: ApprovalDataIn, request: Request, a: M
     # 30 Cr or more → Corporate AMR, monitored at once; below 30 Cr → Plant Level AMR, monitored when Admin selects it.
     threshold = float(settings_of(db, a.org).amr_threshold)
     gross = gross_cost_cr(p, values)[0]
-    if "base_cost" in changes or "net_itc" in changes or "effective_date" in changes:
+    if p.contract_type not in ("COM", "BOM") and ("base_cost" in changes or "net_itc" in changes or "effective_date" in changes or "contract_type" in changes):
         pm.route = R.default_route(gross, threshold)
     missing_now = monitor_missing(db, p, pm, values)
     released = not missing_now
@@ -1115,14 +1124,14 @@ def save_project_approval(pid: str, body: ApprovalDataIn, request: Request, a: M
     if p.start_date and pm.stage < R.ONGOING:
         prev = R.STAGES[pm.stage]
         pm.stage = R.ONGOING
-        action = ("Contract effective date saved – released to Project Monitoring (Corporate AMR)" if released
-                  else "Contract effective date saved – Plant Level AMR, awaiting Admin selection for Project Monitoring")
+        action = ("Contract effective date saved – released to Project Monitoring" if released
+                  else "Contract effective date saved – awaiting Project Monitoring requirements")
         db.add(PmHistory(organization_id=a.org, project_id=pid, on_date=a.today, from_stage=prev, to_stage=R.STAGES[R.ONGOING],
                          action=action, by_name=a.name, remark=body.remark.strip()))
         if not db.scalar(select(PmProgressLog.id).where(PmProgressLog.project_id == pid).limit(1)):
             db.add(PmProgressLog(project_id=pid, on_date=a.today, pct=Decimal(0)))
         note = " · released to Project Monitoring (Ongoing)" if released else \
-            f" · Ongoing; gross cost below {threshold:g} Cr, so it shows in Project Monitoring once Admin selects it"
+            " · Ongoing; awaiting Project Monitoring requirements"
     else:
         db.add(PmHistory(organization_id=a.org, project_id=pid, on_date=a.today, from_stage=R.STAGES[pm.stage], to_stage=R.STAGES[pm.stage],
                          action="Approval / contract details updated (Project MM)", by_name=a.name,

@@ -89,7 +89,7 @@ def save_project(db, request, user, data, key=None):
         exclude.add("contract_type")  # a client that does not send it keeps the stored type
     for k, v in data.model_dump(exclude=exclude).items():
         setattr(row, k, v)
-    if row.contract_type in ("EPC", "BOM") and row.project_value is None:
+    if row.contract_type in ("EPC",) and row.project_value is None:
         raise HTTPException(422, f"CAPEX is required for {row.contract_type} contracts")
     row.updated_by = user.id
     db.add(row)
