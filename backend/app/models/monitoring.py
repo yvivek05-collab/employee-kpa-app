@@ -196,8 +196,8 @@ class PmAppendixActivity(Identity, Base):
     weight: Mapped[Decimal] = mapped_column(Numeric(7, 4), default=0)
     start: Mapped[date | None] = mapped_column(Date)
     finish: Mapped[date | None] = mapped_column(Date)
-    start_month: Mapped[int | None] = mapped_column(Integer)
-    finish_month: Mapped[int | None] = mapped_column(Integer)
+    start_month: Mapped[Decimal | None] = mapped_column(Numeric(7, 3))
+    finish_month: Mapped[Decimal | None] = mapped_column(Numeric(7, 3))
     sort: Mapped[int] = mapped_column(Integer, default=0)
 
 

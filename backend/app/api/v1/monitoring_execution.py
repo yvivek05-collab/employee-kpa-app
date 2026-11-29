@@ -4,7 +4,7 @@ routers/execution.py. BE / RE / Actual columns of the AMR masters come with the 
 from __future__ import annotations
 
 from datetime import date, timedelta
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP
 from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import Field
@@ -46,8 +46,8 @@ class AppendixRow(Input):
     name: str = Field(min_length=1, max_length=160)
     uom: str = Field(default="", max_length=30)
     scope_qty: float = Field(ge=0)
-    start_month: int | None = Field(default=None, ge=1, le=1200)
-    finish_month: int | None = Field(default=None, ge=1, le=1200)
+    start_month: Decimal | None = Field(default=None, ge=1, le=1200, max_digits=7, decimal_places=3)
+    finish_month: Decimal | None = Field(default=None, ge=1, le=1200, max_digits=7, decimal_places=3)
     weight: float = Field(ge=0, le=100)
     start: date | None = None
     finish: date | None = None
@@ -60,6 +60,19 @@ class AppendixIn(Input):
 def contract_json(c: PmContract) -> dict:
     return {"id": c.id, "contract_no": c.contract_no, "contractor": c.contractor, "executing_agency": c.executing_agency,
             "award_date": iso(c.award_date), "value": F(c.value), "start": iso(c.start), "finish": iso(c.finish), "remarks": c.remarks}
+
+
+def appendix_schedule_date(effective: date, month: Decimal, finish: bool = False) -> date:
+    """Month 1 begins on the effective date; fractional months use that contract month's length."""
+    from app.api.v1.project_contract import completion
+    value = Decimal(str(month))
+    whole = int(value)
+    fraction = value - whole
+    offset = whole if finish and not fraction else whole - 1
+    base = completion(effective, offset, "Month")
+    following = completion(effective, offset + 1, "Month")
+    days = int((fraction * (following - base).days).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
+    return base + timedelta(days=days - (1 if finish else 0))
 
 
 def contracts_view(db, a: Access, pid) -> dict:
@@ -76,7 +89,7 @@ def contracts_view(db, a: Access, pid) -> dict:
         "project": {"id": pid, "code": pm.project_no, "name": p.name},
         "contracts": [contract_json(c) for c in contracts],
         "appendix": [{"id": r.id, "contract_id": r.contract_id, "grp": r.grp, "name": r.name, "uom": r.uom, "scope_qty": F(r.scope_qty),
-                      "weight": F(r.weight), "start": iso(completion(p.start_date, r.start_month - 1, "Month") if p.start_date and r.start_month else r.start), "finish": iso(completion(p.start_date, r.finish_month, "Month") - timedelta(days=1) if p.start_date and r.finish_month else r.finish), "start_month": r.start_month, "finish_month": r.finish_month} for r in appendix],
+                      "weight": F(r.weight), "start": iso(appendix_schedule_date(p.start_date, r.start_month) if p.start_date and r.start_month else r.start), "finish": iso(appendix_schedule_date(p.start_date, r.finish_month, True) if p.start_date and r.finish_month else r.finish), "start_month": F(r.start_month), "finish_month": F(r.finish_month)} for r in appendix],
         "appendixLocked": bool(locked) and not a.admin,
         "canEdit": a.can_on(pid, "contracts", "edit"), "canCreate": a.can_on(pid, "contracts", "create"),
         "canDelete": a.can_on(pid, "contracts", "delete"),
@@ -151,9 +164,6 @@ def save_appendix(pid: str, body: AppendixIn, request: Request, a: Access = Depe
     st = settings_of(db, a.user.organization_id)
     if st.appendix_lock_after_publish and has_published_plan(db, pid) and not a.admin:
         raise HTTPException(403, "Appendix-2 is locked because an S-Curve plan has been published (Admin override only)")
-    total = round(sum(r.weight for r in body.rows), 4)
-    if body.rows and abs(total - 100) > 0.01:
-        raise HTTPException(422, f"Appendix-2 weightage must total 100% (now {total:g}%)")
     contracts = set(db.scalars(select(PmContract.id).where(PmContract.project_id == pid)))
     from app.api.v1.project_contract import completion
     for i, r in enumerate(body.rows, start=1):
@@ -162,9 +172,9 @@ def save_appendix(pid: str, body: AppendixIn, request: Request, a: Access = Depe
         if r.start_month and r.finish_month and r.finish_month < r.start_month:
             raise HTTPException(422, f"Row {i}: finish month must not be before start month")
         if r.start_month:
-            r.start = completion(p.start_date, r.start_month - 1, "Month")
+            r.start = appendix_schedule_date(p.start_date, r.start_month)
         if r.finish_month:
-            r.finish = completion(p.start_date, r.finish_month, "Month") - timedelta(days=1)
+            r.finish = appendix_schedule_date(p.start_date, r.finish_month, True)
         if r.start and r.finish and r.finish < r.start:
             raise HTTPException(422, f"Row {i} ({r.name}): finish is before start")
         if r.contract_id and r.contract_id not in contracts:
