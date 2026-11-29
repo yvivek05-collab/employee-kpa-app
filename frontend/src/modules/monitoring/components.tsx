@@ -43,11 +43,11 @@ export function ProjectFormDialog({ project, open, onClose, onSaved }: { project
     setError("");
     setF(project ? {
       name: project.name, department_id: project.departmentId || "", cost: String(project.cost || ""), start: project.start || "", finish: project.finish || "",
-      pm: project.pm || "", route: project.route, expected_finish: project.expectedFinish || "", parent_id: project.parentId || "",
+      pm: project.pm || "", route: project.route, expected_finish: project.expectedFinish || project.finish || "", parent_id: project.parentId || "",
       description: project.description, delay_reason: project.delayReason,
     } : { ...blank, pm: lk?.ownEmployee || "" });
   }, [open, project?.id]); // eslint-disable-line react-hooks/exhaustive-deps
-  const set = (k: keyof typeof blank) => (e: { target: { value: string } }) => setF((x) => ({ ...x, [k]: e.target.value }));
+  const set = (k: keyof typeof blank) => (e: { target: { value: string } }) => setF((x) => ({ ...x, [k]: e.target.value, ...(k === "finish" && (!x.expected_finish || x.expected_finish === x.finish) ? { expected_finish: e.target.value } : {}) }));
   const parents = projects.filter((x) => !x.dropped && x.id !== project?.id);
   const save = async () => {
     setBusy(true); setError("");

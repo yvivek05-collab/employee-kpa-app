@@ -330,7 +330,8 @@ def require_monitorable(db, a: "Access", pid: str):
 
 def serialize(a: Access, p: Project, pm: PmProject, ctx) -> dict:
     today = a.today
-    start, finish, expected = p.start_date, p.planned_completion_date, pm.expected_finish
+    start, finish = p.start_date, p.planned_completion_date
+    expected = pm.expected_finish or finish
     stage, route, dropped = pm.stage, pm.route, pm.dropped
     values = ctx["approvals"].get(p.id, {})
     registered = cost_cr(p)
@@ -679,6 +680,8 @@ def update_project(pid: str, body: ProjectIn, request: Request, a: Access = Depe
     pm.route = body.route or pm.route
     if body.expected_finish:
         pm.expected_finish = body.expected_finish
+    elif pm.expected_finish is None:
+        pm.expected_finish = p.planned_completion_date
     pm.delay_reason = body.delay_reason.strip()
     db.flush()
     seed_project_capex(db, pid, cost_cr(p), p.start_date, p.planned_completion_date)  # adds FYs the new schedule covers
