@@ -49,7 +49,7 @@ function Notice({ m, onClose }: { m: Msg; onClose: () => void }) {
 
 // ------------------------------------------------------------------ S-Curve Planning
 type PlanRow = { id: string; name: string; status: string; active: boolean; fy: string; created_by: string; created_at: string | null; published_by: string | null; published_at: string | null };
-type Act = { id: string | null; grp: string; name: string; uom: string; scope_qty: number | string; weight: number | string; actual_till_last_fy: number | string; start: string | null; finish: string | null; expected_finish: string | null; months: (number | string)[]; base_editable?: boolean; base_locked?: boolean; actual_months?: number[]; actual_fy?: number; pct_actual?: number; pct_planned?: number };
+type Act = { id: string | null; grp: string; name: string; uom: string; scope_qty: number | string; weight: number | string; actual_till_last_fy: number | string; start: string | null; finish: string | null; expected_finish: string | null; months: (number | string)[]; future_months?: Record<string, number | string>; future_actuals?: Record<string, number>; base_editable?: boolean; base_locked?: boolean; actual_months?: number[]; actual_fy?: number; pct_actual?: number; pct_planned?: number };
 type PlanData = { plan: PlanRow; project: { id: string; code: string; name: string }; activities: Act[]; months: string[]; monthly: { label: string; plan: number; actual: number | null }[]; planned: number; actual: number; issues: string[]; canEdit: boolean; canEditExpectedFinish: boolean; canEditActualTillLastFy: boolean; canDelete: boolean };
 const CSV_HEAD = ["group", "activity", "uom", "weight", "scope", "actual_till_last_fy", "start", "finish", "expected_finish", ...MONTHS.map((m) => m.toLowerCase())];
 
@@ -124,7 +124,7 @@ export function SCurvePlanning() {
     finally { setBusy(false); }
   };
   const payload = () => ({ activities: acts.map((a) => ({ id: a.id || null, grp: a.grp, name: a.name, uom: a.uom, scope_qty: Number(a.scope_qty) || 0, weight: Number(a.weight) || 0,
-    actual_till_last_fy: Number(a.actual_till_last_fy) || 0, start: a.start || null, finish: a.finish || null, expected_finish: a.expected_finish || null, months: a.months.map((x) => Number(x) || 0) })) });
+    actual_till_last_fy: Number(a.actual_till_last_fy) || 0, start: a.start || null, finish: a.finish || null, expected_finish: a.expected_finish || null, months: a.months.map((x) => Number(x) || 0), future_months: Object.fromEntries(Object.entries(a.future_months || {}).map(([k, v]) => [k, Number(v) || 0])) })) });
   const saveDraft = async () => { const r = await run(() => mutate("put", `/scurve/plans/${current}`, payload())); if (r) setDirty(false); return r; };
   const validate = async () => {
     if (dirty && !(await saveDraft())) return;
@@ -228,7 +228,7 @@ export function SCurvePlanning() {
                 {g.rows.map(([a, i]) => {
                   const base = editable && a.base_editable !== false;
                   const planned = a.months.reduce<number>((s, x) => s + (Number(x) || 0), 0);
-                  const bal = (Number(a.scope_qty) || 0) - (Number(a.actual_till_last_fy) || 0) - planned;
+                  const bal = (Number(a.scope_qty) || 0) - (Number(a.actual_till_last_fy) || 0) - planned - Object.values(a.future_months || {}).reduce<number>((sum, value) => sum + (Number(value) || 0), 0);
                   return (
                     <tr key={a.id || `n${i}`} className="click" onDoubleClick={() => setMonthCard(i)} title="Double-click for month-wise planning">
                       <td><b>{a.grp ? `${a.grp} - ${a.name}` : a.name}</b>{base && <Button size="small" onDoubleClick={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); const name = window.prompt("Activity name", a.name); if (name !== null && name.trim()) set(i, "name", name.trim()); }}>Rename</Button>}{!base && a.base_locked && <div className="pm-small pm-muted">🔒 base fields from source plan</div>}</td>
@@ -255,24 +255,42 @@ export function SCurvePlanning() {
         </Card>
       </>}
       {monthCard !== null && acts[monthCard] && <MonthCard fy={fy} act={acts[monthCard]} editable={editable} onClose={() => setMonthCard(null)}
-        onApply={(months) => { set(monthCard, "months", months); setMonthCard(null); }} />}
+        onApply={(months, future) => { setDirty(true); setActs(current => current.map((a, i) => i === monthCard ? { ...a, months, future_months: future } : a)); setMonthCard(null); }} />}
       {revision && plans && <RevisionDialog plans={plans.plans} onClose={() => setRevision(false)} onCreate={(src) => create("revision", src)} />}
     </div>
   );
 }
 
-function MonthCard({ fy, act, editable, onApply, onClose }: { fy: string; act: Act; editable: boolean; onApply: (m: number[]) => void; onClose: () => void }) {
+function MonthCard({ fy, act, editable, onApply, onClose }: { fy: string; act: Act; editable: boolean; onApply: (m: number[], future: Record<string, number>) => void; onClose: () => void }) {
   const [months, setMonths] = useState<(number | string)[]>(act.months.map((x) => x || 0));
+  const [future, setFuture] = useState<Record<string, number | string>>({ ...(act.future_months || {}) });
   const allowed = monthAllowed(fy, act);
-  const planned = months.reduce<number>((a, b) => a + (Number(b) || 0), 0);
+  const effectiveEnd = act.expected_finish || act.finish;
+  const startYear = Number(fy.slice(0, 4));
+  const fyEnd = `${startYear + 1}-03`;
+  const calendarKeys: string[] = [];
+  if (effectiveEnd) {
+    const endKey = effectiveEnd.slice(0, 7);
+    for (let offset = 0; offset < 1200; offset++) {
+      const d = new Date(Date.UTC(startYear + 1, 3 + offset, 1));
+      const key = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+      if (key > endKey) break;
+      calendarKeys.push(key);
+    }
+  }
+  const futureKeys = [...new Set([...calendarKeys, ...Object.keys(future).filter(k => Number(future[k]) > 0), ...Object.keys(act.future_actuals || {})])].sort();
+  const planned = months.reduce<number>((a, b) => a + (Number(b) || 0), 0) + Object.values(future).reduce<number>((a, b) => a + (Number(b) || 0), 0);
   const scope = Number(act.scope_qty) || 0, atl = Number(act.actual_till_last_fy) || 0;
   const balance = scope - atl - planned;
-  const y = Number(fy.slice(0, 4));
-  const effectiveEnd = act.expected_finish && (!act.finish || act.expected_finish > act.finish) ? act.expected_finish : act.finish;
+  const eligibleFuture = calendarKeys.filter(k => k > fyEnd && (!act.start || k >= act.start.slice(0, 7)));
   const spread = () => {
-    const idx = allowed.map((ok, m) => (ok ? m : -1)).filter((m) => m >= 0);
-    const bal = Math.max(scope - atl, 0);
-    setMonths(MONTHS.map((_, m) => (idx.includes(m) ? Math.floor((bal / idx.length) * 100) / 100 : 0)));
+    const eligible = allowed.map((ok, m) => (ok ? m : -1)).filter(m => m >= 0);
+    const retained = Object.entries(future).filter(([k]) => !eligibleFuture.includes(k)).reduce((sum, [, v]) => sum + (Number(v) || 0), 0);
+    const count = eligible.length + eligibleFuture.length;
+    if (!count) return;
+    const amount = Math.floor(Math.max(scope - atl - retained, 0) / count * 100) / 100;
+    setMonths(current => current.map((value, m) => allowed[m] ? amount : value));
+    setFuture(current => ({ ...current, ...Object.fromEntries(eligibleFuture.map(k => [k, amount])) }));
   };
   return (
     <Dialog open onClose={onClose} maxWidth="md" fullWidth>
@@ -280,21 +298,26 @@ function MonthCard({ fy, act, editable, onApply, onClose }: { fy: string; act: A
       <DialogContent>
         <div className="pm-grid g-4" style={{ marginBottom: 12 }}>
           <Kpi label="Scope" value={`${num(scope)} ${act.uom}`} /><Kpi label="Actual till last FY" value={num(atl)} />
-          <Kpi label="Planned total (FY)" value={num(planned)} /><Kpi label="Balance" value={<span style={{ color: balance < -1e-9 ? "#b3261e" : undefined }}>{num(balance)}</span>} tone={balance < -1e-9 ? "red" : ""} />
+          <Kpi label="Planned total" value={num(planned)} /><Kpi label="Balance" value={<span style={{ color: balance < -1e-9 ? "#b3261e" : undefined }}>{num(balance)}</span>} tone={balance < -1e-9 ? "red" : ""} />
         </div>
         <div className="pm-month-grid">
           {MONTHS.map((m, i) => (
-            <label key={m} className={allowed[i] ? "" : "locked"}>{m}-{String(y + (i >= 9 ? 1 : 0)).slice(2)}
+            <label key={m} className={allowed[i] ? "" : "locked"}>{m}-{String(startYear + (i >= 9 ? 1 : 0)).slice(2)}
               <input type="number" min="0" step="0.01" value={months[i]} disabled={!editable || !allowed[i]} onChange={(e) => setMonths((x) => x.map((v, j) => (j === i ? e.target.value : v)))} />
               <small className="pm-muted">actual {num(act.actual_months?.[i] || 0)}</small>
             </label>))}
+          {futureKeys.map(key => { const inRange = eligibleFuture.includes(key); const [year, month] = key.split("-").map(Number); return (
+            <label key={key} className={inRange ? "" : "locked"}>{new Date(Date.UTC(year, month - 1, 1)).toLocaleString("en-IN", { month: "short", year: "2-digit", timeZone: "UTC" })}
+              <input type="number" min="0" step="0.01" value={future[key] ?? 0} disabled={!editable || !inRange} onChange={e => setFuture(old => ({ ...old, [key]: e.target.value }))} />
+              <small className="pm-muted">actual {num(act.future_actuals?.[key] || 0)}{!inRange ? " · retained" : ""}</small>
+            </label>); })}
         </div>
-        <p className="pm-small pm-muted">Planning is available from {fmtDate(act.start)} to {fmtDate(effectiveEnd)}. Select another financial year to plan its months. Allocation must stay within the available scope.</p>
+        <p className="pm-small pm-muted">Planning is available from {fmtDate(act.start)} to {fmtDate(effectiveEnd)}. Allocations beyond a shortened finish date are retained. Allocation must stay within the available scope.</p>
       </DialogContent>
       <DialogActions>
-        {editable && <Button onClick={spread} disabled={!allowed.some(Boolean)}>Spread balance evenly</Button>}
+        {editable && <Button onClick={spread} disabled={!allowed.some(Boolean) && !eligibleFuture.length}>Spread balance evenly</Button>}
         <Button onClick={onClose}>Close</Button>
-        {editable && <Button variant="contained" disabled={balance < -1e-9} onClick={() => onApply(months.map((x) => Number(x) || 0))}>Apply</Button>}
+        {editable && <Button variant="contained" disabled={balance < -1e-9} onClick={() => onApply(months.map((x) => Number(x) || 0), Object.fromEntries(Object.entries(future).map(([k, v]) => [k, Number(v) || 0])))}>Apply</Button>}
       </DialogActions>
     </Dialog>
   );

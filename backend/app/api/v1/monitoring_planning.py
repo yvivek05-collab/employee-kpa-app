@@ -9,7 +9,7 @@ from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from pydantic import Field
+from pydantic import Field, field_validator
 from sqlalchemy import select, func
 from app.api.v1.auth import ok
 from app.api.v1.monitoring import Access, access, get_pair, pairs_for, settings_of, fy_open_check, iso, require_monitorable
@@ -46,6 +46,20 @@ class ActivityIn(Input):
     finish: date | None = None
     expected_finish: date | None = None
     months: list[float] = Field(min_length=12, max_length=12)
+    future_months: dict[str, float] | None = None
+
+    @field_validator("future_months")
+    @classmethod
+    def check_future_months(cls, values):
+        import math, re
+        if values is None:
+            return values
+        if len(values) > 1200:
+            raise ValueError("Too many future months")
+        for key, value in values.items():
+            if not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", key) or not math.isfinite(value) or value < 0:
+                raise ValueError("Future months must be valid YYYY-MM values with non-negative quantities")
+        return values
 
 
 class PlanSaveIn(Input):
@@ -78,7 +92,7 @@ def act_dict(a: PmPlanActivity) -> dict:
     return {"id": a.id, "grp": a.grp, "name": a.name, "uom": a.uom, "scope_qty": f(a.scope_qty), "weight": f(a.weight),
             "actual_till_last_fy": f(a.actual_till_last_fy), "start": a.start, "finish": a.finish,
             "expected_finish": a.expected_finish, "sort": a.sort, "appendix_id": a.appendix_id,
-            "base_locked": a.base_locked, "lineage": a.lineage, "months": months_of(a)}
+            "base_locked": a.base_locked, "lineage": a.lineage, "months": months_of(a), "future_months": dict(a.future_months or {})}
 
 
 def load_activities(db, plan_id) -> list[dict]:
@@ -111,8 +125,8 @@ def issues_for(fy: str, acts: list[dict], committed: dict[str, float], strict: b
         if e and fin and e < fin:
             out.append(f"{label}: expected finish is before finish")
         allowed = allowed_months(fy, s, fin, e)
-        planned = sum(a["months"])
-        if any(q > 0 and not allowed[m] for m, q in enumerate(a["months"])):
+        planned = sum(a["months"]) + sum((a.get("future_months") or {}).values())
+        if strict and any(q > 0 and not allowed[m] for m, q in enumerate(a["months"])):
             out.append(f"{label}: quantities planned in months outside the activity period")
         if a["actual_till_last_fy"] + planned > a["scope_qty"] + 1e-9:
             out.append(f"{label}: actual till last FY + planned ({a['actual_till_last_fy'] + planned:g}) exceeds scope ({a['scope_qty']:g})")
@@ -137,11 +151,23 @@ def plan_payload(db, a: Access, plan: PmScurvePlan, p, pm) -> dict:
     stats = plan_stats(db, [plan.id], a.today)[plan.id]
     by_id = {x["id"]: x for x in stats["activities"]}
     committed = committed_actuals(db, plan)
+    future_actuals: dict[str, dict[str, float]] = {}
+    lineages = {x["lineage"] or x["id"] for x in acts}
+    if lineages:
+        lin = func.coalesce(PmPlanActivity.lineage, PmPlanActivity.id)
+        q = (select(lin, PmDprEntry.on_date, PmDprActual.qty)
+             .join(PmDprEntry, PmDprEntry.id == PmDprActual.entry_id)
+             .join(PmPlanActivity, PmPlanActivity.id == PmDprActual.activity_id)
+             .where(PmDprEntry.project_id == plan.project_id, PmDprEntry.on_date > R.fy_end(plan.fy), lin.in_(lineages)))
+        for lineage, on_date, qty in db.execute(q):
+            month = on_date.strftime("%Y-%m")
+            by_month = future_actuals.setdefault(lineage, {})
+            by_month[month] = round(by_month.get(month, 0.0) + f(qty), 4)
     issues = issues_for(plan.fy, acts, committed, strict=True)
     editable = a.can_on(p.id, "scurve", "edit") and (plan.status == "draft" or a.admin)
     for x in acts:
         s = by_id.get(x["id"], {})
-        x.update({"actual_months": s.get("actual_months", [0.0] * 12), "actual_fy": s.get("actual_fy", 0.0),
+        x.update({"future_actuals": future_actuals.get(x["lineage"] or x["id"], {}), "actual_months": s.get("actual_months", [0.0] * 12), "actual_fy": s.get("actual_fy", 0.0),
                   "cum_actual": s.get("cum_actual", 0.0), "pct_actual": s.get("pct_actual", 0.0),
                   "pct_planned": s.get("pct_planned", 0.0), "committed": committed.get(x["lineage"] or x["id"], 0.0),
                   "allowed": allowed_months(plan.fy, x["start"], x["finish"], x["expected_finish"]),
@@ -184,7 +210,8 @@ def new_activity(plan_id, s: dict, sort: int, base_locked=False) -> PmPlanActivi
                           weight=D(s["weight"]), actual_till_last_fy=D(s.get("atl", s.get("actual_till_last_fy", 0))),
                           start=s["start"], finish=s["finish"], expected_finish=s.get("expected_finish") or s.get("finish"), sort=sort,
                           appendix_id=s.get("appendix_id"), base_locked=base_locked, lineage=s.get("lineage") or aid,
-                          months=[round(float(x or 0), 4) for x in s.get("months", [0.0] * 12)])
+                          months=[round(float(x or 0), 4) for x in s.get("months", [0.0] * 12)],
+                          future_months=dict(s.get("future_months") or {}))
 
 
 @router.post("/projects/{pid}/scurve", status_code=201)
@@ -211,7 +238,7 @@ def create_plan(pid: str, body: PlanCreateIn, request: Request, a: Access = Depe
         else:  # fall back to the latest earlier plan's activity structure
             last = db.scalar(select(PmScurvePlan).where(PmScurvePlan.project_id == pid, PmScurvePlan.fy < body.fy)
                              .order_by(PmScurvePlan.fy.desc(), PmScurvePlan.active.desc(), PmScurvePlan.version.desc()).limit(1))
-            seeds = [{**x, "lineage": None, "expected_finish": None, "months": [0.0] * 12,
+            seeds = [{**x, "lineage": None, "expected_finish": None, "months": [0.0] * 12, "future_months": {},
                       "atl": round(prior.get(x["appendix_id"] or x["name"], 0.0), 3)} for x in (load_activities(db, last.id) if last else [])]
             source = "the latest earlier plan"
         for i, s in enumerate(seeds):
@@ -266,6 +293,21 @@ def save_draft(plan_id: str, body: PlanSaveIn, request: Request, a: Access = Dep
                 same = abs(float(ov or 0) - float(nv or 0)) < 1e-9 if isinstance(nv, float) else (ov or None) == (nv or None) or str(ov or "") == str(nv or "")
                 if not same:
                     raise HTTPException(403, f"Row {i + 1} ({old.name}): base fields of a copied plan are locked for non-admin users")
+        if d["future_months"] is None:
+            d["future_months"] = dict(old.future_months or {}) if old else {}
+        for month in d["future_months"]:
+            if month <= R.fy_end(plan.fy).strftime("%Y-%m"):
+                raise HTTPException(422, f"Row {i + 1}: future allocation {month} must be after the plan financial year")
+        old_future = dict(old.future_months or {}) if old else {}
+        current_allowed = allowed_months(plan.fy, d["start"], d["finish"], d["expected_finish"])
+        old_months = months_of(old) if old else [0.0] * 12
+        for month_index, quantity in enumerate(d["months"]):
+            if not current_allowed[month_index] and quantity > old_months[month_index] + 1e-9:
+                raise HTTPException(422, f"Row {i + 1}: cannot increase planning outside the activity period")
+        end = d["expected_finish"] or d["finish"]
+        for month, quantity in d["future_months"].items():
+            if quantity > float(old_future.get(month, 0)) and (not end or month > end.strftime("%Y-%m") or (d["start"] and month < d["start"].strftime("%Y-%m"))):
+                raise HTTPException(422, f"Row {i + 1}: {month} is outside the activity period")
         can_edit_expected = a.admin or bool(a.employee_id and a.employee_id == p.manager_id)
         previous_expected = (old.expected_finish or old.finish) if old else d["finish"]
         if not can_edit_expected and d["expected_finish"] != previous_expected:
@@ -297,6 +339,7 @@ def save_draft(plan_id: str, body: PlanSaveIn, request: Request, a: Access = Dep
         row.scope_qty, row.weight, row.actual_till_last_fy = D(x["scope_qty"]), D(x["weight"]), D(x["actual_till_last_fy"])
         row.start, row.finish, row.expected_finish, row.sort = x["start"], x["finish"], x["expected_finish"], i
         row.months = [round(float(q or 0), 4) for q in x["months"]]
+        row.future_months = {k: round(float(v), 4) for k, v in x["future_months"].items() if v}
     plan.updated_at = datetime.now(timezone.utc)
     db.flush()
     record(db, request, a.user, "monitoring.plan_saved", p, new={"fy": plan.fy, "plan": plan.name, "activities": len(acts)})

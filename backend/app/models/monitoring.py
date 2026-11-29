@@ -291,6 +291,7 @@ class PmPlanActivity(Identity, Base):
     base_locked: Mapped[bool] = mapped_column(Boolean, default=False)
     lineage: Mapped[str | None] = mapped_column(String(36))  # the same activity across revisions
     months: Mapped[list] = mapped_column(JSON, default=list)  # 12 planned quantities, April … March
+    future_months: Mapped[dict] = mapped_column(JSON, default=dict, server_default="{}")
 
 
 class PmDprEntry(Identity, Base):
