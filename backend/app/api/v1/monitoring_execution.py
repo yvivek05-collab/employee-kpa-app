@@ -280,10 +280,44 @@ def export_contract_section(pid: str, section: Literal["contract", "appendix", "
         doc.add_paragraph(f"{project['code']} - {project['name']}")
         if section == "appendix":
             doc.add_paragraph(f"Contract effective date: {data['defaults']['start'] or 'Not set'}")
-        for index, row in enumerate(rows, 1):
-            doc.add_heading(f"{index}. {row[0] or 'Record'}", level=2)
-            for label, value in zip(titles, row):
-                doc.add_paragraph(f"{label}: {value if value is not None and value != '' else '-'}")
+        if section == "appendix" and rows:
+            from docx.enum.section import WD_ORIENT
+            from docx.shared import Cm, Pt
+            from docx.oxml import OxmlElement
+            from docx.oxml.ns import qn
+            page = doc.sections[0]
+            page.orientation = WD_ORIENT.LANDSCAPE
+            page.page_width, page.page_height = Cm(29.7), Cm(21)
+            page.left_margin = page.right_margin = Cm(1.3)
+            table = doc.add_table(rows=1, cols=len(titles))
+            table.style = "Table Grid"
+            table.autofit = False
+            widths = [Cm(x) for x in (3.5, 6.2, 2.8, 2.8, 3.4, 3.4, 2.5)]
+            for col, width in zip(table.columns, widths):
+                col.width = width
+            for cell, heading, width in zip(table.rows[0].cells, titles, widths):
+                cell.width = width
+                cell.text = heading
+                for run in cell.paragraphs[0].runs:
+                    run.bold = True
+            header = OxmlElement("w:tblHeader")
+            header.set(qn("w:val"), "true")
+            table.rows[0]._tr.get_or_add_trPr().append(header)
+            for row in rows:
+                cells = table.add_row().cells
+                for cell, value, width in zip(cells, row, widths):
+                    cell.width = width
+                    cell.text = str(value) if value is not None and value != "" else "-"
+            for table_row in table.rows:
+                for cell in table_row.cells:
+                    for paragraph in cell.paragraphs:
+                        for run in paragraph.runs:
+                            run.font.size = Pt(8)
+        else:
+            for index, row in enumerate(rows, 1):
+                doc.add_heading(f"{index}. {row[0] or 'Record'}", level=2)
+                for label, value in zip(titles, row):
+                    doc.add_paragraph(f"{label}: {value if value is not None and value != '' else '-'}")
         if not rows:
             doc.add_paragraph("No records available.")
         doc.save(output)
@@ -296,15 +330,31 @@ def export_contract_section(pid: str, section: Literal["contract", "appendix", "
         story = [Paragraph(escape(title), styles["Title"]), Paragraph(escape(f"{project['code']} - {project['name']}"), styles["Normal"]), Spacer(1, 12)]
         if section == "appendix":
             story.append(Paragraph(escape(f"Contract effective date: {data['defaults']['start'] or 'Not set'}"), styles["Normal"]))
-        for index, row in enumerate(rows, 1):
-            story.append(Paragraph(escape(f"{index}. {row[0] or 'Record'}"), styles["Heading2"]))
-            for label, value in zip(titles, row):
-                text = str(value) if value is not None and value != "" else "-"
-                story.append(Paragraph(f"<b>{escape(label)}:</b> {escape(text)}", styles["Normal"]))
-            story.append(Spacer(1, 10))
-        if not rows:
-            story.append(Paragraph("No records available.", styles["Normal"]))
-        SimpleDocTemplate(output).build(story)
+        if section == "appendix" and rows:
+            from reportlab.lib import colors
+            from reportlab.lib.enums import TA_LEFT
+            from reportlab.lib.pagesizes import A4, landscape
+            from reportlab.lib.styles import ParagraphStyle
+            from reportlab.lib.units import mm
+            from reportlab.platypus import LongTable, TableStyle
+            cell_style = ParagraphStyle("AppendixCell", parent=styles["Normal"], fontSize=7.5, leading=9.5, alignment=TA_LEFT, wordWrap="CJK")
+            heading_style = ParagraphStyle("AppendixHeader", parent=cell_style, fontName="Helvetica-Bold", textColor=colors.white)
+            header = [Paragraph(escape(str(v)), heading_style) for v in titles]
+            body = [[Paragraph(escape(str(v) if v is not None and v != "" else "-").replace("\n", "<br/>"), cell_style) for v in row] for row in rows]
+            table = LongTable([header] + body, colWidths=[34*mm, 61*mm, 27*mm, 27*mm, 32*mm, 32*mm, 28*mm], repeatRows=1, hAlign="LEFT")
+            table.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#173e6b")), ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#b7c4d2")), ("VALIGN", (0, 0), (-1, -1), "TOP"), ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#f3f6f9")]), ("LEFTPADDING", (0, 0), (-1, -1), 4), ("RIGHTPADDING", (0, 0), (-1, -1), 4), ("TOPPADDING", (0, 0), (-1, -1), 5), ("BOTTOMPADDING", (0, 0), (-1, -1), 5)]))
+            story.extend([Spacer(1, 10), table])
+            SimpleDocTemplate(output, pagesize=landscape(A4), leftMargin=14*mm, rightMargin=14*mm, topMargin=14*mm, bottomMargin=14*mm).build(story)
+        else:
+            for index, row in enumerate(rows, 1):
+                story.append(Paragraph(escape(f"{index}. {row[0] or 'Record'}"), styles["Heading2"]))
+                for label, value in zip(titles, row):
+                    text = str(value) if value is not None and value != "" else "-"
+                    story.append(Paragraph(f"<b>{escape(label)}:</b> {escape(text)}", styles["Normal"]))
+                story.append(Spacer(1, 10))
+            if not rows:
+                story.append(Paragraph("No records available.", styles["Normal"]))
+            SimpleDocTemplate(output).build(story)
         media = "application/pdf"
     output.seek(0)
     return StreamingResponse(output, media_type=media, headers={"Content-Disposition": f'attachment; filename="{section}.{format}"'})
