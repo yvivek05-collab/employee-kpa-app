@@ -199,6 +199,7 @@ class PmAppendixActivity(Identity, Base):
     finish: Mapped[date | None] = mapped_column(Date)
     start_month: Mapped[Decimal | None] = mapped_column(Numeric(7, 3))
     finish_month: Mapped[Decimal | None] = mapped_column(Numeric(7, 3))
+    indent_level: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     sort: Mapped[int] = mapped_column(Integer, default=0)
 
 

@@ -229,11 +229,11 @@ def create_plan(pid: str, body: PlanCreateIn, request: Request, a: Access = Depe
         prior = prior_progress(db, a, pid, body.fy)
         appendix = list(db.scalars(select(PmAppendixActivity).where(PmAppendixActivity.project_id == pid).order_by(PmAppendixActivity.sort)))
         if appendix:
-            from app.api.v1.monitoring_execution import appendix_schedule_date
+            from app.api.v1.monitoring_execution import appendix_hierarchy, appendix_model_rows
+            calculated, _, _ = appendix_hierarchy(appendix_model_rows(appendix), p.start_date, pm.appendix_month_origin, strict_dates=False)
             seeds = [{"grp": x.grp, "name": x.name, "uom": x.uom, "scope_qty": f(x.scope_qty), "weight": f(x.weight),
-                      "start": appendix_schedule_date(p.start_date, x.start_month, origin=pm.appendix_month_origin) if p.start_date and x.start_month is not None else x.start,
-                      "finish": appendix_schedule_date(p.start_date, x.finish_month, True, pm.appendix_month_origin) if p.start_date and x.finish_month is not None else x.finish,
-                      "appendix_id": x.id, "atl": round(prior.get(x.id, prior.get(x.name, 0.0)), 3)} for x in appendix]
+                      "start": x.start, "finish": x.finish,
+                      "appendix_id": x.id, "atl": round(prior.get(x.id, prior.get(x.name, 0.0)), 3)} for x in calculated]
             source = "Appendix-2"
         else:  # fall back to the latest earlier plan's activity structure
             last = db.scalar(select(PmScurvePlan).where(PmScurvePlan.project_id == pid, PmScurvePlan.fy < body.fy)
@@ -408,6 +408,8 @@ def sync_from_appendix(plan_id: str, request: Request, a: Access = Depends(acces
     appendix = list(db.scalars(select(PmAppendixActivity).where(PmAppendixActivity.project_id == p.id).order_by(PmAppendixActivity.sort)))
     if not appendix:
         raise HTTPException(409, "No Appendix-II activities are recorded for this project (Contract Details & Appendix-2)")
+    from app.api.v1.monitoring_execution import appendix_hierarchy, appendix_model_rows
+    appendix, _, _ = appendix_hierarchy(appendix_model_rows(appendix), p.start_date, pm.appendix_month_origin, strict_dates=False)
     current = list(db.scalars(select(PmPlanActivity).where(PmPlanActivity.plan_id == plan_id).order_by(PmPlanActivity.sort)))
     by_app = {x.appendix_id: x for x in current if x.appendix_id}
     updated = added = 0

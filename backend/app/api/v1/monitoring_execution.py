@@ -42,6 +42,7 @@ class ContractIn(Input):
 class AppendixRow(Input):
     id: str | None = None
     contract_id: str | None = None
+    indent_level: int | None = Field(default=None, ge=0, le=5)
     grp: str = Field(default="", max_length=120)
     name: str = Field(min_length=1, max_length=160)
     uom: str = Field(default="", max_length=30)
@@ -76,12 +77,74 @@ def appendix_schedule_date(effective: date, month: Decimal, finish: bool = False
     return base + timedelta(days=days - (1 if finish else 0))
 
 
+def appendix_hierarchy(rows: list[AppendixRow], effective: date | None, origin: int, *, choose_origin: bool = False, strict_dates: bool = True):
+    """Return copied rows with parent bounds calculated from direct children, deepest first."""
+    items = [row.model_copy(deep=True) for row in rows]
+    children: list[list[int]] = [[] for _ in items]
+    stack: list[int] = []
+    for index, row in enumerate(items):
+        level = row.indent_level or 0
+        if (index == 0 and level != 0) or (index > 0 and level > (items[index - 1].indent_level or 0) + 1):
+            raise HTTPException(422, f"Row {index + 1}: an indented activity must follow its parent")
+        while stack and (items[stack[-1]].indent_level or 0) >= level:
+            stack.pop()
+        if level and not stack:
+            raise HTTPException(422, f"Row {index + 1}: parent activity is missing")
+        if stack:
+            children[stack[-1]].append(index)
+        stack.append(index)
+    # Derive months first so a top-level parent can establish zero/one numbering.
+    for index in reversed(range(len(items))):
+        if not children[index]:
+            continue
+        subs = [items[i] for i in children[index]]
+        child_starts = [r.start for r in subs if r.start is not None]
+        child_ends = [r.finish for r in subs if r.finish is not None]
+        items[index].start = min(child_starts) if child_starts else None
+        items[index].finish = max(child_ends) if child_ends else None
+        starts = [r.start_month for r in subs if r.start_month is not None]
+        ends = [r.finish_month for r in subs if r.finish_month is not None]
+        items[index].start_month = min(starts) if starts and not any(r.start and r.start_month is None for r in subs) else None
+        items[index].finish_month = max(ends) if ends and not any(r.finish and r.finish_month is None for r in subs) else None
+    first = items[0].start_month if items else None
+    if choose_origin and first in (Decimal(0), Decimal(1)):
+        origin = int(first)
+    for index in reversed(range(len(items))):
+        row = items[index]
+        if children[index]:
+            subs = [items[i] for i in children[index]]
+            starts = [r.start for r in subs if r.start is not None]
+            ends = [r.finish for r in subs if r.finish is not None]
+            row.start, row.finish = (min(starts) if starts else None), (max(ends) if ends else None)
+        else:
+            if any(value is not None and value < origin for value in (row.start_month, row.finish_month)):
+                raise HTTPException(422, f"Row {index + 1}: month must be at least {origin} for the selected numbering")
+            if strict_dates and (row.start_month is not None or row.finish_month is not None) and not effective:
+                raise HTTPException(422, "Set the contract effective date in Project MM first")
+            if row.start_month is not None and row.finish_month is not None and row.finish_month < row.start_month:
+                raise HTTPException(422, f"Row {index + 1}: finish month must not be before start month")
+            if row.start_month is not None and effective:
+                row.start = appendix_schedule_date(effective, row.start_month, origin=origin)
+            if row.finish_month is not None and effective:
+                row.finish = appendix_schedule_date(effective, row.finish_month, True, origin)
+        if row.start and row.finish and row.finish < row.start:
+            raise HTTPException(422, f"Row {index + 1} ({row.name}): finish is before start")
+    return items, origin, children
+
+
+def appendix_model_rows(records):
+    return [AppendixRow(id=r.id, contract_id=r.contract_id, indent_level=r.indent_level, grp=r.grp, name=r.name,
+                        uom=r.uom, scope_qty=F(r.scope_qty) or 0, weight=F(r.weight) or 0,
+                        start_month=r.start_month, finish_month=r.finish_month, start=r.start, finish=r.finish) for r in records]
+
+
 def contracts_view(db, a: Access, pid) -> dict:
     p, pm = get_pair(db, a, pid)
     st = settings_of(db, a.user.organization_id)
     locked = st.appendix_lock_after_publish and has_published_plan(db, pid)
     contracts = db.scalars(select(PmContract).where(PmContract.project_id == pid).order_by(PmContract.award_date, PmContract.contract_no))
-    appendix = db.scalars(select(PmAppendixActivity).where(PmAppendixActivity.project_id == pid).order_by(PmAppendixActivity.sort))
+    records = list(db.scalars(select(PmAppendixActivity).where(PmAppendixActivity.project_id == pid).order_by(PmAppendixActivity.sort)))
+    appendix, _, _ = appendix_hierarchy(appendix_model_rows(records), p.start_date, pm.appendix_month_origin, strict_dates=False)
     from app.api.v1.project_contract import completion
     finish = completion(p.start_date, p.schedule_count, p.schedule_unit) if p.start_date and p.schedule_count and p.schedule_unit else None
     gross = float((p.base_value + p.input_tax) / Decimal("10000000")) if p.base_value is not None and p.input_tax is not None else None
@@ -90,8 +153,8 @@ def contracts_view(db, a: Access, pid) -> dict:
         "project": {"id": pid, "code": pm.project_no, "name": p.name},
         "appendix_month_origin": pm.appendix_month_origin,
         "contracts": [contract_json(c) for c in contracts],
-        "appendix": [{"id": r.id, "contract_id": r.contract_id, "grp": r.grp, "name": r.name, "uom": r.uom, "scope_qty": F(r.scope_qty),
-                      "weight": F(r.weight), "start": iso(appendix_schedule_date(p.start_date, r.start_month, origin=pm.appendix_month_origin) if p.start_date and r.start_month is not None else r.start), "finish": iso(appendix_schedule_date(p.start_date, r.finish_month, True, pm.appendix_month_origin) if p.start_date and r.finish_month is not None else r.finish), "start_month": F(r.start_month), "finish_month": F(r.finish_month)} for r in appendix],
+        "appendix": [{"id": r.id, "contract_id": r.contract_id, "indent_level": r.indent_level or 0, "grp": r.grp, "name": r.name, "uom": r.uom, "scope_qty": F(r.scope_qty),
+                      "weight": F(r.weight), "start": iso(r.start), "finish": iso(r.finish), "start_month": F(r.start_month), "finish_month": F(r.finish_month)} for r in appendix],
         "appendixLocked": bool(locked) and not a.admin,
         "canEdit": a.can_on(pid, "contracts", "edit"), "canCreate": a.can_on(pid, "contracts", "create"),
         "canDelete": a.can_on(pid, "contracts", "delete"),
@@ -167,37 +230,36 @@ def save_appendix(pid: str, body: AppendixIn, request: Request, a: Access = Depe
     if st.appendix_lock_after_publish and has_published_plan(db, pid) and not a.admin:
         raise HTTPException(403, "Appendix-2 is locked because an S-Curve plan has been published (Admin override only)")
     contracts = set(db.scalars(select(PmContract.id).where(PmContract.project_id == pid)))
-    first_start = body.rows[0].start_month if body.rows else None
-    month_origin = int(first_start) if first_start in (Decimal(0), Decimal(1)) else pm.appendix_month_origin
-    for i, r in enumerate(body.rows, start=1):
-        if any(value is not None and value < month_origin for value in (r.start_month, r.finish_month)):
-            raise HTTPException(422, f"Row {i}: month must be at least {month_origin} for the selected numbering")
-        if (r.start_month is not None or r.finish_month is not None) and not p.start_date:
-            raise HTTPException(422, "Set the contract effective date in Project MM first")
-        if r.start_month is not None and r.finish_month is not None and r.finish_month < r.start_month:
-            raise HTTPException(422, f"Row {i}: finish month must not be before start month")
-        if r.start_month is not None:
-            r.start = appendix_schedule_date(p.start_date, r.start_month, origin=month_origin)
-        if r.finish_month is not None:
-            r.finish = appendix_schedule_date(p.start_date, r.finish_month, True, month_origin)
-        if r.start and r.finish and r.finish < r.start:
-            raise HTTPException(422, f"Row {i} ({r.name}): finish is before start")
-        if r.contract_id and r.contract_id not in contracts:
-            raise HTTPException(422, f"Row {i} ({r.name}): unknown contract")
-    pm.appendix_month_origin = month_origin
     existing = {x.id: x for x in db.scalars(select(PmAppendixActivity).where(PmAppendixActivity.project_id == pid))}
-    keep = {r.id for r in body.rows if r.id}
+    rows = []
+    seen_ids = set()
+    for i, raw in enumerate(body.rows, start=1):
+        if raw.id and raw.id not in existing:
+            raise HTTPException(422, f"Row {i}: activity does not belong to this project")
+        if raw.id and raw.id in seen_ids:
+            raise HTTPException(422, f"Row {i}: duplicate activity")
+        if raw.id:
+            seen_ids.add(raw.id)
+        if raw.contract_id and raw.contract_id not in contracts:
+            raise HTTPException(422, f"Row {i} ({raw.name}): unknown contract")
+        row = raw.model_copy(deep=True)
+        if row.indent_level is None:
+            row.indent_level = existing[row.id].indent_level if row.id else 0
+        rows.append(row)
+    rows, month_origin, _ = appendix_hierarchy(rows, p.start_date, pm.appendix_month_origin, choose_origin=True)
+    pm.appendix_month_origin = month_origin
+    keep = {r.id for r in rows if r.id}
     for rid, row in existing.items():
         if rid not in keep:
             db.delete(row)
-    for i, r in enumerate(body.rows):
+    for i, r in enumerate(rows):
         row = existing.get(r.id) if r.id else None
         if not row:
             row = PmAppendixActivity(project_id=pid)
             db.add(row)
         row.contract_id, row.grp, row.name, row.uom = r.contract_id, r.grp.strip(), r.name.strip(), r.uom.strip()
         row.scope_qty, row.weight, row.start, row.finish, row.sort = D(r.scope_qty), D(r.weight), r.start, r.finish, i
-        row.start_month, row.finish_month = r.start_month, r.finish_month
+        row.start_month, row.finish_month, row.indent_level = r.start_month, r.finish_month, r.indent_level or 0
     db.flush()
     record(db, request, a.user, "monitoring.appendix_saved", p, new={"activities": len(body.rows), "month_origin": month_origin})
     return ok(contracts_view(db, a, pid), "Appendix-2 saved")
@@ -270,7 +332,7 @@ def export_contract_section(pid: str, section: Literal["contract", "appendix", "
             title = "Appendix-2 Activities and Dates"
             titles = ("Group", "Activity", "Schedule start month", "Schedule finish month", "Schedule start date", "Schedule finish date", "Contract")
             contract_names = {c["id"]: c["contract_no"] for c in data["contracts"]}
-            rows = [[r["grp"], r["name"], r["start_month"], r["finish_month"], r["start"], r["finish"], contract_names.get(r["contract_id"], "")] for r in data["appendix"]]
+            rows = [[r["grp"], "-- " * r["indent_level"] + r["name"], r["start_month"], r["finish_month"], r["start"], r["finish"], contract_names.get(r["contract_id"], "")] for r in data["appendix"]]
     project = data["project"]
     output = BytesIO()
     if format == "docx":
