@@ -17,12 +17,22 @@ def test_nested_parents_take_child_bounds_and_zero_origin():
     effective = date(2024, 10, 4)
     source = [item('Parent', 0, 9, 9), item('Child', 1, 2, 10), item('Sub-parent', 1), item('Grandchild', 2, 0, Decimal('5.5'))]
     result, origin, children = appendix_hierarchy(source, effective, 1, choose_origin=True)
-    assert origin == 0 and children == [[1, 2], [], [3], []]
+    assert origin == 1 and children == [[1, 2], [], [3], []]
     assert result[0].start_month == 0 and result[0].finish_month == 10
     assert result[0].start == effective
     assert result[0].finish == appendix_schedule_date(effective, Decimal(10), True, 0)
     assert result[2].start == result[3].start and result[2].finish == result[3].finish
     assert source[0].start_month == 9
+
+
+def test_zero_and_one_start_have_identical_dates_without_changing_finish():
+    effective = date(2024, 10, 4)
+    for finish in (Decimal('6'), Decimal('17.5')):
+        zero, _, _ = appendix_hierarchy([item('Activity', 0, 0, finish)], effective, 0, choose_origin=True)
+        one, _, _ = appendix_hierarchy([item('Activity', 0, 1, finish)], effective, 1, choose_origin=True)
+        assert zero[0].start == one[0].start == effective
+        assert zero[0].finish == one[0].finish == appendix_schedule_date(effective, finish, True, 1)
+    assert appendix_schedule_date(effective, Decimal('6'), True, 0) == date(2025, 4, 3)
 
 
 def test_parent_includes_legacy_dates_without_a_month_number():

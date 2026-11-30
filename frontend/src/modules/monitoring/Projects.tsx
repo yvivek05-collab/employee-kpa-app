@@ -213,11 +213,12 @@ function ContractDialog({ c, effectiveDate, onClose, onSave }: { c: Partial<Cont
   );
 }
 
-function appendixDate(effective: string | null | undefined, month: number | string | null | undefined, finish: boolean, origin: 0 | 1): string | null {
+function appendixDate(effective: string | null | undefined, month: number | string | null | undefined, finish: boolean, _origin: 0 | 1): string | null {
   if (month === "" || month == null) return null;
   const raw = Number(month);
-  if (!effective || !Number.isFinite(raw) || raw < origin || raw > 1200) return null;
-  const n = raw + 1 - origin;
+  if (!effective || !Number.isFinite(raw) || raw < 0 || raw > 1200) return null;
+  if (raw === 0) return effective;
+  const n = raw;
   const [year, m, day] = effective.split("-").map(Number);
   const whole = Math.floor(n), fraction = n - whole;
   const offset = finish && fraction === 0 ? whole : whole - 1;
@@ -249,7 +250,7 @@ function appendixPreviousSibling(rows: Appendix[], index: number): number {
   return previous >= 0 && appendixLevel(rows[previous]) === level ? previous : -1;
 }
 
-function calculateAppendix(rows: Appendix[], effective: string | null | undefined, savedOrigin: 0 | 1) {
+function calculateAppendix(rows: Appendix[], effective: string | null | undefined, _savedOrigin: 0 | 1) {
   const result = rows.map(row => ({ ...row }));
   const children = result.map(() => [] as number[]);
   const stack: number[] = [];
@@ -270,8 +271,7 @@ function calculateAppendix(rows: Appendix[], effective: string | null | undefine
     result[i].start_month = starts.length && !direct.some(r => r.start && !hasAppendixMonth(r.start_month)) ? Math.min(...starts) : null;
     result[i].finish_month = finishes.length && !direct.some(r => r.finish && !hasAppendixMonth(r.finish_month)) ? Math.max(...finishes) : null;
   }
-  const first = result[0]?.start_month;
-  const origin: 0 | 1 = hasAppendixMonth(first) && (Number(first) === 0 || Number(first) === 1) ? Number(first) as 0 | 1 : savedOrigin;
+  const origin: 0 | 1 = 1;
   for (let i = result.length - 1; i >= 0; i--) {
     if (children[i].length) {
       const direct = children[i].map(index => result[index]);
@@ -355,7 +355,7 @@ function AppendixEditor({ pid, data }: { pid: string; data: ContractsData }) {
     setDirty(false); return r;
   });
   return (
-    <Card title="Appendix-2 activities and dates" sub={`Contract effective date: ${fmtDate(data.defaults.start || null)} · Month ${monthOrigin} starts on this date · Parent dates are derived from children${data.appendixLocked ? " · locked (a plan is published)" : ""}`}
+    <Card title="Appendix-2 activities and dates" sub={`Contract effective date: ${fmtDate(data.defaults.start || null)} · Start month 0 or 1 means the effective date · Parent dates are derived from children${data.appendixLocked ? " · locked (a plan is published)" : ""}`}
       actions={<><Button size="small" onClick={exportAppendix}>Export CSV</Button>{editable && <><Button size="small" onClick={() => { setDirty(true); setRows((r) => [...r, { id: null, indent_level: 0, grp: "", name: "", uom: "", scope_qty: 0, weight: 0, start: "", finish: "", contract_id: data.contracts[0]?.id || null }]); }}>＋ Activity</Button>
         <Button size="small" variant="contained" onClick={save} disabled={!dirty}>Save Appendix-2</Button></>}</>}>
       <Msg m={msg} onClose={() => setMsg(null)} />

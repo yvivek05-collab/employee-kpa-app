@@ -67,7 +67,11 @@ def contract_json(c: PmContract) -> dict:
 def appendix_schedule_date(effective: date, month: Decimal, finish: bool = False, origin: int = 1) -> date:
     """Month 1 begins on the effective date; fractional months use that contract month's length."""
     from app.api.v1.project_contract import completion
-    value = Decimal(str(month)) + (1 - origin)
+    # Zero and one are both accepted for the contract's first month.  The
+    # start value must never change the interpretation of any finish month.
+    value = Decimal(str(month))
+    if not value:
+        return effective
     whole = int(value)
     fraction = value - whole
     offset = whole if finish and not fraction else whole - 1
@@ -106,9 +110,9 @@ def appendix_hierarchy(rows: list[AppendixRow], effective: date | None, origin: 
         ends = [r.finish_month for r in subs if r.finish_month is not None]
         items[index].start_month = min(starts) if starts and not any(r.start and r.start_month is None for r in subs) else None
         items[index].finish_month = max(ends) if ends and not any(r.finish and r.finish_month is None for r in subs) else None
-    first = items[0].start_month if items else None
-    if choose_origin and first in (Decimal(0), Decimal(1)):
-        origin = int(first)
+    # Keep the legacy argument and stored field for compatibility, but use one
+    # consistent numbering scheme regardless of the first activity's input.
+    origin = 1
     for index in reversed(range(len(items))):
         row = items[index]
         if children[index]:
@@ -117,8 +121,6 @@ def appendix_hierarchy(rows: list[AppendixRow], effective: date | None, origin: 
             ends = [r.finish for r in subs if r.finish is not None]
             row.start, row.finish = (min(starts) if starts else None), (max(ends) if ends else None)
         else:
-            if any(value is not None and value < origin for value in (row.start_month, row.finish_month)):
-                raise HTTPException(422, f"Row {index + 1}: month must be at least {origin} for the selected numbering")
             if strict_dates and (row.start_month is not None or row.finish_month is not None) and not effective:
                 raise HTTPException(422, "Set the contract effective date in Project MM first")
             if row.start_month is not None and row.finish_month is not None and row.finish_month < row.start_month:
