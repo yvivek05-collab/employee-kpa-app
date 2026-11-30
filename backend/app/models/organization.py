@@ -109,6 +109,7 @@ class Employee(Tracked, Base):
     )
     organization_id: Mapped[str] = mapped_column(ForeignKey("organizations.id"))
     employee_number: Mapped[str] = mapped_column(String(40))
+    employee_type: Mapped[str] = mapped_column(String(24), default="Regular Employee", server_default="Regular Employee")
     designation_changed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     plant_employee_id: Mapped[str | None] = mapped_column(String(40))
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

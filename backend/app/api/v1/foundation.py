@@ -31,6 +31,24 @@ from app.api.v1.auth import ok
 router = APIRouter(tags=["Foundation"])
 
 
+@router.put("/employees/{key}/classification")
+def classify_employee(key: str, employee_type: Literal["Regular Employee", "Executing Agency", "Support Team"],
+                      request: Request, user=Depends(require("admin.users", True)),
+                      db: Session = Depends(get_db, scope="function")):
+    from fastapi import HTTPException
+    from app.services.audit import record
+    employee = db.scalar(select(Employee).where(Employee.id == key,
+        Employee.organization_id == user.organization_id, Employee.deleted_at.is_(None)).with_for_update())
+    if not employee:
+        raise HTTPException(404, "Employee not found")
+    previous = employee.employee_type
+    employee.employee_type = employee_type
+    record(db, request, user, "employee.classification_changed", employee,
+           old={"employee_type": previous}, new={"employee_type": employee_type})
+    db.flush()
+    return ok({"id": employee.id, "employee_type": employee_type})
+
+
 def paging(
     page_number: int = Query(1, alias="page", ge=1),
     page_size: int = Query(20, ge=1, le=100),
