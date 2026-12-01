@@ -67,7 +67,7 @@ export function UnderTendering() {
 export function OngoingProjects() {
   const { can, me } = usePmMe();
   const [adding, setAdding] = useState(false), [note, setNote] = useState("");
-  const { data: projects = [], isLoading } = useProjects();
+  const { data: projects = [], isLoading, isError } = useProjects();
   const [params, setParams] = useSearchParams();
   const nav = useNavigate();
   const tab = params.get("tab") === "plant" ? "plant" : "corporate";
@@ -94,12 +94,12 @@ export function OngoingProjects() {
         <div className="pm-action-bar">
           <span>{sel ? <>Selected: <b className="pm-code">{sel.code}</b> {sel.name}</> : <span className="pm-muted">No project selected – click a row</span>}</span>
           <span className="pm-actions">
-            {tab === "corporate" ? <>
-              {btn("Contract Details & Appendix-2", "/monitoring/contract", "contracts:view", true)}
-              {btn("S-Curve Planning", "/monitoring/scurve", "scurve:view")}
-              {btn("Corporate AMR Master", "/monitoring/corporate-amr", "corporate_amr:view")}
+            {btn("Contract Details & Appendix-2", "/monitoring/contract", "contracts:view", true)}
               {can("dpr:view") && <span title={!sel ? "Select a project first" : !sel.hasActivePlan ? "No active published S-Curve plan for this financial year – publish the plan first" : ""}>
                 <Button size="small" variant="contained" color="secondary" disabled={!sel || !sel.hasActivePlan} onClick={() => sel && nav(`/monitoring/dpr?id=${sel.id}`)}>DPR</Button></span>}
+            {tab === "corporate" ? <>
+              {btn("S-Curve Planning", "/monitoring/scurve", "scurve:view")}
+              {btn("Corporate AMR Master", "/monitoring/corporate-amr", "corporate_amr:view")}
             </> : <>
               {btn("Plant Level AMR Master", "/monitoring/plant-master", "plant_amr_master:view")}
               {btn("Open Plant Level AMR Window", "/monitoring/plant-scheme", "plant_amr_scheme:view", true)}
@@ -108,7 +108,7 @@ export function OngoingProjects() {
         </div>
       </Card>
       <Card title={`${cat} – ongoing projects`} sub={tab === "corporate" ? "Click to select · double-click to open Contract Details" : "Click to select"}>
-        {isLoading ? <CircularProgress size={24} /> : (
+        {isError ? <Alert severity="error">Could not load your projects. Refresh the page or ask your administrator to check Project Monitoring access.</Alert> : isLoading ? <CircularProgress size={24} /> : (
           <div className="pm-table-wrap"><table className="pm-table">
             <thead><tr><th>Project</th><th>Sch. / Expected</th><th>Progress</th><th>Status</th><th>FY Status</th><th>S-Curve</th></tr></thead>
             <tbody>{list.map((p) => (
@@ -121,7 +121,7 @@ export function OngoingProjects() {
                 <td><StatusBadge s={p.status} /></td><td><FyBadge fy={p.fyClass} /></td>
                 <td>{p.hasActivePlan ? <Pill tone="green">Active plan</Pill> : <Pill tone="amber">No active plan</Pill>}</td>
               </tr>))}</tbody>
-          </table>{!list.length && <Empty>No ongoing {cat} projects</Empty>}</div>
+          </table>{!list.length && <Empty>{projects.length ? `No visible ${cat} project is both ongoing and released for monitoring.` : "No projects are visible to this login. Ask your administrator to check the linked employee and assignment effective dates."}</Empty>}</div>
         )}
       </Card>
     </div>
