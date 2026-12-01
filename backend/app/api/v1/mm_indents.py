@@ -20,6 +20,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import Response
 from pydantic import Field
 from sqlalchemy import select, func
+from app.services.department_directory import department_choices
 from app.api.v1.auth import ok
 from app.api.v1.mm import MmAccess, mm_access, user_names, local_stamp, stamp_text, now, DateNote, ArchiveIn
 from app.db.session import get_db
@@ -148,7 +149,7 @@ def listing(archived: bool = False, q: str | None = Query(None, max_length=100),
     unmapped = sorted(set(db.scalars(select(MmIndent.do_code).where(MmIndent.organization_id == a.org, MmIndent.dealing_officer_id.is_(None),
                                                                     MmIndent.do_code.is_not(None))))) if a.admin else []
     return ok({"rows": out, "unmappedCodes": unmapped, "officers": [{"id": i, "name": n} for i, n in officers],
-               "departments": sorted({x["indenting_department"] for x in out if x["indenting_department"]}),
+               "departments": list(dict.fromkeys(row["name"] for row in department_choices(db, a.org))),
                "canCreate": a.has("mm.atr.create"), "admin": a.admin, "shown": SHOWN_UPDATES})
 
 

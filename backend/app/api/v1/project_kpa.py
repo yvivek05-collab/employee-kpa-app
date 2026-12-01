@@ -20,6 +20,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import Field
 from sqlalchemy import or_, select
 
+from app.services.department_directory import department_choices
 from app.api.v1.auth import ok
 from app.api.v1.kpa_targets import can_edit, can_view
 from app.core.permissions import current_user
@@ -294,7 +295,7 @@ def consolidated(request: Request, cycle_id: str, user=Depends(viewer), db=Depen
                      "status": "No role", "sheet_annual": sheet_annual(k.id), "note": "Give the KPA a role in the KPA Library", "ref": None})
     rows.sort(key=lambda r: (r["kpa_code"], r["type"], r["role_name"], r["project_name"]))
     return ok({"cycle": {"id": cycle.id, "name": cycle.name}, "rows": rows,
-               "departments": sorted(({"id": i, "name": n} for i, n in depts.items() if any(r["department_id"] == i for r in rows)), key=lambda d: d["name"]),
+               "departments": department_choices(db, org),
                "can_edit": can_edit(user), **rights(db, user)})
 
 

@@ -16,6 +16,7 @@ from decimal import Decimal
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import Field, field_validator
 from sqlalchemy import select, func, or_
+from app.services.department_directory import department_choices
 from app.api.v1.auth import ok
 from app.core.permissions import current_user, scopes
 from app.db.session import get_db
@@ -530,9 +531,7 @@ def me(a: Access = Depends(access), db=Depends(get_db, scope="function")):
 @router.get("/lookups")
 def lookups(a: Access = Depends(access), db=Depends(get_db, scope="function")):
     org = a.user.organization_id
-    depts = [{"id": n.id, "name": n.name} for n in db.scalars(select(OrganizationNode).where(
-        OrganizationNode.organization_id == org, OrganizationNode.kind == "department",
-        OrganizationNode.is_active.is_(True)).order_by(OrganizationNode.name))]
+    depts = department_choices(db, org)
     emps = [{"id": e.id, "name": e.full_name or e.employee_number, "number": e.employee_number}
             for e in db.scalars(select(Employee).where(Employee.organization_id == org, Employee.deleted_at.is_(None),
                                                        Employee.status.in_(("Active", "Transferred"))).order_by(Employee.full_name))]

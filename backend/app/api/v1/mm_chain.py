@@ -24,6 +24,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import Response
 from pydantic import Field, field_validator
 from sqlalchemy import select, func
+from app.services.department_directory import department_choices
 from app.api.v1.auth import ok
 from app.api.v1.mm import MmAccess, mm_access, officers, SANCTION_TYPES, user_names
 from app.db.session import get_db
@@ -412,9 +413,7 @@ def guard_frozen(db, pid: str, new_amount: Decimal | None):
 @router.get("/meta")
 def meta(a: MmAccess = Depends(mm_access), db=Depends(get_db, scope="function")):
     rows = gst_rows(db, a.org)
-    depts = [{"id": n.id, "name": n.name} for n in db.scalars(select(OrganizationNode).where(
-        OrganizationNode.organization_id == a.org, OrganizationNode.kind == "department", OrganizationNode.is_active.is_(True))
-        .order_by(OrganizationNode.name))]
+    depts = department_choices(db, a.org)
     steps = all_steps(db, a.org)
     master = [{"stage": label, "key": key, "items": [{"no": s.no, "key": s.key, "name": s.name, "kind": s.data_field, "active": s.active,
                                                       "plant": s.plant, "corporate": s.corporate, "board": s.board} for s in steps[st]]}
