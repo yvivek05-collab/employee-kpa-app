@@ -71,7 +71,43 @@ def present(db,user,row):
 
 @router.get('')
 def listing(user=Depends(administrator),db=Depends(get_db, scope="function")):
-    return ok([present(db,user,row) for row in db.scalars(select(Project).where(Project.organization_id==user.organization_id,Project.is_active.is_(True)).order_by(Project.name))])
+    from collections import defaultdict
+    from app.models import PmContract, PmCorporateAmr, PmPlantAmr, PmProject
+    from app.services.monitoring_progress import project_progress
+    from app.services.monitoring_rules import fy_of
+
+    rows = list(db.scalars(select(Project).where(Project.organization_id == user.organization_id,
+        Project.is_active.is_(True)).order_by(Project.name)))
+    ids = [row.id for row in rows]
+    if not ids:
+        return ok([])
+    day = performance.today(db, user)
+    progress = project_progress(db, fy_of(day), ids, day)
+    monitoring = {m.project_id: m for m in db.scalars(select(PmProject).where(PmProject.project_id.in_(ids)))}
+    agencies = defaultdict(list)
+    finishes = defaultdict(list)
+    for c in db.scalars(select(PmContract).where(PmContract.project_id.in_(ids)).order_by(PmContract.contract_no, PmContract.id)):
+        agency = c.contractor or c.executing_agency
+        if agency:
+            agencies[c.project_id].append(agency)
+        if c.finish:
+            finishes[c.project_id].append(c.finish)
+    for model in (PmCorporateAmr, PmPlantAmr):
+        for pid, agency in db.execute(select(model.project_id, model.executing_agency).where(model.project_id.in_(ids))):
+            if agency and not agencies[pid]:
+                agencies[pid].append(agency)
+    result = []
+    for row in rows:
+        item = present(db, user, row)
+        pm = monitoring.get(row.id)
+        item['display_contractor'] = row.contractor or ', '.join(dict.fromkeys(agencies[row.id]))
+        item['display_finish'] = row.planned_completion_date or max(finishes[row.id], default=None)
+        item['display_completion'] = row.actual_completion_date or (pm.completed_on if pm else None)
+        if item['display_completion'] and item['display_completion'] <= day:
+            item['status'] = 'Completed'
+        item['progress'] = 100 if item['status'] == 'Completed' else progress.get(row.id, {}).get('actual', pm.progress if pm else 0)
+        result.append(item)
+    return ok(result)
 
 @router.post('')
 @router.put('/{key}')
