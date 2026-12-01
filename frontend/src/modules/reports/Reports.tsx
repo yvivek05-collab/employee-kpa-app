@@ -104,8 +104,8 @@ export function ReportsPage({ module }: { module: "monitoring" | "ppm" }) {
   const title = module === "monitoring" ? "Project Monitoring" : "Project PPM";
   return (
     <div className="pm-page" data-page-eyebrow={title} data-page-title="Reports" data-page-description="MoS CAPEX, Physical & Financial, PMC, Weekly, DPR, CAPEX and AMR reports with Excel / Word export">
-      <div className="rp-layout">
-        <aside className="rp-list">
+      <div className={module === "ppm" ? "rp-main" : "rp-layout"}>
+        {module === "monitoring" && <aside className="rp-list">
           {groups.map((g) => (
             <div key={g}>
               <div className="rp-group">{g}</div>
@@ -114,7 +114,7 @@ export function ReportsPage({ module }: { module: "monitoring" | "ppm" }) {
               ))}
             </div>
           ))}
-        </aside>
+        </aside>}
         <div className="rp-main">
           <Card title={spec?.title} sub={spec?.description}
             actions={ready && <ReportButtons module={module} report={key} params={params} label={spec?.title.replace(/[^A-Za-z0-9]+/g, "_")} />}>

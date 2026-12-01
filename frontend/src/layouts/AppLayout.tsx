@@ -32,7 +32,7 @@ export function AppLayout() {
   const [accountAnchor, setAccountAnchor] = useState<HTMLElement | null>(null);
   const [mobileOpen, setMobileOpen] = useState(false);
   const admin = auth.can("performance.manage", true);
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   // Company home and shared data (Organisation Structure, Employee List) use the company menu;
   // everything else is the Employee Appraisal module.
   const companyMenu = COMPANY_PATHS.has(pathname);
@@ -47,6 +47,13 @@ export function AppLayout() {
     queryFn: () => get<CustomMenuItem[]>("/custom-tables/menu"),
   });
   const groups = companyMenu ? companyNavigation : withCustomTables(monitoringMenu ? monitoringNavigation : mmMenu ? mmNavigation : safetyMenu ? safetyNavigation : ppmMenu ? ppmNavigation : financeMenu ? financeNavigation : navigation, customMenu);
+  const reportsPage = ppmNavigation.flatMap(group => group.pages).find(page => page.to === "/ppm/reports")!;
+  const { data: reportMenu } = useQuery({
+    queryKey: ["reports", "ppm", "catalog"],
+    enabled: ppmMenu && canOpenPage(reportsPage, auth.can, auth.user?.grants || [], auth.user),
+    queryFn: () => get<{ reports: { key: string; title: string }[] }>("/ppm/reports/catalog"),
+  });
+  const selectedReport = new URLSearchParams(search).get("r") || reportMenu?.reports[0]?.key;
   const reporting = useReporting();
   const { data: activity } = useQuery({
     queryKey: ["header-activity", reporting.params],
@@ -142,7 +149,8 @@ export function AppLayout() {
             const Icon = pages[0].icon;
             const active = pages.some((page) => page.to === pathname);
             const isOpen = expanded === group.title;
-            if (pages.length === 1)
+            const reportGroup = ppmMenu && pages.some(page => page.to === "/ppm/reports") && !!reportMenu?.reports.length;
+            if (pages.length === 1 && !reportGroup)
               return (
                 <NavLink
                   key={group.title}
@@ -181,7 +189,12 @@ export function AppLayout() {
                     className="nav-children"
                     id={`nav-${group.title.replaceAll(" ", "-")}`}
                   >
-                    {pages.map((page) => (
+                    {reportGroup && reportMenu?.reports.map(report => (
+                      <NavLink key={report.key} to={"/ppm/reports?r=" + encodeURIComponent(report.key)}
+                        className={() => active && selectedReport === report.key ? "active" : ""}
+                        title={report.title}><Icon size={16} /><span>{report.title}</span></NavLink>
+                    ))}
+                    {pages.filter(page => !reportGroup || page.to !== "/ppm/reports").map((page) => (
                       <NavLink
                         key={page.to}
                         to={page.to}
