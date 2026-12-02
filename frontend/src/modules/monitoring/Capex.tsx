@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Alert, Button, CircularProgress, MenuItem, TextField } from "@mui/material";
 import { Bar, BarChart, CartesianGrid, Legend, Line, ComposedChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { get } from "../../api/client";
-import { Card, CatBadge, Empty, Kpi, Pill } from "./components";
+import { Card, Empty, Kpi, Pill } from "./components";
 import { cr, fmtDate, num, pct, usePmMe, usePmMutate, useProjects } from "./pm";
 
 const page = (title: string, description: string) => ({ "data-page-eyebrow": "CAPEX", "data-page-title": title, "data-page-description": description });
@@ -12,7 +12,8 @@ const TONE: Record<string, string> = { draft: "amber", approved: "green", locked
 type Plan = { id: string; fy: string; plan_type: "BE" | "RE"; version: number; name: string; status: string; effective: boolean; created_by: string; created_at: string | null; approved_by: string | null; approved_at: string | null; remarks: string };
 export type Overview = { fy: string; fys: string[]; plans: Plan[]; effective: Record<string, string>; months: string[];
   monthly: { label: string; be: number; re: number; actual: number; billed: number }[];
-  projects: { project_id: string; code: string; name: string; category: string; be: number; re: number; actual: number; dropped: boolean }[];
+  schemeGroups: { key: string; parent: string | null; label: string }[];
+  projects: { group: string; gross: number; stage: string; project_id: string; code: string; name: string; category: string; be: number; re: number; actual: number; dropped: boolean }[];
   canCreate: boolean; canApprove: boolean; admin: boolean };
 type Msg = { ok: boolean; text: string } | null;
 const TABS: [string, string][] = [["dashboard", "CAPEX Dashboard"], ["planning", "CAPEX Planning"], ["actuals", "CAPEX Actuals"], ["approval", "CAPEX Approval"]];
@@ -93,6 +94,9 @@ export function CapexPlanVsActual({ data }: { data: Overview }) {
 
 function CapexOverview({ data }: { data: Overview }) {
   const nav = useNavigate();
+  const [closed, setClosed] = useState<string[]>([]);
+  const groups = data.schemeGroups || [];
+  const money = (v: number) => v.toLocaleString("en-IN", {minimumFractionDigits: 2, maximumFractionDigits: 2});
   const t = data.projects.reduce((a, p) => ({ be: a.be + p.be, re: a.re + p.re, actual: a.actual + p.actual }), { be: 0, re: 0, actual: 0 });
   return (
     <>
@@ -112,16 +116,25 @@ function CapexOverview({ data }: { data: Overview }) {
           </ResponsiveContainer>
         </div>
       </Card>
-      <Card title="Project-wise CAPEX">
+      <Card title="Project-wise CAPEX (₹ crore)" actions={<>
+        <Button onClick={() => setClosed([])}>Expand all</Button>
+        <Button onClick={() => setClosed(groups.map(g => g.key))}>Collapse all</Button>
+      </>}>
         <div className="pm-table-wrap"><table className="pm-table">
-          <thead><tr><th>Project</th><th>Category</th><th className="num">BE</th><th className="num">RE</th><th className="num">Actual</th><th className="num">Util.</th></tr></thead>
-          <tbody>{data.projects.map((p) => (
-            <tr key={p.project_id} className={p.dropped ? "dropped" : ""}>
-              <td><a onClick={() => nav(`/monitoring/details?id=${p.project_id}`)}><b>{p.name}</b></a><div className="pm-code">{p.code}</div></td><td><CatBadge c={p.category} /></td>
-              <td className="num">{num(p.be)}</td><td className="num">{num(p.re)}</td><td className="num">{num(p.actual)}</td><td className="num">{p.re ? pct((p.actual / p.re) * 100) : "—"}</td>
-            </tr>))}</tbody>
-          <tfoot><tr className="pm-total-row"><td colSpan={2}>Total</td><td className="num">{num(t.be)}</td><td className="num">{num(t.re)}</td><td className="num">{num(t.actual)}</td><td className="num">{pct(t.re ? (t.actual / t.re) * 100 : 0)}</td></tr></tfoot>
-        </table>{!data.projects.length && <Empty>No CAPEX figures for this FY</Empty>}</div>
+          <thead><tr><th>Scheme / project</th><th>Stage</th>{["Gross cost","BE","RE","Actual","RE balance"].map(h => <th className="num" key={h}>{h}</th>)}</tr></thead>
+          <tbody>{groups.flatMap(g => {
+            if (g.parent && closed.includes(g.parent)) return [];
+            const keys = [g.key, ...groups.filter(c => c.parent === g.key).map(c => c.key)];
+            const rows = data.projects.filter(p => keys.includes(p.group));
+            const cells = (gross: number, be: number, re: number, actual: number) =>
+              [gross, be, re, actual, re - actual].map((v,i) => <td key={i} className="num">{money(v)}</td>);
+            const sum = (k: "gross" | "be" | "re" | "actual") => rows.reduce((n,p) => n+p[k],0);
+            return [<tr key={g.key} className="pm-total-row"><td style={{paddingLeft:g.parent?22:8}}>
+              <Button size="small" aria-expanded={!closed.includes(g.key)} onClick={() => setClosed(x => x.includes(g.key)?x.filter(k=>k!==g.key):[...x,g.key])}>
+                {closed.includes(g.key)?"▸":"▾"} {g.key}. {g.label}</Button></td><td/>{cells(sum("gross"),sum("be"),sum("re"),sum("actual"))}</tr>,
+              ...(!closed.includes(g.key)?rows.filter(p=>p.group===g.key).map(p=><tr key={p.project_id}><td style={{paddingLeft:36}}><a onClick={()=>nav("/monitoring/details?id="+p.project_id)}>{p.name}</a></td><td>{p.stage}</td>{cells(p.gross,p.be,p.re,p.actual)}</tr>):[])];
+          })}</tbody><tfoot><tr className="pm-total-row"><td>E. Total CAPEX</td><td/>{[data.projects.reduce((n,p)=>n+p.gross,0),t.be,t.re,t.actual,t.re-t.actual].map((v,i)=><td key={i} className="num">{money(v)}</td>)}</tr></tfoot>
+        </table></div>
       </Card>
     </>
   );

@@ -102,6 +102,7 @@ def payload(db, a: FinAccess, fy: str) -> dict:
         actual.setdefault(r.project_id, [0.0] * 12)[r.m] = f(r.amount)
     plans = {c.project_id: c for c in db.scalars(select(PmCapex).where(PmCapex.fy == fy, PmCapex.project_id.in_(ids or [""])))}
     earlier = opening_derived(db, ids, fy)
+    from app.services.monitoring_capex import DEFAULT_SCHEMES, scheme_group
     from app.api.v1.monitoring import project_amr_category
     rows = []
     for p, m in pairs:
@@ -109,7 +110,7 @@ def payload(db, a: FinAccess, fy: str) -> dict:
         gross = gross_cost_cr(p, vals.get(p.id, {}))[0]
         c = plans.get(p.id)
         stored = c.opening if c is not None else None
-        rows.append({"key": p.id, "kind": "project", "code": display_no(p, m), "name": p.name, "amr": project_amr_category(p, m, vals.get(p.id, {}), threshold),
+        rows.append({"key": p.id, "group": scheme_group(p, m, {"effectiveCost": gross}), "kind": "project", "code": display_no(p, m), "name": p.name, "amr": project_amr_category(p, m, vals.get(p.id, {}), threshold),
                      "gross_cost": round(gross, 4), "be": f(c.be) if c else 0.0, "re": f(c.re) if c else 0.0,
                      "opening": f(stored) if stored is not None else round(earlier.get(p.id, 0.0), 4), "openingSet": stored is not None,
                      "months": months, "total": round(sum(months), 4)})
@@ -117,14 +118,14 @@ def payload(db, a: FinAccess, fy: str) -> dict:
     for slot, default in SPARES.items():
         s = spares.get(slot)
         months = ([f(x) for x in (s.months or [])] + [0.0] * 12)[:12] if s else [0.0] * 12
-        rows.append({"key": f"spares:{slot}", "kind": "spares", "code": "", "name": s.name if s else default, "amr": "",
+        rows.append({"key": f"spares:{slot}", "group": "C", "kind": "spares", "code": "", "name": s.name if s else default, "amr": "",
                      "gross_cost": None, "be": None, "re": None, "opening": None, "openingSet": False,
                      "months": months, "total": round(sum(months), 4)})
     blocked = blocked_months(a, fy)
     this = R.fy_short(a.today)
     y0 = int(this[:4])
     fys = sorted({f"{y}-{(y + 1) % 100:02d}" for y in range(y0 - 3, y0 + 1)} | {fy})
-    return {"fy": fy, "fys": fys, "months": [month_state(fy, m, a.today) for m in range(12)], "rows": rows,
+    return {"schemeGroups": [{"key": k, "parent": parent, "label": label} for k, parent, label in DEFAULT_SCHEMES], "fy": fy, "fys": fys, "months": [month_state(fy, m, a.today) for m in range(12)], "rows": rows,
             "monthly": [round(sum(r["months"][m] for r in rows), 4) for m in range(12)],
             "total": round(sum(r["total"] for r in rows), 4), "lockDays": LOCK_DAYS,
             "blocked": sorted(blocked), "canEdit": a.can_edit, "admin": a.admin, "openingLocked": opening_locked(a, fy)}

@@ -17,7 +17,7 @@ from app.models import PmBillingMilestone, PmCapex, PmCapexActual, PmCapexPlan, 
 from app.schemas.foundation import Input
 from app.services.audit import record
 from app.services import monitoring_rules as R
-from app.services.monitoring_capex import seed_project_capex
+from app.services.monitoring_capex import DEFAULT_SCHEMES, scheme_group, seed_project_capex
 
 router = APIRouter(prefix="/monitoring/capex", tags=["Project Monitoring – CAPEX"])
 f = lambda v: float(v or 0)  # noqa: E731
@@ -131,6 +131,7 @@ def overview(fy: str | None = None, a: Access = Depends(access), db=Depends(get_
     for c in db.scalars(select(PmCapex).where(PmCapex.fy == fy, PmCapex.project_id.in_(ids or {""}))):
         p, m, s = info[c.project_id]
         projects.append({"project_id": p.id, "code": s["displayNo"], "name": p.name, "category": s["category"],
+                         "group": scheme_group(p, m, s), "gross": s["effectiveCost"], "stage": s["stageName"],
                          "be": f(c.be), "re": f(c.re), "actual": f(c.actual), "dropped": m.dropped})
     projects.sort(key=lambda x: x["code"])
     fys = sorted(set(db.scalars(select(PmCapex.fy).where(PmCapex.project_id.in_(ids or {""})).distinct())) | {fy})
@@ -138,6 +139,7 @@ def overview(fy: str | None = None, a: Access = Depends(access), db=Depends(get_
                "months": [R.fy_month_label(fy, m) for m in range(12)],
                "monthly": [{"label": R.fy_month_label(fy, m), "be": plan_months.get("BE", [0] * 12)[m], "re": plan_months.get("RE", [0] * 12)[m],
                             "actual": round(actual_m[m], 2), "billed": round(billed_m[m], 2)} for m in range(12)],
+               "schemeGroups": [{"key": k, "parent": parent, "label": label} for k, parent, label in DEFAULT_SCHEMES],
                "projects": projects, "canCreate": a.has(R.code("capex", "create")), "canApprove": a.has(R.code("capex", "approve")),
                "admin": a.admin})
 
@@ -164,20 +166,24 @@ class RowsIn(Input):
 
 def seed_rows_from_projects(db, a: Access, plan: PmCapexPlan) -> None:
     col = "be" if plan.plan_type == "BE" else "re"
-    port = portfolio(db, a)
+    port = sorted(portfolio(db, a), key=lambda item: item[2]["code"])
+    parents = {}
     sort = 0
-    for cat in ("Corporate AMR", "Plant Level AMR"):
-        group = PmCapexRow(plan_id=plan.id, parent_id=None, sort=sort, label=cat, months=[0.0] * 12)
+    for key, parent, label in DEFAULT_SCHEMES:
+        group = PmCapexRow(plan_id=plan.id, parent_id=parents.get(parent), sort=sort,
+                           label=f"{key}. {label}", months=[0.0] * 12)
         db.add(group)
         db.flush()
+        parents[key] = group.id
         sort += 1
-        for p, m, s in sorted(port, key=lambda x: x[2]["code"]):
-            c = db.get(PmCapex, (p.id, plan.fy))
-            amt = f(getattr(c, col)) if c else 0.0
-            if m.dropped or s["category"] != cat or not amt or not p.start_date or not p.planned_completion_date:
+        for p, m, summary in port:
+            if m.dropped or scheme_group(p, m, summary) != key:
                 continue
-            db.add(PmCapexRow(plan_id=plan.id, parent_id=group.id, sort=sort, label=f"{s['code']} · {p.name}", project_id=p.id,
-                              months=R.monthly_split(amt, plan.fy, p.start_date, p.planned_completion_date)))
+            annual = db.get(PmCapex, (p.id, plan.fy))
+            amount = f(getattr(annual, col)) if annual else 0
+            months = R.monthly_split(amount, plan.fy, p.start_date, p.planned_completion_date) if p.start_date and p.planned_completion_date else [0.0] * 12
+            db.add(PmCapexRow(plan_id=plan.id, parent_id=group.id, sort=sort,
+                              label=f"{summary['code']} · {p.name}", project_id=p.id, months=months))
             sort += 1
     db.flush()
 

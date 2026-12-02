@@ -7,17 +7,18 @@ import { cr, fmtDate } from "../monitoring/pm";
 import "../monitoring/pm.css";
 
 type Month = { label: string; state: "open" | "future" | "locked"; locks_on: string };
-type Row = { key: string; kind: "project" | "spares"; code: string; name: string; amr: string; gross_cost: number | null; be: number | null; re: number | null;
+type Row = { group: string; key: string; kind: "project" | "spares"; code: string; name: string; amr: string; gross_cost: number | null; be: number | null; re: number | null;
   opening: number | null; openingSet: boolean; months: number[]; total: number };
-type Data = { fy: string; fys: string[]; months: Month[]; rows: Row[]; monthly: number[]; total: number; lockDays: number; blocked: number[]; canEdit: boolean; admin: boolean; openingLocked: boolean };
+type Data = { schemeGroups: {key:string;parent:string|null;label:string}[]; fy: string; fys: string[]; months: Month[]; rows: Row[]; monthly: number[]; total: number; lockDays: number; blocked: number[]; canEdit: boolean; admin: boolean; openingLocked: boolean };
 const page = { "data-page-eyebrow": "Project Finance", "data-page-title": "CAPEX Actuals", "data-page-description": "Monthly actual expenditure of every Ongoing project and the Capital Spares lines, April to March" };
-const n2 = (v: number) => (Math.round(v * 100) / 100).toLocaleString("en-IN", { maximumFractionDigits: 2 });
+const n2 = (v: number) => (Math.round(v * 100) / 100).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 /** Project Finance → CAPEX Actuals (2026-11-20).
  *  Every Ongoing project plus two Capital Spares lines; Finance enters the monthly actuals (₹ crore) for the
  *  financial year. A month locks 4 days after it ends; months not started cannot be filled (Admin may correct
  *  a locked month). Project figures show in Project Monitoring → CAPEX against each project. */
 export function FinanceCapex() {
+  const [closed, setClosed] = useState<string[]>([]);
   const cache = useQueryClient();
   const [fy, setFy] = useState<string>("");
   const { data, isLoading, error } = useQuery({ queryKey: ["finance", "capex", fy], queryFn: () => get<Data>("/finance/capex", fy ? { fy } : undefined) });
@@ -52,6 +53,7 @@ export function FinanceCapex() {
       <Card title={`CAPEX actuals · FY ${data.fy} (₹ crore)`}
         sub={`Enter each month's actual expenditure. A month locks ${data.lockDays} days after it ends${data.admin ? " (Admin may still correct a locked month)" : ""}; months not yet started cannot be filled. Project figures show in Project Monitoring → CAPEX.`}
         actions={<>
+          <Button onClick={()=>setClosed([])}>Expand all</Button><Button onClick={()=>setClosed(data.schemeGroups.map(g=>g.key))}>Collapse all</Button>
           <TextField size="small" label="Search" value={q} onChange={(e) => setQ(e.target.value)} />
           <TextField size="small" select label="Financial year" value={fy || data.fy} onChange={(e) => { setFy(e.target.value); setEditing(null); }} sx={{ minWidth: 140 }}>
             {data.fys.map((y) => <MenuItem key={y} value={y}>{y}</MenuItem>)}
@@ -63,7 +65,16 @@ export function FinanceCapex() {
             {data.months.map((m) => <th key={m.label} className="num" title={m.state === "future" ? "Not started" : `Locks on ${fmtDate(m.locks_on)}`}>{m.label}{m.state === "locked" ? " 🔒" : ""}</th>)}
             <th className="num">Total</th><th /></tr></thead>
           <tbody>
-            {rows.map((r) => {
+            {data.schemeGroups.flatMap(group => {
+              if (group.parent && closed.includes(group.parent)) return [];
+              const keys = [group.key, ...data.schemeGroups.filter(g => g.parent === group.key).map(g => g.key)];
+              const members = rows.filter(r => keys.includes(r.group));
+              const values = [members.reduce((s,r)=>s+(r.opening||0),0),members.reduce((s,r)=>s+(r.be||0),0),members.reduce((s,r)=>s+(r.re||0),0),
+                ...data.months.map((_,i)=>members.reduce((s,r)=>s+r.months[i],0)), members.reduce((s,r)=>s+r.total,0)];
+              return [<tr key={group.key} className="pm-total-row"><td style={{paddingLeft:group.parent?22:8}}><Button size="small" aria-expanded={!closed.includes(group.key)}
+                onClick={()=>setClosed(x=>x.includes(group.key)?x.filter(k=>k!==group.key):[...x,group.key])}>{closed.includes(group.key)?"▸":"▾"} {group.key}. {group.label}</Button></td>
+                {values.map((v,i)=><td key={i} className="num">{n2(v)}</td>)}<td/></tr>,
+                ...(closed.includes(group.key)?[]:members.filter(r=>r.group===group.key).map((r) => {
               const e = editing === r.key;
               return (
                 <tr key={r.key} className={r.kind === "spares" ? "selected" : ""}>
@@ -81,8 +92,8 @@ export function FinanceCapex() {
                   <td className="actions">{data.canEdit && (e ? <><Button size="small" variant="contained" disabled={busy} onClick={() => save(r)}>Save</Button><Button size="small" disabled={busy} onClick={() => setEditing(null)}>Cancel</Button></>
                     : <Button size="small" disabled={!!editing} onClick={() => start(r)}>Enter</Button>)}</td>
                 </tr>);
-            })}
-            <tr><td><b>Total</b></td><td className="num"><b>{n2(projects.reduce((s, r) => s + (r.opening || 0), 0))}</b></td><td /><td />{data.monthly.map((v, m) => <td key={m} className="num"><b>{n2(v)}</b></td>)}<td className="num"><b>{n2(data.total)}</b></td><td /></tr>
+            }))];})}
+            <tr><td><b>E. Total CAPEX</b></td><td className="num"><b>{n2(projects.reduce((s, r) => s + (r.opening || 0), 0))}</b></td><td /><td />{data.monthly.map((v, m) => <td key={m} className="num"><b>{n2(v)}</b></td>)}<td className="num"><b>{n2(data.total)}</b></td><td /></tr>
           </tbody>
         </table>{!projects.length && <Empty>No Ongoing projects yet. Projects become Ongoing when Project MM saves the contract effective date.</Empty>}</div>
       </Card>
