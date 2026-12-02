@@ -1149,7 +1149,7 @@ def save_project_approval(pid: str, body: ApprovalDataIn, request: Request, a: M
 
 
 # ------------------------------------------------------------------ LOA / contract documents (2026-11-19)
-DOC_KINDS = {"loa": "LOA document", "effective": "Contract / effective-date document"}
+DOC_KINDS = {"completion": "Completion certificate", "loa": "LOA document", "effective": "Contract / effective-date document"}
 
 
 def project_docs(db, ids) -> dict:
@@ -1159,7 +1159,7 @@ def project_docs(db, ids) -> dict:
         return out
     for d in db.scalars(select(PmProjectDocument).where(PmProjectDocument.project_id.in_(ids), PmProjectDocument.deleted_at.is_(None))
                         .order_by(PmProjectDocument.created_at)):
-        out.setdefault(d.project_id, {"loa": [], "effective": []})[d.kind].append(
+        out.setdefault(d.project_id, {"loa": [], "effective": [], "completion": []})[d.kind].append(
             {"id": d.id, "file_name": d.file_name, "size": d.size, "by": d.uploaded_by_name, "at": d.created_at.isoformat() if d.created_at else None,
              "media_type": d.media_type})
     return out
@@ -1177,36 +1177,44 @@ async def upload_project_document(pid: str, request: Request, kind: Literal["loa
     p = db.get(Project, pid)
     if not p or p.organization_id != a.org or not p.is_active:
         raise HTTPException(404, "Project not found")
+    return await store_project_document(db, request, p, a.user, kind, filename)
+
+
+async def store_project_document(db, request, p, user, kind, filename):
+    from pathlib import PurePath
+    from app.models import PmProjectDocument
+    from app.services import evidence_rules, evidence_files, storage
+    org, pid = p.organization_id, p.id
     filename = PurePath(filename.replace("\\", "/")).name
     extension = filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
-    rules = evidence_rules.for_upload(db, a.org, extension, "pms")
+    rules = evidence_rules.for_upload(db, org, extension, "pms")
     upload = await evidence_files.Upload().receive(request.stream(), None)
     try:
         if not upload.size:
             raise HTTPException(422, "File is empty")
         if not evidence_files.detected_ok(extension, upload.head):
             raise HTTPException(422, "The file's content does not match its type (." + extension + "). Upload the original file.")
-        storage.check_upload(db, a.org, upload.size)
+        storage.check_upload(db, org, upload.size)
         scan_status = evidence_files.scan(upload.path)
         if scan_status == "infected":
             raise HTTPException(422, "This file failed the security (malware) scan and was not uploaded.")
-        doc = PmProjectDocument(organization_id=a.org, project_id=pid, kind=kind, file_name=filename, media_type=rules["mime"],
+        doc = PmProjectDocument(organization_id=org, project_id=pid, kind=kind, file_name=filename, media_type=rules["mime"],
                                 size=upload.size, stored_bytes=upload.size, sha256=upload.sha.hexdigest(), scan_status=scan_status,
-                                uploaded_by=a.id, uploaded_by_name=a.name, created_at=now())
+                                uploaded_by=user.id, uploaded_by_name=user.full_name, created_at=now())
         db.add(doc)
         db.flush()
-        doc.storage_path = upload.keep(a.org, doc.id)
+        doc.storage_path = upload.keep(org, doc.id)
         db.flush()
     finally:
         upload.discard()
-    audit(db, request, a.user, "mm.project_document_uploaded", p, new={"kind": DOC_KINDS[kind], "file_name": filename, "size": doc.size})
+    audit(db, request, user, "mm.project_document_uploaded", p, new={"kind": DOC_KINDS[kind], "file_name": filename, "size": doc.size})
     return ok(project_docs(db, [pid]).get(pid), f"{DOC_KINDS[kind]} uploaded")
 
 
 def _project_doc(db, a: MmAccess, key):
     from app.models import PmProjectDocument
     d = db.get(PmProjectDocument, key)
-    if not d or d.organization_id != a.org or d.deleted_at:
+    if not d or d.organization_id != a.org or d.deleted_at or d.kind == "completion":
         raise HTTPException(404, "Document not found")
     return d
 

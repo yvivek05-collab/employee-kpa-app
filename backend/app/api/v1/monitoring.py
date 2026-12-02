@@ -754,6 +754,8 @@ def advance(pid: str, body: RemarkIn, request: Request, a: Access = Depends(acce
             listed = "; ".join(f"{s.no} – {s.name}" for s in pending[:6])
             more = f" and {len(pending) - 6} more" if len(pending) > 6 else ""
             raise HTTPException(400, f"Cannot clear {R.STAGES[stage]}. Pending: {listed}{more}")
+    if stage == R.ONGOING:
+        require_completion_certificate(db, a.user, p, pm)
     new_stage = stage + 1
     pm.stage = new_stage
     if new_stage == R.ONGOING and not db.scalar(select(PmProgressLog.id).where(PmProgressLog.project_id == pid).limit(1)):
@@ -1253,3 +1255,55 @@ def revoke_planning(gid: str, body: NoteIn, request: Request, a: Access = Depend
     db.flush()
     record(db, request, a.user, "monitoring.planning_access_withdrawn", g, new={"note": body.note.strip()})
     return ok({"id": g.id}, "Planning access withdrawn")
+
+def corporate_for_certificate(db, p, pm):
+    from types import SimpleNamespace
+    values = approval_map(db, [p.id]).get(p.id, {})
+    return project_amr_category(p, pm or SimpleNamespace(route=R.default_route(cost_cr(p), float(settings_of(db, p.organization_id).amr_threshold))),
+                                values, float(settings_of(db, p.organization_id).amr_threshold)) == "Corporate AMR"
+
+
+def require_completion_certificate(db, user, p, pm):
+    from app.models import PmProjectDocument
+    if user.is_super_admin or "organization" in scopes(user, "admin.users") or not corporate_for_certificate(db, p, pm):
+        return
+    if not db.scalar(select(PmProjectDocument.id).where(PmProjectDocument.project_id == p.id,
+            PmProjectDocument.kind == "completion", PmProjectDocument.deleted_at.is_(None)).limit(1)):
+        raise HTTPException(422, "Upload the completion certificate before saving actual completion.")
+
+
+def certificate_project(db, user, pid, write=False):
+    a = Access(db, user)
+    p, pm = get_pair(db, a, pid)
+    if write:
+        a.need_on(pid, "ongoing", "edit")
+    return p, pm, a
+
+
+@router.get("/projects/{pid}/completion-certificates")
+def certificates(pid: str, user=Depends(current_user), db=Depends(get_db, scope="function")):
+    from app.api.v1.mm import project_docs
+    p, pm, a = certificate_project(db, user, pid)
+    return ok({"corporate": corporate_for_certificate(db, p, pm), "admin": a.admin,
+               "canUpload": a.can_on(pid, "ongoing", "edit"),
+               "files": project_docs(db, [pid]).get(pid, {}).get("completion", [])})
+
+
+@router.post("/projects/{pid}/completion-certificates")
+async def upload_certificate(pid: str, filename: str, request: Request, user=Depends(current_user), db=Depends(get_db, scope="function")):
+    from app.api.v1.mm import store_project_document
+    p, pm, _ = certificate_project(db, user, pid, True)
+    if not corporate_for_certificate(db, p, pm) or not 1 <= len(filename) <= 240:
+        raise HTTPException(422, "Choose a completion certificate for a Corporate AMR project")
+    return await store_project_document(db, request, p, user, "completion", filename)
+
+
+@router.get("/projects/{pid}/completion-certificates/{doc_id}")
+def view_certificate(pid: str, doc_id: str, user=Depends(current_user), db=Depends(get_db, scope="function")):
+    from app.services import evidence_files
+    from app.models import PmProjectDocument
+    certificate_project(db, user, pid)
+    doc = db.get(PmProjectDocument, doc_id)
+    if not doc or doc.project_id != pid or doc.deleted_at or doc.kind != "completion":
+        raise HTTPException(404, "Certificate not found")
+    return evidence_files.response(doc, inline=doc.media_type in evidence_files.PREVIEWABLE)

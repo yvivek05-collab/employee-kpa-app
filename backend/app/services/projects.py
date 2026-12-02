@@ -91,6 +91,10 @@ def save_project(db, request, user, data, key=None):
         setattr(row, k, v)
     if row.contract_type in ("EPC",) and row.project_value is None:
         raise HTTPException(422, f"CAPEX is required for {row.contract_type} contracts")
+    if row.actual_completion_date and (not before or str(row.actual_completion_date) != str(before.get("actual_completion_date"))):
+        from app.api.v1.monitoring import require_completion_certificate
+        from app.models import PmProject
+        require_completion_certificate(db, user, row, db.get(PmProject, key) if key else None)
     row.updated_by = user.id
     db.add(row)
     db.flush()

@@ -184,6 +184,9 @@ def confirm_complete(key:str,data:CompletionInput,request:Request,user=Depends(a
         raise HTTPException(422,'Completion must be between the contract start and today')
     closed=db.scalar(select(ProjectStatus).where(ProjectStatus.organization_id==user.organization_id,ProjectStatus.is_active.is_(True),ProjectStatus.is_closed.is_(True)))
     if not closed:raise HTTPException(422,'Configure a completed project status first')
+    from app.api.v1.monitoring import require_completion_certificate
+    from app.models import PmProject
+    require_completion_certificate(db,user,row,db.get(PmProject,key))
     before=serialize(row)
     row.actual_completion_date=data.actual_completion_date;row.status_id=closed.id;row.updated_by=user.id
     db.flush();record(db,request,user,'project.completion_confirmed',row,old=before,new=serialize(row))

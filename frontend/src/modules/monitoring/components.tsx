@@ -1,3 +1,4 @@
+import { CompletionCertificate } from "./CompletionCertificate";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Alert, Button, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, TextField } from "@mui/material";
 import { useNavigate } from "react-router-dom";
@@ -128,6 +129,7 @@ export function WorkflowDialog({ project, kind, onClose }: { project: PmProject;
       <DialogTitle>{cfg.title}</DialogTitle>
       <DialogContent>
         <p><b>{project.name}</b><br /><span className="pm-muted">{cfg.note}</span></p>
+        {kind === "advance" && project.stageName === "Ongoing" && project.category === "Corporate AMR" && <CompletionCertificate pid={project.id} />}
         {kind === "advance" && act && act.pending > 0 && <Alert severity="warning" sx={{ mb: 2 }}>{act.pending} approval process(es) of this stage are still blank. Clearance will be refused until they are recorded.</Alert>}
         {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
         {kind === "sendback" && (
