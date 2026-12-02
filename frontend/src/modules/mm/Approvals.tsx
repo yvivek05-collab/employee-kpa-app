@@ -120,11 +120,11 @@ export function ProjectApprovals() {
         <Kpi label="Corporate AMR" value={all.filter((r) => r.amr === "Corporate AMR").length} tone="accent" foot={`Gross cost ≥ ${data?.rows[0]?.threshold ?? 30} Cr`} />
       </div>
       <Card title={`Projects (${rows.length})`} sub={data && !data.canEdit ? "View only: your role cannot enter these details" : "Fill in empty fields; once saved, only Admin can change a value. Every change is logged."}
-        actions={<>
+        actions={<div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)", gap: 8, width: "min(420px, 72vw)", maxWidth: "100%" }}>
           <TextField size="small" label="Search" value={q} onChange={(e) => setQ(e.target.value)} />
-          <TextField size="small" select label="Show" value={filter} onChange={(e) => setFilter(e.target.value)} sx={{ minWidth: 180 }}>
+          <TextField size="small" select label="Show" value={filter} onChange={(e) => setFilter(e.target.value)}>
             <MenuItem value="pending">Awaiting</MenuItem><MenuItem value="released">In Project Monitoring</MenuItem><MenuItem value="all">All projects</MenuItem>
-          </TextField></>}>
+          </TextField></div>}>
         {isLoading ? <CircularProgress size={24} /> : error ? <Alert severity="error">{errorMessage(error)}</Alert> : (
           <div className="pm-table-wrap"><table className="pm-table">
             <thead><tr><th>Project</th><th>PR No.</th><th>PO No.</th><th className="num">Gross cost</th><th>AMR</th><th>Stage-II approval</th><th>LOA date</th><th>Contract effective</th><th>Status</th><th /></tr></thead>
