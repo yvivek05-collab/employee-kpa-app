@@ -151,7 +151,7 @@ def estimate(mp: MmProject, values: dict, rows: list[MmGstRate], today: date) ->
     return {"net": F(current), "gross": F(with_gst(current, rate)), "source": source, "gst_rate": F(rate),
             "gst_category": mp.gst_category, "frozen": frozen, "final": F(mp.final_estimate),
             "frozen_at": iso(mp.frozen_at), "frozen_by": mp.frozen_by, "ladder": ladder,
-            "initial_gross": F(with_gst(mp.basic_estimate, gst_rate(rows, mp.gst_category, mp.received_date) or rate))}
+            "initial_gross": F(mp.basic_estimate + mp.estimate_itc) if mp.estimate_itc is not None else F(with_gst(mp.basic_estimate, gst_rate(rows, mp.gst_category, mp.received_date) or rate))}
 
 
 def all_steps(db, org):
@@ -272,7 +272,7 @@ def row(ctx: Ctx, mp: MmProject, full: bool = False) -> dict:
         "spoc_department": ctx.depts.get(mp.spoc_department_id), "spoc_employee_id": mp.spoc_employee_id,
         "spoc_name": (spoc.full_name or spoc.employee_number) if spoc else None, "spoc_mobile": spoc.mobile if spoc else None,
         "spoc_email": spoc.email if spoc else None, "project_type": mp.project_type, "sanction_type": mp.sanction_type,
-        "basic_estimate": F(mp.basic_estimate), "gst_category": mp.gst_category, "received_date": iso(mp.received_date),
+        "estimate_itc": F(mp.estimate_itc), "basic_estimate": F(mp.basic_estimate), "gst_category": mp.gst_category, "received_date": iso(mp.received_date),
         "dealing_officer_id": mp.dealing_officer_id, "dealing_officer": ctx.names.get(mp.dealing_officer_id),
         "route": route, "route_name": R.ROUTES.get(route, route),
         "monitoring_stage": ("Project Dropped" if pm.dropped else R.STAGES[pm.stage]) if pm else None,
@@ -449,6 +449,7 @@ class RegistrationIn(Input):
     spoc_employee_id: str | None = None
     project_type: Literal["Plant AMR", "Corporate AMR"]
     sanction_type: str = Field(min_length=1, max_length=30)
+    estimate_itc: Decimal | None = Field(default=None, ge=0, max_digits=18, decimal_places=2)
     basic_estimate: Decimal = Field(ge=0, max_digits=18, decimal_places=2)
     gst_category: str = Field(min_length=1, max_length=80)
     received_date: date
@@ -568,7 +569,7 @@ def register(body: RegistrationIn, request: Request, a: MmAccess = Depends(mm_ac
     officer = body.dealing_officer_id or (a.id if a.has("mm.atr.edit") else None)
     mp = MmProject(project_id=p.id, organization_id=a.org, sl_no=sl, indent_no=body.indent_no, indenting_department=dept.name,
                    spoc_department_id=body.spoc_department_id, spoc_employee_id=body.spoc_employee_id, project_type=body.project_type,
-                   sanction_type=body.sanction_type, basic_estimate=body.basic_estimate, gst_category=body.gst_category,
+                   sanction_type=body.sanction_type, basic_estimate=body.basic_estimate, estimate_itc=body.estimate_itc, gst_category=body.gst_category,
                    received_date=body.received_date, dealing_officer_id=officer, remarks=body.remarks.strip() or None,
                    created_at=now(), created_by=a.id, updated_at=now(), updated_by=a.id, version=1)
     db.add(mp)
@@ -604,6 +605,10 @@ def update_registration(pid: str, body: RegistrationIn, request: Request, a: MmA
            "spoc_department_id": body.spoc_department_id, "spoc_employee_id": body.spoc_employee_id, "project_type": body.project_type,
            "sanction_type": body.sanction_type, "basic_estimate": float(body.basic_estimate), "gst_category": body.gst_category,
            "received_date": body.received_date.isoformat(), "dealing_officer_id": body.dealing_officer_id, "remarks": body.remarks.strip()}
+    if "estimate_itc" in body.model_fields_set:
+        old["estimate_itc"] = F(mp.estimate_itc)
+        new["estimate_itc"] = F(body.estimate_itc)
+        mp.estimate_itc = body.estimate_itc
     changes = {k: [old[k], new[k]] for k in old if old[k] != new[k]}
     if not changes:
         return ok(detail(db, a, pid), "No changes")

@@ -163,6 +163,7 @@ class MmProject(Base):
     spoc_employee_id: Mapped[str | None] = mapped_column(ForeignKey("employees.id"))
     project_type: Mapped[str] = mapped_column(String(20))  # Plant AMR / Corporate AMR
     sanction_type: Mapped[str] = mapped_column(String(30))
+    estimate_itc: Mapped[Decimal | None] = mapped_column(Numeric(18, 2))
     basic_estimate: Mapped[Decimal] = mapped_column(Numeric(18, 2))  # ₹, net of ITC
     gst_category: Mapped[str] = mapped_column(String(80))  # GST Master category
     received_date: Mapped[date] = mapped_column(Date)
