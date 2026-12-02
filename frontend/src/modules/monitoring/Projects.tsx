@@ -1,3 +1,4 @@
+import { CompletionCertificate } from "./CompletionCertificate";
 import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
@@ -448,7 +449,7 @@ function Billing({ pid }: { pid: string }) {
 
 // ------------------------------------------------------------------ AMR masters and scheme
 type Fin = { be: number; re: number; actual: number; cumActual: number };
-type CorpRow = Fin & { id: string; code: string; name: string; dept: string; stage: string; status: string; delayDays: number; cost: number; costSource: string; executing_agency: string; sanction_letter_no: string; sanction_date: string | null; anticipated_cost: number | null; remarks: string; canEdit: boolean };
+type CorpRow = Fin & { actual_completion_date: string | null; id: string; code: string; name: string; dept: string; stage: string; status: string; delayDays: number; cost: number; costSource: string; executing_agency: string; sanction_letter_no: string; sanction_date: string | null; anticipated_cost: number | null; remarks: string; canEdit: boolean };
 
 /** Projects → Ongoing → Corporate AMR Master */
 export function CorporateAmrMaster() {
@@ -488,17 +489,18 @@ export function CorporateAmrMaster() {
         </table>{!data.rows.length && <Empty>No Corporate AMR projects</Empty>}</div>
       </Card>
       {edit && <SimpleDialog title="Corporate AMR master" note={`${edit.code} · ${edit.name}. Executing agency and contractor name are the same business field and are kept in step with Contract Details.`}
-        fields={[["executing_agency", "Executing agency / contractor", "text", true], ["sanction_letter_no", "Sanction letter no."], ["sanction_date", "Sanction date", "date"],
+        certificateProject={edit.id}
+        fields={[["actual_completion_date", "Actual completion date", "date"], ["executing_agency", "Executing agency / contractor", "text", true], ["sanction_letter_no", "Sanction letter no."], ["sanction_date", "Sanction date", "date"],
           ["anticipated_cost", "Anticipated cost (₹ Cr)", "number"], ["remarks", "Remarks", "multiline", true]]}
-        initial={{ executing_agency: edit.executing_agency, sanction_letter_no: edit.sanction_letter_no, sanction_date: edit.sanction_date || "", anticipated_cost: edit.anticipated_cost != null ? String(edit.anticipated_cost) : "", remarks: edit.remarks }}
+        initial={{ actual_completion_date: edit.actual_completion_date || "", executing_agency: edit.executing_agency, sanction_letter_no: edit.sanction_letter_no, sanction_date: edit.sanction_date || "", anticipated_cost: edit.anticipated_cost != null ? String(edit.anticipated_cost) : "", remarks: edit.remarks }}
         onClose={() => setEdit(null)}
-        onSave={async (v) => { if (await run(() => mutate("put", `/amr/corporate/${edit.id}`, { ...v, sanction_date: v.sanction_date || null, anticipated_cost: v.anticipated_cost === "" ? null : Number(v.anticipated_cost) }))) setEdit(null); }} />}
+        onSave={async (v) => { if (await run(() => mutate("put", `/amr/corporate/${edit.id}`, { ...v, actual_completion_date: v.actual_completion_date || null, sanction_date: v.sanction_date || null, anticipated_cost: v.anticipated_cost === "" ? null : Number(v.anticipated_cost) }))) setEdit(null); }} />}
     </div>
   );
 }
 
-function SimpleDialog({ title, note, fields, initial, onClose, onSave }: {
-  title: string; note?: string; fields: [string, string, string?, boolean?][]; initial: Record<string, string>; onClose: () => void; onSave: (v: Record<string, string>) => void;
+function SimpleDialog({ certificateProject, title, note, fields, initial, onClose, onSave }: {
+  certificateProject?: string; title: string; note?: string; fields: [string, string, string?, boolean?][]; initial: Record<string, string>; onClose: () => void; onSave: (v: Record<string, string>) => void;
 }) {
   const [v, setV] = useState(initial);
   return (
@@ -510,6 +512,7 @@ function SimpleDialog({ title, note, fields, initial, onClose, onSave }: {
           <TextField key={k} className={full ? "full" : ""} label={label} value={v[k]} onChange={(e) => setV({ ...v, [k]: e.target.value })}
             type={type === "multiline" ? "text" : type} multiline={type === "multiline"} minRows={type === "multiline" ? 2 : undefined}
             InputLabelProps={type === "date" ? { shrink: true } : undefined} />))}</div>
+        {certificateProject && <CompletionCertificate pid={certificateProject} />}
       </DialogContent>
       <DialogActions><Button onClick={onClose}>Cancel</Button><Button variant="contained" onClick={() => onSave(v)}>Save</Button></DialogActions>
     </Dialog>

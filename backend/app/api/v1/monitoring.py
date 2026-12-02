@@ -1275,7 +1275,7 @@ def require_completion_certificate(db, user, p, pm):
 def certificate_project(db, user, pid, write=False):
     a = Access(db, user)
     p, pm = get_pair(db, a, pid)
-    if write:
+    if write and not a.can_on(pid, "corporate_amr", "edit"):
         a.need_on(pid, "ongoing", "edit")
     return p, pm, a
 
@@ -1285,7 +1285,7 @@ def certificates(pid: str, user=Depends(current_user), db=Depends(get_db, scope=
     from app.api.v1.mm import project_docs
     p, pm, a = certificate_project(db, user, pid)
     return ok({"corporate": corporate_for_certificate(db, p, pm), "admin": a.admin,
-               "canUpload": a.can_on(pid, "ongoing", "edit"),
+               "canUpload": a.can_on(pid, "ongoing", "edit") or a.can_on(pid, "corporate_amr", "edit"),
                "files": project_docs(db, [pid]).get(pid, {}).get("completion", [])})
 
 

@@ -486,6 +486,7 @@ def agency_from_contract(db, pid) -> str:
 
 
 class CorporateIn(Input):
+    actual_completion_date: date | None = None
     executing_agency: str = Field(default="", max_length=200)
     sanction_letter_no: str = Field(default="", max_length=120)
     sanction_date: date | None = None
@@ -502,7 +503,8 @@ def corporate_master(a: Access = Depends(access), db=Depends(get_db, scope="func
         rows.append({"id": p.id, "code": s["code"], "name": p.name, "dept": s["dept"], "stage": s["stageName"],
                      "status": s["status"], "delayDays": s["delayDays"], "cost": s["effectiveCost"], "costSource": s["costSource"],
                      "finish": s["finish"], "expectedFinish": s["expectedFinish"],
-                     "executing_agency": (m.executing_agency if m and m.executing_agency else agency_from_contract(db, p.id)),
+                     "actual_completion_date": iso(p.actual_completion_date or pm.completed_on),
+                     "executing_agency": p.contractor or (m.executing_agency if m and m.executing_agency else agency_from_contract(db, p.id)),
                      "sanction_letter_no": m.sanction_letter_no if m else "", "sanction_date": iso(m.sanction_date) if m else None,
                      "anticipated_cost": F(m.anticipated_cost) if m else None, "remarks": m.remarks if m else "",
                      "updated": f"{m.updated_by} · {m.updated_at:%d-%b-%Y %H:%M}" if m and m.updated_by else "",
@@ -512,14 +514,34 @@ def corporate_master(a: Access = Depends(access), db=Depends(get_db, scope="func
 
 @router.put("/amr/corporate/{pid}")
 def save_corporate(pid: str, body: CorporateIn, request: Request, a: Access = Depends(access), db=Depends(get_db, scope="function")):
-    p, _ = get_pair(db, a, pid)
+    from app.api.v1.monitoring import corporate_for_certificate, require_completion_certificate, sync_project
+    from app.services import project_kpa
+    p, pm = get_pair(db, a, pid)
     a.need_on(pid, "corporate_amr", "edit")
+    if not corporate_for_certificate(db, p, pm):
+        raise HTTPException(422, "Select a Corporate AMR project")
+    completed = body.actual_completion_date
+    if completed and completed != (p.actual_completion_date or pm.completed_on):
+        if completed > a.today or (p.start_date and completed < p.start_date):
+            raise HTTPException(422, "Completion must be between the contract start and today")
+        require_completion_certificate(db, a.user, p, pm)
+        p.actual_completion_date = pm.completed_on = completed
+        pm.stage = max(pm.stage, R.COMPLETED)
+        pm.progress = Decimal(100)
+        sync_project(db, p, pm, completed)
+        db.flush()
+        project_kpa.safe_sync(db, request, a.user, [pid])
+    elif "actual_completion_date" in body.model_fields_set and not completed and (p.actual_completion_date or pm.completed_on):
+        raise HTTPException(422, "A completed project must retain its actual completion date")
     m = db.get(PmCorporateAmr, pid) or PmCorporateAmr(project_id=pid)
     db.add(m)
     m.executing_agency, m.sanction_letter_no, m.sanction_date = body.executing_agency.strip(), body.sanction_letter_no.strip(), body.sanction_date
     m.anticipated_cost, m.remarks, m.updated_by = D(body.anticipated_cost), body.remarks.strip(), a.name
     # Contractor Name / Executing Agency are the same business field under different labels.
     if body.executing_agency.strip():
+        if len(body.executing_agency.strip()) > 160:
+            raise HTTPException(422, "Contractor name must be at most 160 characters")
+        p.contractor = body.executing_agency.strip()
         for c in db.scalars(select(PmContract).where(PmContract.project_id == pid)):
             if not c.executing_agency or c.executing_agency == c.contractor:
                 c.executing_agency = body.executing_agency.strip()

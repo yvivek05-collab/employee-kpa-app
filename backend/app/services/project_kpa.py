@@ -154,6 +154,8 @@ def is_ongoing(project: Project, pm: PmProject | None) -> bool:
 def in_scope(kpa, project: Project, pm: PmProject | None, selected: set[str]) -> bool:
     if not project.is_active or (pm is not None and pm.dropped):
         return False
+    if project.actual_completion_date or (pm and (pm.completed_on or pm.stage > ONGOING_STAGE)):
+        return False
     if kpa.pm_scope == "selected":
         return project.id in selected
     return is_ongoing(project, pm)

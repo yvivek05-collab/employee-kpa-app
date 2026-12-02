@@ -81,7 +81,7 @@ def current_projects(db, account, day):
         ProjectAssignment.status == 'Active',
         ProjectAssignment.effective_from <= day,
         or_(ProjectAssignment.effective_to.is_(None), ProjectAssignment.effective_to >= day),
-        Project.is_active.is_(True))))
+        Project.is_active.is_(True), Project.actual_completion_date.is_(None))))
 
 
 def sync_projects(db, request, actor, account):
