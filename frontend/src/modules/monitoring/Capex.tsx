@@ -141,7 +141,7 @@ function CapexOverview({ data }: { data: Overview }) {
 }
 
 type Row = { id: string | null; level: number; label: string; project_id: string | null; months: (number | string)[]; category?: string | null };
-type PlanData = { plan: Plan; rows: (Row & { total: number })[]; months: string[]; monthly: number[]; total: number; canEdit: boolean; plantRowsLocked: boolean;
+type PlanData = { projectFacts: Record<string, {name:string; gross:number|null; opening:number}>; plan: Plan; rows: (Row & { total: number })[]; months: string[]; monthly: number[]; total: number; canEdit: boolean; plantRowsLocked: boolean;
   canApprove: boolean; canMakeEffective: boolean; canLock: boolean; canUnlock: boolean; canDelete: boolean };
 
 function Plans({ fy, overview, planId, setPlan }: { fy: string; overview: Overview; planId: string; setPlan: (id: string) => void }) {
@@ -213,7 +213,7 @@ function PlanEditor({ planId, onBack }: { planId: string; onBack: () => void }) 
   const add = (project?: string) => upd((r) => {
     const lvl = r[sel] ? r[sel].level + (isParent(sel, r) ? 1 : 0) : 0, at = r[sel] ? sel + 1 : 0;
     const p = projects.find((x) => x.id === project);
-    r.splice(at, 0, { id: null, level: lvl, label: p ? `${p.displayNo} · ${p.name}` : "New row", project_id: project || null, months: Array(12).fill(0), category: p?.category });
+    r.splice(at, 0, { id: null, level: lvl, label: p ? p.name : "New row", project_id: project || null, months: Array(12).fill(0), category: p?.category });
     setSel(at); return r;
   });
   const remove = () => upd((r) => { r.splice(sel, subtree(r, sel) - sel); setSel(Math.max(0, sel - 1)); return r; });
@@ -223,6 +223,14 @@ function PlanEditor({ planId, onBack }: { planId: string; onBack: () => void }) 
     for (let k = i + 1; k < end; k++) if (!isParent(k)) rows[k].months.forEach((v, m) => { acc[m] += Number(v) || 0; });
     return acc;
   });
+  function referenceTotal(start: number, end: number, field: "gross" | "opening") {
+    const ids = new Set(rows.slice(start, end).map(row => row.project_id));
+    const values = [...ids].flatMap(id => {
+      const value = id && data?.projectFacts[id]?.[field];
+      return typeof value === "number" ? [value] : [];
+    });
+    return values.length ? values.reduce((sum,value) => sum + value, 0).toLocaleString("en-IN", {minimumFractionDigits:2, maximumFractionDigits:2}) : "—";
+  }
   const grand = Array(12).fill(0);
   rows.forEach((r, i) => { if (r.level === 0) totals[i].forEach((v: number, m: number) => { grand[m] += v; }); });
   const save = async () => {
@@ -256,7 +264,7 @@ function PlanEditor({ planId, onBack }: { planId: string; onBack: () => void }) 
           <Button size="small" onClick={() => move(-1)}>↑</Button><Button size="small" onClick={() => move(1)}>↓</Button>
           <Button size="small" onClick={() => add()}>＋ Group / row</Button>
           <TextField select size="small" label="＋ Project row" value="" sx={{ minWidth: 220 }} onChange={(e) => e.target.value && add(e.target.value)}>
-            {projects.filter((p) => !used.has(p.id) && !p.dropped).map((p) => <MenuItem key={p.id} value={p.id}>{p.displayNo} · {p.name}</MenuItem>)}
+            {projects.filter((p) => !used.has(p.id) && !p.dropped).map((p) => <MenuItem key={p.id} value={p.id}>{p.name}</MenuItem>)}
           </TextField>
           <Button size="small" color="error" onClick={remove} disabled={!rows.length}>Remove row</Button>
         </div>}
@@ -264,18 +272,20 @@ function PlanEditor({ planId, onBack }: { planId: string; onBack: () => void }) 
       <Notice m={msg} onClose={() => setMsg(null)} />
       <Card title="Monthly allocations (₹ Cr)" sub="Parent rows roll up their children; enter values on leaf rows">
         <div className="pm-table-wrap"><table className="pm-table pm-approval">
-          <thead><tr><th>Row</th>{data.months.map((m) => <th key={m} className="num">{m}</th>)}<th className="num">Total</th></tr></thead>
+          <thead><tr><th>Scheme / project name</th><th>Gross cost after Stage-II (₹ Cr)</th><th>Actual till last FY (₹ Cr)</th>{data.months.map((m) => <th key={m} className="num">{m}</th>)}<th className="num">Total</th></tr></thead>
           <tbody>{rows.map((r, i) => {
             const parent = isParent(i), locked = data.plantRowsLocked && r.category === "Plant Level AMR";
             return (
               <tr key={r.id || `n${i}`} className={`${parent ? "pm-group-row" : ""} ${i === sel ? "selected" : ""}`} onClick={() => setSel(i)}>
-                <td style={{ paddingLeft: 8 + r.level * 18 }}>{ed ? <input value={r.label} onChange={(e) => upd((x) => { x[i].label = e.target.value; return x; })} style={{ minWidth: 220 }} /> : r.label}{locked && " 🔒"}</td>
+                <td style={{ paddingLeft: 8 + r.level * 18 }}>{r.project_id ? (data.projectFacts[r.project_id]?.name || "Project") : ed ? <input value={r.label} onChange={(e) => upd((x) => { x[i].label = e.target.value; return x; })} style={{ minWidth: 220 }} /> : r.label}{locked && " 🔒"}</td>
+                <td className="num">{referenceTotal(i, subtree(rows,i), "gross")}</td>
+                <td className="num">{referenceTotal(i, subtree(rows,i), "opening")}</td>
                 {totals[i].map((v: number, m: number) => <td key={m} className="num">{ed && !parent && !locked
                   ? <input type="number" min="0" step="0.01" value={r.months[m]} onChange={(e) => upd((x) => { x[i].months[m] = e.target.value; return x; })} style={{ width: 72 }} /> : num(v)}</td>)}
                 <td className="num"><b>{num(totals[i].reduce((a: number, b: number) => a + b, 0))}</b></td>
               </tr>);
           })}</tbody>
-          <tfoot><tr className="pm-total-row"><td>Total</td>{grand.map((v, m) => <td key={m} className="num">{num(v)}</td>)}<td className="num">{num(grand.reduce((a, b) => a + b, 0))}</td></tr></tfoot>
+          <tfoot><tr className="pm-total-row"><td>Total</td><td className="num">{referenceTotal(0,rows.length,"gross")}</td><td className="num">{referenceTotal(0,rows.length,"opening")}</td>{grand.map((v, m) => <td key={m} className="num">{num(v)}</td>)}<td className="num">{num(grand.reduce((a, b) => a + b, 0))}</td></tr></tfoot>
         </table>{!rows.length && <Empty>No rows</Empty>}</div>
       </Card>
     </>

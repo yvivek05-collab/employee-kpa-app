@@ -80,7 +80,16 @@ def categories(db, a: Access) -> dict[str, str]:
 
 def plan_payload(db, a: Access, plan: PmCapexPlan) -> dict:
     rows = load_rows(db, plan.id)
-    info = {p.id: (s["displayNo"], p.name, s["category"]) for p, _, s in portfolio(db, a)}
+    from app.api.v1.finance import opening_derived
+    port = portfolio(db, a)
+    ids = [p.id for p, _, _ in port]
+    opening = opening_derived(db, ids, plan.fy)
+    for pid, amount in db.execute(select(PmCapex.project_id, PmCapex.opening).where(
+            PmCapex.project_id.in_(ids), PmCapex.fy == plan.fy, PmCapex.opening.is_not(None))):
+        opening[pid] = float(amount)
+    facts = {p.id: {"name": p.name, "gross": s["stage2Cost"], "opening": opening.get(p.id, 0)}
+             for p, _, s in port}
+    info = {p.id: (s["displayNo"], p.name, s["category"]) for p, _, s in port}
     for r in rows:
         if r["project_id"]:
             r["project_code"], r["project_name"], r["category"] = info.get(r["project_id"], ("", "", None))
@@ -89,7 +98,7 @@ def plan_payload(db, a: Access, plan: PmCapexPlan) -> dict:
     lock = (plan.plan_type == "BE" and st.lock_be) or (plan.plan_type == "RE" and st.lock_re)
     editable = (plan.status == "draft" and a.has(R.code("capex", "edit"))) or (plan.status == "approved" and a.admin)
     can_approve = a.has(R.code("capex", "approve"))
-    return {"plan": plan_json(plan), "rows": rows, "months": [R.fy_month_label(plan.fy, m) for m in range(12)], "monthly": monthly,
+    return {"projectFacts": facts, "plan": plan_json(plan), "rows": rows, "months": [R.fy_month_label(plan.fy, m) for m in range(12)], "monthly": monthly,
             "total": round(sum(monthly), 2), "canEdit": editable, "plantRowsLocked": bool(lock) and not a.admin,
             "canApprove": can_approve and plan.status == "draft",
             "canMakeEffective": can_approve and plan.status in ("approved", "locked") and not plan.effective,
