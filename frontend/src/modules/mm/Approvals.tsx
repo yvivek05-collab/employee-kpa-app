@@ -67,6 +67,7 @@ export function ProjectApprovals() {
         <input hidden type="file" onChange={(e) => { const f = e.target.files?.[0]; if (f) void upload(kind, f); e.target.value = ""; }} /></Button>}
     </div>);
   const locked = (key: keyof Row) => !!edit && !edit.admin && edit[key] !== null && edit[key] !== "";
+  const costsDisabled = form?.contract_type === "COM" || form?.contract_type === "BOM";
   const save = async () => {
     if (!edit || !form) return;
     if (!edit.admin && form.loa_date && form.loa_date !== (edit.loa_date || "") && !docs.loa.length) { setFormError("Upload the LOA document before saving the LOA date"); return; }
@@ -75,9 +76,9 @@ export function ProjectApprovals() {
     setBusy(true); setFormError("");
     try {
       // Stage-II approval date / cost are saved in the stage table below (Stage-2 Clearance), not here.
-      const body = { ...(form.contract_type ? { contract_type: form.contract_type } : {}), ...(["COM", "BOM"].includes(form.contract_type) ? { amr_category: form.amr_category } : {}), pr_no: form.pr_no || null, po_no: form.po_no || null, loa_date: form.loa_date || null, effective_date: form.effective_date || null,
+      const body = { ...(form.contract_type ? { contract_type: form.contract_type } : {}), ...(costsDisabled ? { amr_category: form.amr_category } : {}), pr_no: form.pr_no || null, po_no: form.po_no || null, loa_date: form.loa_date || null, effective_date: form.effective_date || null,
         schedule_count: form.schedule_count ? Number(form.schedule_count) : null, schedule_unit: form.schedule_unit || null,
-        base_cost: form.base_cost === "" ? null : Number(Number(form.base_cost).toFixed(9)), net_itc: form.net_itc === "" ? null : Number(Number(form.net_itc).toFixed(9)),
+        ...(costsDisabled ? {} : { base_cost: form.base_cost === "" ? null : Number(Number(form.base_cost).toFixed(9)), net_itc: form.net_itc === "" ? null : Number(Number(form.net_itc).toFixed(9)) }),
         remark: form.remark, version: edit.version };
       const r = await api.put(`/mm/project-approvals/${edit.project_id}`, body);
       setMsg({ ok: true, text: `${edit.name}: ${r.data.message}` });
@@ -101,7 +102,7 @@ export function ProjectApprovals() {
     catch (e) { setMsg({ ok: false, text: errorMessage(e) }); }
   };
   const field = (k: keyof Form, label: string, type = "text", lockKey?: keyof Row, extra?: object) => (
-    <TextField size="small" label={label} type={type} value={((k === "base_cost" || k === "net_itc") && focusedCost !== k && form?.[k] !== "" && form?.[k] != null && Number.isFinite(Number(form[k]))) ? Number(form[k]).toFixed(2) : form?.[k] ?? ""} disabled={!!lockKey && locked(lockKey)}
+    <TextField size="small" label={label} type={type} value={((k === "base_cost" || k === "net_itc") && focusedCost !== k && form?.[k] !== "" && form?.[k] != null && Number.isFinite(Number(form[k]))) ? Number(form[k]).toFixed(2) : form?.[k] ?? ""} disabled={(costsDisabled && (k === "base_cost" || k === "net_itc")) || (!!lockKey && locked(lockKey))}
       onFocus={() => { if (k === "base_cost" || k === "net_itc") setFocusedCost(k); }} onBlur={() => setFocusedCost(null)}
       onChange={(e) => setForm((f) => f && { ...f, [k]: e.target.value })} InputLabelProps={type === "date" ? { shrink: true } : undefined}
       helperText={lockKey && locked(lockKey) ? "Saved · Admin only" : undefined} {...extra} />
@@ -151,12 +152,12 @@ export function ProjectApprovals() {
         <DialogTitle>{edit?.name}<div className="pm-small pm-muted">Registration No. {edit?.reg_no} (internal reference, unchanged) · {edit?.stage}</div></DialogTitle>
         <DialogContent sx={{ pt: "8px !important" }}>
           {formError && <Alert severity="error" sx={{ mb: 1 }}>{formError}</Alert>}
-          {edit && !edit.released && !["COM", "BOM"].includes(form?.contract_type || "") && <Alert severity="info" sx={{ mb: 1 }}>Saving the contract effective date makes the project Ongoing. With a gross cost of {threshold} Cr or more (Corporate AMR) it shows in Project Monitoring at once; below {threshold} Cr (Plant Level AMR) once Admin selects it in Project Monitoring → Admin Panel → Plant Level AMR Selection.</Alert>}
+          {edit && !edit.released && !costsDisabled && <Alert severity="info" sx={{ mb: 1 }}>Saving the contract effective date makes the project Ongoing. With a gross cost of {threshold} Cr or more (Corporate AMR) it shows in Project Monitoring at once; below {threshold} Cr (Plant Level AMR) once Admin selects it in Project Monitoring → Admin Panel → Plant Level AMR Selection.</Alert>}
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 16 }}>
             <TextField size="small" select label="Project type" value={form?.contract_type || ""} disabled={!!edit?.contract_type && !edit?.admin} onChange={e => setForm(f => f && ({ ...f, contract_type: e.target.value }))}>
               <MenuItem value="">Not set</MenuItem><MenuItem value="EPC">EPC</MenuItem><MenuItem value="COM">COM</MenuItem><MenuItem value="BOM">BOM</MenuItem>
             </TextField>
-            {["COM", "BOM"].includes(form?.contract_type || "") ? <TextField size="small" select label="AMR category" value={form?.amr_category || "Plant Level AMR"} onChange={e => setForm(f => f && ({ ...f, amr_category: e.target.value }))}>
+            {costsDisabled ? <TextField size="small" select label="AMR category" value={form?.amr_category || "Plant Level AMR"} onChange={e => setForm(f => f && ({ ...f, amr_category: e.target.value }))}>
               <MenuItem value="Plant Level AMR">Plant Level AMR</MenuItem><MenuItem value="Corporate AMR">Corporate AMR</MenuItem>
             </TextField> : <div />}
             <div />
@@ -165,8 +166,8 @@ export function ProjectApprovals() {
             <div />
             {field("base_cost", "Base cost (₹ crore)", "number", "base_cost", { inputProps: { min: 0, step: "0.0001" } })}
             {field("net_itc", "Net of ITC (₹ crore)", "number", "net_itc", { inputProps: { min: 0, step: "0.0001" } })}
-            <TextField size="small" label="Gross cost (₹ crore)" value={gross ? (focusedCost === "gross" ? String(gross) : gross.toFixed(2)) : ""} onFocus={() => setFocusedCost("gross")} onBlur={() => setFocusedCost(null)} InputProps={{ readOnly: true }}
-              helperText={["COM", "BOM"].includes(form?.contract_type || "") ? "Cost optional · AMR category selected above" : gross ? `${gross >= threshold ? "Corporate AMR" : "Plant Level AMR"} · Base cost + Net of ITC` : "Base cost + Net of ITC"} />
+            <TextField size="small" label="Gross cost (₹ crore)" disabled={costsDisabled} value={gross ? (focusedCost === "gross" ? String(gross) : gross.toFixed(2)) : ""} onFocus={() => setFocusedCost("gross")} onBlur={() => setFocusedCost(null)} InputProps={{ readOnly: true }}
+              helperText={costsDisabled ? "Cost entry does not apply to this project type" : gross ? `${gross >= threshold ? "Corporate AMR" : "Plant Level AMR"} · Base cost + Net of ITC` : "Base cost + Net of ITC"} />
             {field("loa_date", "LOA date", "date", "loa_date")}
             {field("effective_date", edit?.admin ? "Contract effective date" : "Contract effective date *", "date", "effective_date")}
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
