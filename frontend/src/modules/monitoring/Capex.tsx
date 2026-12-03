@@ -272,7 +272,7 @@ function PlanEditor({ planId, onBack }: { planId: string; onBack: () => void }) 
       <Notice m={msg} onClose={() => setMsg(null)} />
       <Card title="Monthly allocations (₹ Cr)" sub="Parent rows roll up their children; enter values on leaf rows">
         <div className="pm-table-wrap"><table className="pm-table pm-approval">
-          <thead><tr><th>Scheme / project name</th><th>Gross cost after Stage-II (₹ Cr)</th><th>Actual till last FY (₹ Cr)</th>{data.months.map((m) => <th key={m} className="num">{m}</th>)}<th className="num">Total</th></tr></thead>
+          <thead><tr><th>Scheme / project name</th><th>Gross cost (₹ Cr)</th><th>Actual till last FY (₹ Cr)</th>{data.months.map((m) => <th key={m} className="num">{m}</th>)}<th className="num">Total</th></tr></thead>
           <tbody>{rows.map((r, i) => {
             const parent = isParent(i), locked = data.plantRowsLocked && r.category === "Plant Level AMR";
             return (

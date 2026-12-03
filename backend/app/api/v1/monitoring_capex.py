@@ -95,7 +95,7 @@ def plan_payload(db, a: Access, plan: PmCapexPlan) -> dict:
     for pid, amount in db.execute(select(PmCapex.project_id, PmCapex.opening).where(
             PmCapex.project_id.in_(ids), PmCapex.fy == plan.fy, PmCapex.opening.is_not(None))):
         opening[pid] = float(amount)
-    facts = {p.id: {"name": p.name, "gross": s["stage2Cost"], "opening": opening.get(p.id, 0)}
+    facts = {p.id: {"name": p.name, "gross": (None if s["costSource"] == "Registered estimate" and p.project_value is None else s["effectiveCost"]), "opening": opening.get(p.id, 0)}
              for p, _, s in port}
     info = {p.id: (s["displayNo"], p.name, s["category"]) for p, _, s in port}
     for r in rows:
