@@ -264,7 +264,7 @@ function PlanEditor({ planId, onBack }: { planId: string; onBack: () => void }) 
           <Button size="small" onClick={() => move(-1)}>↑</Button><Button size="small" onClick={() => move(1)}>↓</Button>
           <Button size="small" onClick={() => add()}>＋ Group / row</Button>
           <TextField select size="small" label="＋ Project row" value="" sx={{ minWidth: 220 }} onChange={(e) => e.target.value && add(e.target.value)}>
-            {projects.filter((p) => !used.has(p.id) && !p.dropped).map((p) => <MenuItem key={p.id} value={p.id}>{p.name}</MenuItem>)}
+            {projects.filter((p) => data.projectFacts[p.id] && !used.has(p.id) && !p.dropped).map((p) => <MenuItem key={p.id} value={p.id}>{p.name}</MenuItem>)}
           </TextField>
           <Button size="small" color="error" onClick={remove} disabled={!rows.length}>Remove row</Button>
         </div>}

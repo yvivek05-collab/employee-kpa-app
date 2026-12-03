@@ -13,7 +13,7 @@ from sqlalchemy import select, func
 from app.api.v1.auth import ok
 from app.api.v1.monitoring import Access, access, build_ctx, cost_cr, fy_open_check, get_pair, pairs_for, serialize, settings_of
 from app.db.session import get_db
-from app.models import PmBillingMilestone, PmCapex, PmCapexActual, PmCapexPlan, PmCapexRow, Organization
+from app.models import PmBillingMilestone, PmCapex, PmCapexActual, PmCapexPlan, PmCapexRow, Organization, Project
 from app.schemas.foundation import Input
 from app.services.audit import record
 from app.services import monitoring_rules as R
@@ -51,6 +51,14 @@ def load_rows(db, plan_id) -> list[dict]:
     rows = [{"id": r.id, "parent_id": r.parent_id, "sort": r.sort, "label": r.label, "project_id": r.project_id,
              "months": ([float(x or 0) for x in (r.months or [])] + [0.0] * 12)[:12]}
             for r in db.scalars(select(PmCapexRow).where(PmCapexRow.plan_id == plan_id).order_by(PmCapexRow.sort))]
+    # Older plans can contain COM rows. Promote any children before rolling up totals.
+    linked = {r["project_id"] for r in rows if r["project_id"]}
+    excluded = set(db.scalars(select(Project.id).where(Project.id.in_(linked), Project.contract_type == "COM"))) if linked else set()
+    parents = {r["id"]: r["parent_id"] for r in rows if r["project_id"] in excluded}
+    rows = [r for r in rows if r["id"] not in parents]
+    for r in rows:
+        while r["parent_id"] in parents:
+            r["parent_id"] = parents[r["parent_id"]]
     level = {}
     for r in rows:
         level[r["id"]] = level.get(r["parent_id"], -1) + 1 if r["parent_id"] else 0
@@ -75,13 +83,13 @@ def load_rows(db, plan_id) -> list[dict]:
 
 
 def categories(db, a: Access) -> dict[str, str]:
-    return {p.id: s["category"] for p, _, s in portfolio(db, a)}
+    return {p.id: s["category"] for p, _, s in portfolio(db, a) if p.contract_type != "COM"}
 
 
 def plan_payload(db, a: Access, plan: PmCapexPlan) -> dict:
     rows = load_rows(db, plan.id)
     from app.api.v1.finance import opening_derived
-    port = portfolio(db, a)
+    port = [item for item in portfolio(db, a) if item[0].contract_type != "COM"]
     ids = [p.id for p, _, _ in port]
     opening = opening_derived(db, ids, plan.fy)
     for pid, amount in db.execute(select(PmCapex.project_id, PmCapex.opening).where(
@@ -186,7 +194,7 @@ def seed_rows_from_projects(db, a: Access, plan: PmCapexPlan) -> None:
         parents[key] = group.id
         sort += 1
         for p, m, summary in port:
-            if m.dropped or scheme_group(p, m, summary) != key:
+            if p.contract_type == "COM" or m.dropped or scheme_group(p, m, summary) != key:
                 continue
             annual = db.get(PmCapex, (p.id, plan.fy))
             amount = f(getattr(annual, col)) if annual else 0
