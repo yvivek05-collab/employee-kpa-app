@@ -47,7 +47,7 @@ def plan_json(p: PmCapexPlan) -> dict:
             "approved_by": p.approved_by, "approved_at": p.approved_at.isoformat() if p.approved_at else None, "remarks": p.remarks}
 
 
-def load_rows(db, plan_id) -> list[dict]:
+def load_rows(db, plan_id, amr_categories=None) -> list[dict]:
     rows = [{"id": r.id, "parent_id": r.parent_id, "sort": r.sort, "label": r.label, "project_id": r.project_id,
              "months": ([float(x or 0) for x in (r.months or [])] + [0.0] * 12)[:12]}
             for r in db.scalars(select(PmCapexRow).where(PmCapexRow.plan_id == plan_id).order_by(PmCapexRow.sort))]
@@ -59,6 +59,28 @@ def load_rows(db, plan_id) -> list[dict]:
     for r in rows:
         while r["parent_id"] in parents:
             r["parent_id"] = parents[r["parent_id"]]
+    if amr_categories:
+        groups = {(r["parent_id"], r["label"].partition(".")[0]): r for r in rows
+                  if not r["project_id"] and r["label"].startswith(("B2.", "B3."))}
+        by_id = {r["id"]: r for r in groups.values()}
+        for row in rows:
+            parent = by_id.get(row["parent_id"])
+            category = amr_categories.get(row["project_id"])
+            if parent and category:
+                key = "B2" if category == "Corporate AMR" else "B3"
+                target = groups.get((parent["parent_id"], key))
+                if target:
+                    row["parent_id"] = target["id"]
+        siblings = {}
+        for row in rows:
+            siblings.setdefault(row["parent_id"], []).append(row)
+        def ordered(parent_id):
+            for row in siblings.get(parent_id, ()):
+                yield row
+                yield from ordered(row["id"])
+        rows = list(ordered(None))
+        for i, row in enumerate(rows):
+            row["sort"] = i
     level = {}
     for r in rows:
         level[r["id"]] = level.get(r["parent_id"], -1) + 1 if r["parent_id"] else 0
@@ -87,15 +109,15 @@ def categories(db, a: Access) -> dict[str, str]:
 
 
 def plan_payload(db, a: Access, plan: PmCapexPlan) -> dict:
-    rows = load_rows(db, plan.id)
-    from app.api.v1.finance import opening_derived
+    from app.api.v1.finance import opening_derived, opening_locked
     port = [item for item in portfolio(db, a) if item[0].contract_type != "COM"]
+    rows = load_rows(db, plan.id, {p.id: s["category"] for p, _, s in port})
     ids = [p.id for p, _, _ in port]
     opening = opening_derived(db, ids, plan.fy)
     for pid, amount in db.execute(select(PmCapex.project_id, PmCapex.opening).where(
             PmCapex.project_id.in_(ids), PmCapex.fy == plan.fy, PmCapex.opening.is_not(None))):
         opening[pid] = float(amount)
-    facts = {p.id: {"name": p.name, "gross": (None if s["costSource"] == "Registered estimate" and p.project_value is None else s["effectiveCost"]), "opening": opening.get(p.id, 0)}
+    facts = {p.id: {"name": p.name, "gross": (None if s["costSource"] == "Registered estimate" and p.project_value is None else s["effectiveCost"]), "canEditOpening": a.can_on(p.id, "capex", "edit") and not opening_locked(a, plan.fy), "opening": opening.get(p.id, 0)}
              for p, _, s in port}
     info = {p.id: (s["displayNo"], p.name, s["category"]) for p, _, s in port}
     for r in rows:
@@ -179,6 +201,7 @@ class RowIn(Input):
 
 class RowsIn(Input):
     rows: list[RowIn]
+    openings: dict[str, Decimal] = Field(default_factory=dict)
 
 
 def seed_rows_from_projects(db, a: Access, plan: PmCapexPlan) -> None:
@@ -219,7 +242,7 @@ def create_plan(body: PlanCreateIn, request: Request, a: Access = Depends(access
     if body.copy_from and body.copy_from != "projects":
         src = plan_or_404(db, a, body.copy_from)
         idmap: dict = {}
-        for r in load_rows(db, src.id):
+        for r in load_rows(db, src.id, categories(db, a)):
             row = PmCapexRow(plan_id=plan.id, parent_id=idmap.get(r["parent_id"]), sort=r["sort"], label=r["label"], project_id=r["project_id"],
                              months=[0.0] * 12 if r["is_group"] else r["months"])
             db.add(row)
@@ -249,7 +272,7 @@ def save_rows(plan_id: str, body: RowsIn, request: Request, a: Access = Depends(
     st = settings_of(db, a.user.organization_id)
     lock = ((plan.plan_type == "BE" and st.lock_be) or (plan.plan_type == "RE" and st.lock_re)) and not a.admin
     cats = categories(db, a)
-    old = {r["id"]: r for r in load_rows(db, plan_id)}
+    old = {r["id"]: r for r in load_rows(db, plan_id, cats)}
     prev_level = -1
     for i, r in enumerate(body.rows, start=1):
         if r.level > prev_level + 1:
@@ -276,6 +299,24 @@ def save_rows(plan_id: str, body: RowsIn, request: Request, a: Access = Depends(
                 before = o["months"] if o else [0.0] * 12
                 if [round(x, 2) for x in r.months] != [round(x, 2) for x in before] and not is_parent[i]:
                     raise HTTPException(403, f"{plan.plan_type} entries for Plant Level AMR projects are locked (row: {r.label})")
+    if body.openings:
+        from app.api.v1.finance import opening_locked
+        if opening_locked(a, plan.fy):
+            raise HTTPException(403, "Opening expenditure for this FY is locked")
+        linked = {r.project_id for r in body.rows}
+        for pid, amount in body.openings.items():
+            if pid not in cats or pid not in linked or not amount.is_finite() or amount < 0:
+                raise HTTPException(422, "Invalid project or opening expenditure")
+            a.need_on(pid, "capex", "edit")
+            if lock and cats[pid] == "Plant Level AMR":
+                raise HTTPException(403, "Plant Level AMR entries are locked")
+            summary = db.get(PmCapex, (pid, plan.fy)) or PmCapex(project_id=pid, fy=plan.fy, be=0, re=0, actual=0)
+            before = summary.opening
+            summary.opening = amount
+            db.add(summary)
+            record(db, request, a.user, "monitoring.capex_opening_saved", plan,
+                   old={"project_id": pid, "opening": None if before is None else float(before)},
+                   new={"project_id": pid, "fy": plan.fy, "opening": float(amount)})
     for row in db.scalars(select(PmCapexRow).where(PmCapexRow.plan_id == plan_id, PmCapexRow.parent_id.is_(None))):
         db.delete(row)  # children follow (ON DELETE CASCADE)
     db.flush()

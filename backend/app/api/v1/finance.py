@@ -136,8 +136,10 @@ def opening_derived(db, ids: list[str], fy: str) -> dict[str, float]:
     out: dict[str, float] = {}
     if not ids:
         return out
-    for c in db.scalars(select(PmCapex).where(PmCapex.project_id.in_(ids), PmCapex.fy < fy)):
-        out[c.project_id] = out.get(c.project_id, 0.0) + f(c.actual)
+    for c in db.scalars(select(PmCapex).where(PmCapex.project_id.in_(ids), PmCapex.fy < fy).order_by(PmCapex.fy)):
+        if c.opening is not None:
+            out[c.project_id] = f(c.opening)
+        out[c.project_id] = round(out.get(c.project_id, 0.0) + f(c.actual), 4)
     return out
 
 

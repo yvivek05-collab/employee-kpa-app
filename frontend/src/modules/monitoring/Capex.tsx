@@ -141,7 +141,7 @@ function CapexOverview({ data }: { data: Overview }) {
 }
 
 type Row = { id: string | null; level: number; label: string; project_id: string | null; months: (number | string)[]; category?: string | null };
-type PlanData = { projectFacts: Record<string, {name:string; gross:number|null; opening:number}>; plan: Plan; rows: (Row & { total: number })[]; months: string[]; monthly: number[]; total: number; canEdit: boolean; plantRowsLocked: boolean;
+type PlanData = { projectFacts: Record<string, {name:string; gross:number|null; opening:number; canEditOpening:boolean}>; plan: Plan; rows: (Row & { total: number })[]; months: string[]; monthly: number[]; total: number; canEdit: boolean; plantRowsLocked: boolean;
   canApprove: boolean; canMakeEffective: boolean; canLock: boolean; canUnlock: boolean; canDelete: boolean };
 
 function Plans({ fy, overview, planId, setPlan }: { fy: string; overview: Overview; planId: string; setPlan: (id: string) => void }) {
@@ -191,6 +191,7 @@ function PlanEditor({ planId, onBack }: { planId: string; onBack: () => void }) 
   const { msg, setMsg, run } = useRun();
   const { data } = useQuery({ queryKey: ["pm", "capex-plan", planId], queryFn: () => get<PlanData>(`/monitoring/capex/plans/${planId}`) });
   const [rows, setRows] = useState<Row[]>([]), [sel, setSel] = useState(0), [dirty, setDirty] = useState(false);
+  const [openings, setOpenings] = useState<Record<string,string>>({});
   useEffect(() => { if (data && !dirty) setRows(data.rows.map((r) => ({ id: r.id, level: r.level, label: r.label, project_id: r.project_id, months: [...r.months], category: r.category }))); }, [data, dirty]);
   if (!data) return <CircularProgress size={24} />;
   const ed = data.canEdit;
@@ -226,7 +227,7 @@ function PlanEditor({ planId, onBack }: { planId: string; onBack: () => void }) 
   function referenceTotal(start: number, end: number, field: "gross" | "opening") {
     const ids = new Set(rows.slice(start, end).map(row => row.project_id));
     const values = [...ids].flatMap(id => {
-      const value = id && data?.projectFacts[id]?.[field];
+      const value = id && (field === "opening" && openings[id] ? Number(openings[id]) : data?.projectFacts[id]?.[field]);
       return typeof value === "number" ? [value] : [];
     });
     return values.length ? values.reduce((sum,value) => sum + value, 0).toLocaleString("en-IN", {minimumFractionDigits:2, maximumFractionDigits:2}) : "—";
@@ -234,8 +235,8 @@ function PlanEditor({ planId, onBack }: { planId: string; onBack: () => void }) 
   const grand = Array(12).fill(0);
   rows.forEach((r, i) => { if (r.level === 0) totals[i].forEach((v: number, m: number) => { grand[m] += v; }); });
   const save = async () => {
-    const r = await run(() => mutate("put", `/capex/plans/${planId}/rows`, { rows: rows.map((x) => ({ id: x.id, level: x.level, label: x.label, project_id: x.project_id, months: x.months.map((v) => Number(v) || 0) })) }));
-    if (r) setDirty(false);
+    const r = await run(() => mutate("put", `/capex/plans/${planId}/rows`, { openings: Object.fromEntries(Object.entries(openings).filter(([,v]) => v !== "").map(([id,v]) => [id, Number(v)])), rows: rows.map((x) => ({ id: x.id, level: x.level, label: x.label, project_id: x.project_id, months: x.months.map((v) => Number(v) || 0) })) }));
+    if (r) { setOpenings({}); setDirty(false); }
   };
   const action = async (a: string, confirm?: string) => { if (confirm && !window.confirm(confirm)) return; if (await run(() => mutate("post", `/capex/plans/${planId}/${a}`))) setDirty(false); };
   const used = new Set(rows.map((r) => r.project_id).filter(Boolean));
@@ -279,7 +280,11 @@ function PlanEditor({ planId, onBack }: { planId: string; onBack: () => void }) 
               <tr key={r.id || `n${i}`} className={`${parent ? "pm-group-row" : ""} ${i === sel ? "selected" : ""}`} onClick={() => setSel(i)}>
                 <td style={{ paddingLeft: 8 + r.level * 18 }}>{r.project_id ? (data.projectFacts[r.project_id]?.name || "Project") : ed ? <input value={r.label} onChange={(e) => upd((x) => { x[i].label = e.target.value; return x; })} style={{ minWidth: 220 }} /> : r.label}{locked && " 🔒"}</td>
                 <td className="num">{referenceTotal(i, subtree(rows,i), "gross")}</td>
-                <td className="num">{referenceTotal(i, subtree(rows,i), "opening")}</td>
+                <td className="num">{ed && !locked && !parent && r.project_id && data.projectFacts[r.project_id]?.canEditOpening
+                  ? <input aria-label={`Actual till last FY for ${data.projectFacts[r.project_id].name}`} type="number" min="0" step="0.01" style={{width:80}}
+                      value={openings[r.project_id] ?? data.projectFacts[r.project_id].opening}
+                      onChange={e => { setOpenings({...openings, [r.project_id!]: e.target.value}); setDirty(true); }} />
+                  : referenceTotal(i, subtree(rows,i), "opening")}</td>
                 {totals[i].map((v: number, m: number) => <td key={m} className="num">{ed && !parent && !locked
                   ? <input type="number" min="0" step="0.01" value={r.months[m]} onChange={(e) => upd((x) => { x[i].months[m] = e.target.value; return x; })} style={{ width: 72 }} /> : num(v)}</td>)}
                 <td className="num"><b>{num(totals[i].reduce((a: number, b: number) => a + b, 0))}</b></td>
