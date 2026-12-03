@@ -104,7 +104,7 @@ export function ProjectDetails() {
       <Card>
         <TextField select fullWidth size="small" label="Project" value={projects.some((x) => x.id === id) ? id : ""} onChange={(e) => setParams({ id: e.target.value })}
           helperText={inMm ? undefined : `${projects.length} project(s) released for monitoring · ${all.filter((x) => !x.monitorable && !x.dropped).length} awaiting the contract effective date (Project MM) or, below 30 Cr, Admin selection`}>
-          {projects.map((x) => <MenuItem key={x.id} value={x.id}>{x.displayNo} · {x.name}{x.displayNo !== x.code ? ` (${x.code})` : ""}</MenuItem>)}
+          {projects.map((x) => <MenuItem key={x.id} value={x.id}>{x.name}</MenuItem>)}
         </TextField>
       </Card>
       {!inMm && p && !p.monitorable && <Alert severity="warning">This project is not yet released to Project Monitoring. Project MM must enter: {p.monitorMissing.join(", ")}.</Alert>}
