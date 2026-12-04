@@ -89,6 +89,8 @@ const EMPTY_REG: RegForm = { indent_no: "", name: "", description: "", indenting
   tender_mode: "", sanction_type: "", estimate_itc: "0", basic_estimate: "", gst_category: "Standard", received_date: "", dealing_officer_id: "", remarks: "", project_id: "" };
 
 export function MmRegistration() {
+  const [displayUnit, setDisplayUnit] = useState<AmountUnit>("Rupees");
+  const showAmount = (value: number | null) => value == null ? "—" : rs(value / 10 ** unitPlaces[displayUnit]);
   const { data: meta, error } = useMeta();
   const { data: rows, isLoading } = useProjects();
   const qc = useQueryClient();
@@ -101,12 +103,15 @@ export function MmRegistration() {
       <Flow at={0} />
       {msg && <Alert severity={msg.ok ? "success" : "error"} onClose={() => setMsg(null)}>{msg.text}</Alert>}
       <Card title={`Registered projects (${list.length})`} sub="Indent / PR identifies the project through Stage-II. PO / A/T identifies it after clearance. SPOC details come from the Employee Master. Gross value is Basic Estimate plus ITC."
-        actions={<><TextField size="small" label="Search" value={q} onChange={(e) => setQ(e.target.value)} />
+        actions={<><TextField size="small" select label="Display amounts in" value={displayUnit} sx={{ minWidth: 145 }}
+          onChange={e => setDisplayUnit(e.target.value as AmountUnit)}>
+          {Object.keys(unitPlaces).map(u => <MenuItem key={u} value={u}>{u}</MenuItem>)}
+        </TextField><TextField size="small" label="Search" value={q} onChange={(e) => setQ(e.target.value)} />
           {meta.canRegister && <Button variant="contained" onClick={() => setEdit("new")}>＋ Register project</Button>}</>}>
         {isLoading ? <CircularProgress size={24} /> : (
           <div className="pm-table-wrap"><table className="pm-table">
-            <thead><tr><th>Sl.</th><th>Indent / PR or PO / A/T No.</th><th>Project</th><th>Indenting Dept.</th><th>SPOC</th><th>Type · Sanction</th><th className="num">Basic Estimate</th>
-              <th className="num">Initial Gross Value</th><th>Received</th><th>Dealing Officer</th><th>Created / Modified</th><th /></tr></thead>
+            <thead><tr><th>Sl.</th><th>Indent / PR or PO / A/T No.</th><th>Project</th><th>Indenting Dept.</th><th>SPOC</th><th>Type · Sanction</th><th className="num">Basic Estimate ({displayUnit})</th>
+              <th className="num">Initial Gross Value ({displayUnit})</th><th>Received</th><th>Dealing Officer</th><th>Created / Modified</th><th /></tr></thead>
             <tbody>{list.map((r) => (
               <tr key={r.project_id}>
                 <td>{r.sl_no}</td><td className="pm-code">{r.business_no || "—"}</td>
@@ -114,8 +119,8 @@ export function MmRegistration() {
                 <td>{r.indenting_department}</td>
                 <td>{r.spoc_name || "—"}<div className="pm-small pm-muted">{r.spoc_department}{r.spoc_mobile ? ` · ${r.spoc_mobile}` : ""}</div></td>
                 <td>{r.project_type}<div className="pm-small pm-muted">{r.sanction_type}</div></td>
-                <td className="num nowrap">{rs(r.basic_estimate)}</td>
-                <td className="num nowrap">{rs(r.estimate.initial_gross)}</td>
+                <td className="num nowrap">{showAmount(r.basic_estimate)}</td>
+                <td className="num nowrap">{showAmount(r.estimate.initial_gross)}</td>
                 <td className="nowrap">{d8(r.received_date)}</td><td>{r.dealing_officer || "—"}</td>
                 <td className="pm-small">{dt16(r.created_at)} · {r.created_by || "—"}<div className="pm-muted">{dt16(r.updated_at)} · {r.updated_by || "—"}</div></td>
                 <td className="actions">{r.can_edit && meta.canRegister && <Button size="small" onClick={() => setEdit(r)}>Edit</Button>}</td>
@@ -149,7 +154,7 @@ function RegistrationDialog({ meta, rec, onClose, onSaved }: { meta: Meta; rec: 
     indent_no: rec.indent_no, name: rec.name, description: rec.description, indenting_department_id: deptId(rec.indenting_department), spoc_department_id: rec.spoc_department_id || "",
     spoc_employee_id: rec.spoc_employee_id || "", project_type: rec.project_type, tender_mode: rec.tender_mode || "", sanction_type: rec.sanction_type, estimate_itc: String(rec.estimate_itc ?? ((rec.estimate.initial_gross ?? rec.basic_estimate) - rec.basic_estimate).toFixed(2)), basic_estimate: String(rec.basic_estimate), gst_category: rec.gst_category,
     received_date: rec.received_date, dealing_officer_id: rec.dealing_officer_id || "", remarks: rec.remarks || "", project_id: "" }
-    : { ...EMPTY_REG, received_date: meta.today, dealing_officer_id: meta.officers.some((o) => o.id === meta.userId) ? meta.userId : "" });
+    : { ...EMPTY_REG, dealing_officer_id: meta.officers.some((o) => o.id === meta.userId) ? meta.userId : "" });
   const [err, setErr] = useState(""), [busy, setBusy] = useState(false);
   const set = (k: keyof RegForm) => (e: { target: { value: string } }) => setF((x) => ({ ...x, [k]: e.target.value, ...(k === "indenting_department_id" ? { spoc_department_id: e.target.value, spoc_employee_id: "" } : {}) }));
   const { data: spocs } = useQuery({ queryKey: ["mm", "chain", "spoc", f.spoc_department_id], enabled: !!f.spoc_department_id,
@@ -169,6 +174,7 @@ function RegistrationDialog({ meta, rec, onClose, onSaved }: { meta: Meta; rec: 
     setUnit(next);
   };
   const save = async () => {
+    if (!f.received_date) { setErr("Enter the Indent Received Date"); return; }
     if (!basic || !validRupees(basic) || itc === null || !validRupees(itc || "0")) {
       setErr("Enter non-negative amounts within 16 rupee digits and two decimal places"); return;
     }
