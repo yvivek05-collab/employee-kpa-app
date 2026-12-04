@@ -103,11 +103,11 @@ export function MmRegistration() {
       <Flow at={0} />
       {msg && <Alert severity={msg.ok ? "success" : "error"} onClose={() => setMsg(null)}>{msg.text}</Alert>}
       <Card title={`Registered projects (${list.length})`} sub="Indent / PR identifies the project through Stage-II. PO / A/T identifies it after clearance. SPOC details come from the Employee Master. Gross value is Basic Estimate plus ITC."
-        actions={<><TextField size="small" select label="Display amounts in" value={displayUnit} sx={{ minWidth: 145 }}
+        actions={<div style={{ display: "flex", alignItems: "center", gap: 8, maxWidth: "100%" }}><TextField size="small" select label="Display amounts in" value={displayUnit} sx={{ minWidth: 145 }}
           onChange={e => setDisplayUnit(e.target.value as AmountUnit)}>
           {Object.keys(unitPlaces).map(u => <MenuItem key={u} value={u}>{u}</MenuItem>)}
-        </TextField><TextField size="small" label="Search" value={q} onChange={(e) => setQ(e.target.value)} />
-          {meta.canRegister && <Button variant="contained" onClick={() => setEdit("new")}>＋ Register project</Button>}</>}>
+        </TextField><TextField size="small" sx={{ width: 170, minWidth: 0 }} label="Search" value={q} onChange={(e) => setQ(e.target.value)} />
+          {meta.canRegister && <Button variant="contained" sx={{ flexShrink: 0, whiteSpace: "nowrap" }} onClick={() => setEdit("new")}>＋ Register project</Button>}</div>}>
         {isLoading ? <CircularProgress size={24} /> : (
           <div className="pm-table-wrap"><table className="pm-table">
             <thead><tr><th>Sl.</th><th>Indent / PR or PO / A/T No.</th><th>Project</th><th>Indenting Dept.</th><th>SPOC</th><th>Type · Sanction</th><th className="num">Basic Estimate ({displayUnit})</th>
