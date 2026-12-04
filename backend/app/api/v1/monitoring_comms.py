@@ -213,7 +213,7 @@ def detail(db, a: Access, nid) -> dict:
     if r.project_id:
         pm = db.get(PmProject, r.project_id)
         pr = db.get(Project, r.project_id)
-        project = f"{pm.project_no if pm else ''} · {pr.name if pr else ''}"
+        project = f"{pm.business_no if pm else ''} · {pr.name if pr else ''}"
     fmt = db.get(PmNotesheetFormat, r.format_id) if r.format_id else None
     trashed = db.get(PmNotesheetTrash, (uid, nid))
     return {"id": r.id, "ref_no": r.ref_no, "format_id": r.format_id, "subject": r.subject, "body": r.body, "project_id": r.project_id,

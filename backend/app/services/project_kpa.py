@@ -134,8 +134,8 @@ def apply_matches(db, request, actor, items: list[dict]) -> dict:
 
 
 def project_label(project: Project, pm: PmProject | None) -> str:
-    """The unique Project ID shown to users: the monitoring registration number, else the project code."""
-    return (pm.project_no if pm and pm.project_no else project.code) or project.code
+    """External reference for the current project stage."""
+    return pm.business_no if pm else ""
 
 
 def projects_with_pm(db, org) -> dict[str, tuple[Project, PmProject | None]]:

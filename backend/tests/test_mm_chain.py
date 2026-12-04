@@ -113,3 +113,18 @@ def test_manual_itc_and_tender_modes(admin):
     assert admin.get(B + "/meta").json()["data"]["tenderModes"] == ["MoU"]
     assert admin.get(B + "/projects/" + project["project_id"]).json()["data"]["tender_mode"] == "Custom"
     assert admin.post(B + "/projects", json={**body, "indent_no": "PR-1002"}).status_code == 422
+
+
+def test_project_reference_switches_after_stage_two():
+    from app.models import PmProject
+    from app.services import monitoring_rules as rules
+
+    project = PmProject(project_no="internal", pr_no="PR-10", po_no="PO-20", stage=rules.STAGE2)
+    project.linked_at_no = "AT-30"
+    assert project.business_no == "PR-10"
+    project.stage = rules.ONGOING
+    assert project.business_no == "PO-20"
+    project.po_no = None
+    assert project.business_no == "AT-30"
+    project.linked_at_no = None
+    assert project.business_no == ""

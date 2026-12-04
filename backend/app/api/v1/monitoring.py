@@ -237,7 +237,7 @@ def build_ctx(db, a: Access, pairs) -> dict:
         "approvals": approval_map(db, ids),
         "names": {e.id: e.full_name or e.employee_number for e in db.scalars(select(Employee).where(Employee.id.in_(emp_ids)))} if emp_ids else {},
         "depts": {n.id: n.name for n in db.scalars(select(OrganizationNode).where(OrganizationNode.id.in_(dept_ids)))} if dept_ids else {},
-        "codes": {m.project_id: m.project_no for m in db.scalars(select(PmProject).where(PmProject.project_id.in_(parent_ids)))} if parent_ids else {},
+        "codes": {m.project_id: m.business_no for m in db.scalars(select(PmProject).where(PmProject.project_id.in_(parent_ids)))} if parent_ids else {},
         "children": dict(db.execute(select(PmProject.parent_id, func.count()).where(
             PmProject.organization_id == org, PmProject.parent_id.is_not(None)).group_by(PmProject.parent_id)).all()),
         "last": dict(db.execute(select(PmHistory.project_id, func.max(PmHistory.on_date)).where(
@@ -308,11 +308,8 @@ def contract_signed(p: Project) -> bool:
 
 
 def display_no(p: Project, pm: PmProject) -> str:
-    """CAPEX reference: the PO No. once the contract is signed, otherwise the PR No.
-    The registration number (project_no) stays the internal key and is shown only as a fallback."""
-    if contract_signed(p) and pm.po_no:
-        return pm.po_no
-    return pm.pr_no or pm.project_no
+    return pm.business_no
+
 
 
 def released(db, p: Project, pm: PmProject, values: dict) -> bool:
@@ -365,7 +362,7 @@ def serialize(a: Access, p: Project, pm: PmProject, ctx) -> dict:
     gate = gate_values(p, values)
     missing_gate = [] if pm.admin_released else gate_missing(p, values, pm, threshold)
     return {
-        "id": p.id, "code": pm.project_no, "name": p.name,
+        "id": p.id, "code": pm.business_no, "name": p.name,
         "prNo": pm.pr_no, "poNo": pm.po_no, "displayNo": display_no(p, pm), "contractSigned": contract_signed(p),
         "stage2Date": iso(gate["stage2_date"]), "stage2Cost": gate["stage2_cost"], "loaDate": iso(p.loa_date),
         "effectiveDate": iso(p.start_date), "monitorable": not dropped and not missing_gate, "monitorMissing": missing_gate,
@@ -499,7 +496,7 @@ def detail(db, a: Access, pid) -> dict:
                       for h in db.scalars(select(PmHistory).where(PmHistory.project_id == pid).order_by(PmHistory.on_date, PmHistory.created_at))]
     out["progressLog"] = [{"date": iso(r.on_date), "pct": float(r.pct)} for r in db.scalars(
         select(PmProgressLog).where(PmProgressLog.project_id == pid).order_by(PmProgressLog.on_date))]
-    out["childList"] = [{"id": c.project_id, "code": c.project_no, "name": n, "stage": R.STAGES[c.stage]}
+    out["childList"] = [{"id": c.project_id, "code": c.business_no, "name": n, "stage": R.STAGES[c.stage]}
                         for c, n in db.execute(select(PmProject, Project.name).join(Project, Project.id == PmProject.project_id)
                                                .where(PmProject.parent_id == pid).order_by(PmProject.project_no)).all()]
     return out
@@ -1130,7 +1127,7 @@ def quick_project(body: QuickProjectIn, request: Request, a: Access = Depends(ac
     record(db, request, a.user, "monitoring.project_added_ongoing", project, new={"project_no": pm.project_no, "name": project.name})
     from app.services import project_kpa  # Project Manager KPAs for the new ongoing project
     project_kpa.safe_sync(db, request, a.user, {project.id})
-    return ok(detail(db, a, project.id), f"{project.name} added to Project Monitoring as Ongoing ({pm.project_no}). Other details can be filled in later.")
+    return ok(detail(db, a, project.id), f"{project.name} added to Project Monitoring as Ongoing. Other details can be filled in later.")
 
 
 class NoteIn(Input):
@@ -1207,7 +1204,7 @@ def planning_access(a: Access = Depends(access), db=Depends(get_db, scope="funct
     org = a.user.organization_id
     users = {u.id: u for u in db.scalars(select(User).where(User.organization_id == org))}
     names = {u.id: u.full_name for u in users.values()}
-    projects = {p.id: (m.project_no, p.name, p.manager_id) for p, m in db.execute(select(Project, PmProject).join(PmProject, PmProject.project_id == Project.id)
+    projects = {p.id: (m.business_no, p.name, p.manager_id) for p, m in db.execute(select(Project, PmProject).join(PmProject, PmProject.project_id == Project.id)
                                                                                     .where(Project.organization_id == org, Project.is_active.is_(True))).all()}
     emp_names = {e.id: e.full_name or e.employee_number for e in db.scalars(select(Employee).where(Employee.organization_id == org))}
     grants = [{"id": g.id, "user_id": g.user_id, "user": names.get(g.user_id), "project_id": g.project_id,

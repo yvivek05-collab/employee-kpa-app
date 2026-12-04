@@ -9,7 +9,10 @@ from decimal import Decimal
 from sqlalchemy import (
     Boolean, Date, DateTime, ForeignKey, Integer, JSON, Numeric, String, Text, UniqueConstraint, Index,
 )
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy import select
+from sqlalchemy.orm import Mapped, mapped_column, column_property
+from app.models.mm import MmAtRecord
+from app.services.monitoring_rules import STAGE2
 from app.db.base import Base, Identity, utcnow
 
 
@@ -20,6 +23,19 @@ class PmProject(Base):
     organization_id: Mapped[str] = mapped_column(ForeignKey("organizations.id"), index=True)
     project_no: Mapped[str] = mapped_column(String(60))  # e.g. RSP/Proj/2026-2027/001
     stage: Mapped[int] = mapped_column(Integer, default=0)
+    linked_at_no = column_property(
+        select(MmAtRecord.at_no).where(MmAtRecord.project_id == project_id,
+            MmAtRecord.status == "Active", MmAtRecord.at_no.is_not(None), MmAtRecord.at_no != "")
+        .order_by(MmAtRecord.at_date.desc().nulls_last(), MmAtRecord.created_at.desc(), MmAtRecord.id)
+        .limit(1).correlate_except(MmAtRecord).scalar_subquery()
+    )
+
+    @property
+    def business_no(self) -> str:
+        if self.stage > STAGE2:
+            return self.po_no or self.linked_at_no or ""
+        return self.pr_no or ""
+
     appendix_month_origin: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
     route: Mapped[str] = mapped_column(String(12), default="plant")  # plant / corporate / board
     dropped: Mapped[bool] = mapped_column(Boolean, default=False)

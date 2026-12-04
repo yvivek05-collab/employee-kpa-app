@@ -152,7 +152,7 @@ def contracts_view(db, a: Access, pid) -> dict:
     gross = float((p.base_value + p.input_tax) / Decimal("10000000")) if p.base_value is not None and p.input_tax is not None else None
     return {
         "defaults": {"contract_no": pm.po_no or "", "award_date": iso(p.loa_date), "value": gross, "start": iso(p.start_date), "finish": iso(finish), "contractor": p.contractor or ""},
-        "project": {"id": pid, "code": pm.project_no, "name": p.name},
+        "project": {"id": pid, "code": pm.business_no, "name": p.name},
         "appendix_month_origin": pm.appendix_month_origin,
         "contracts": [contract_json(c) for c in contracts],
         "appendix": [{"id": r.id, "contract_id": r.contract_id, "indent_level": r.indent_level or 0, "grp": r.grp, "name": r.name, "uom": r.uom, "scope_qty": F(r.scope_qty),
@@ -296,7 +296,7 @@ def billing_view(db, a: Access, pid) -> dict:
                      "overdue": m.status in ("Pending", "Due") and bool(m.due_date) and m.due_date < a.today})
     tot = lambda sts: round(sum(r["amount"] for r in rows if r["status"] in sts), 2)  # noqa: E731
     contracts = db.scalars(select(PmContract).where(PmContract.project_id == pid))
-    return {"project": {"id": pid, "code": pm.project_no, "name": p.name}, "milestones": rows,
+    return {"project": {"id": pid, "code": pm.business_no, "name": p.name}, "milestones": rows,
             "canEdit": a.can_on(pid, "billing", "edit"),
             "contracts": [{"id": c.id, "contract_no": c.contract_no, "value": F(c.value)} for c in contracts],
             "summary": {"weight": round(sum(r["weight"] for r in rows), 2), "amount": round(sum(r["amount"] for r in rows), 2),
@@ -637,7 +637,7 @@ def monthly_view(db, a: Access, pid, fy) -> dict:
                      "status": R.month_status(p.start_date, p.planned_completion_date, pm.completed_on, mm, r.expected_finish if r else None, a.today)
                      if (r or mm <= cur) else "",
                      "locked": locks.get(mm, "")})
-    return {"project": {"id": pid, "code": pm.project_no, "name": p.name, "start": iso(p.start_date), "finish": iso(p.planned_completion_date)},
+    return {"project": {"id": pid, "code": pm.business_no, "name": p.name, "start": iso(p.start_date), "finish": iso(p.planned_completion_date)},
             "fy": fy, "rows": rows, "canEdit": can_scheme(a, pid),
             "cumEdc": round(sum(float(r.edc or 0) for r in recs.values()), 2), "cumIdc": round(sum(float(r.idc or 0) for r in recs.values()), 2)}
 

@@ -36,7 +36,7 @@ export function ProjectApprovals() {
   const [focusedCost, setFocusedCost] = useState<string | null>(null);
   const [busy, setBusy] = useState(false), [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null), [formError, setFormError] = useState("");
   const rows = useMemo(() => (data?.rows || []).filter((r) =>
-    (!q || `${r.reg_no} ${r.name} ${r.pr_no || ""} ${r.po_no || ""}`.toLowerCase().includes(q.toLowerCase())) &&
+    (!q || `${r.display_no} ${r.name} ${r.pr_no || ""} ${r.po_no || ""}`.toLowerCase().includes(q.toLowerCase())) &&
     (filter === "all" || (filter === "pending" ? !r.released && r.stage !== "Project Dropped" : r.released))), [data, q, filter]);
   const fill = (r: Row) => setForm({ contract_type: r.contract_type || "", amr_category: r.amr, pr_no: r.pr_no || "", po_no: r.po_no || "", loa_date: r.loa_date || "", effective_date: r.effective_date || "",
     schedule_count: r.schedule_count ? String(r.schedule_count) : "", schedule_unit: r.schedule_unit || "",
@@ -131,7 +131,7 @@ export function ProjectApprovals() {
             <thead><tr><th>Project</th><th>PR No.</th><th>PO No.</th><th className="num">Gross cost</th><th>AMR</th><th>Stage-II approval</th><th>LOA date</th><th>Contract effective</th><th>Status</th><th /></tr></thead>
             <tbody>{rows.map((r) => (
               <tr key={r.project_id}>
-                <td><b>{r.name}</b><div className="pm-small pm-muted">Reg. {r.reg_no} · {r.stage}</div></td>
+                <td><b>{r.name}</b><div className="pm-small pm-muted">{r.display_no || "—"} · {r.stage}</div></td>
                 <td className="pm-code">{r.pr_no || "—"}</td>
                 <td className="pm-code">{r.po_no || "—"}</td>
                 <td className="num nowrap">{r.gross_cost ? cr(r.gross_cost) : "—"}<div className="pm-small pm-muted">{r.gross_source}</div></td>
@@ -149,7 +149,7 @@ export function ProjectApprovals() {
         )}
       </Card>
       <Dialog open={!!edit} onClose={() => !busy && setEdit(null)} fullWidth maxWidth="lg">
-        <DialogTitle>{edit?.name}<div className="pm-small pm-muted">Registration No. {edit?.reg_no} (internal reference, unchanged) · {edit?.stage}</div></DialogTitle>
+        <DialogTitle>{edit?.name}<div className="pm-small pm-muted">{edit?.display_no || "—"} · {edit?.stage}</div></DialogTitle>
         <DialogContent sx={{ pt: "8px !important" }}>
           {formError && <Alert severity="error" sx={{ mb: 1 }}>{formError}</Alert>}
           {edit && !edit.released && !costsDisabled && <Alert severity="info" sx={{ mb: 1 }}>Saving the contract effective date makes the project Ongoing. With a gross cost of {threshold} Cr or more (Corporate AMR) it shows in Project Monitoring at once; below {threshold} Cr (Plant Level AMR) once Admin selects it in Project Monitoring → Admin Panel → Plant Level AMR Selection.</Alert>}

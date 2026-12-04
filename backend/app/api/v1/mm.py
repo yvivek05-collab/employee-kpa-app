@@ -212,10 +212,26 @@ def user_names(db, org) -> dict:
     """User id -> name, plus ("project", id) -> "Project ID · name" for project labels."""
     from app.models import PmProject, Project
     out: dict = {u.id: u.full_name for u in db.scalars(select(User).where(User.organization_id == org))}
-    nos = dict(db.execute(select(PmProject.project_id, PmProject.project_no).where(PmProject.organization_id == org)).all())
+    nos = {m.project_id: m.business_no for m in db.scalars(select(PmProject).where(PmProject.organization_id == org))}
     for pid, name in db.execute(select(Project.id, Project.name).where(Project.organization_id == org)).all():
         out[("project", pid)] = f"{nos[pid]} · {name}" if pid in nos else name
     return out
+
+
+def check_reference(db, org, project_id, value, *, procurement=False):
+    """Called under the organization write lock by project-number entry points."""
+    from app.models import MmProject, PmProject
+    if not value:
+        return
+    sources = [(PmProject, PmProject.po_no), (MmAtRecord, MmAtRecord.at_no)] if procurement else [
+        (PmProject, PmProject.pr_no), (MmProject, MmProject.indent_no)]
+    for model, field in sources:
+        query = select(model.project_id).where(model.organization_id == org,
+            model.project_id.is_not(None), func.lower(func.trim(field)) == value.strip().lower())
+        if project_id:
+            query = query.where(model.project_id != project_id)
+        if db.scalar(query.limit(1)):
+            raise HTTPException(409, "This project reference belongs to another project")
 
 
 def check_project(db, a: "MmAccess", project_id):
@@ -487,7 +503,7 @@ def project_options(db, a: "MmAccess") -> list[dict]:
     out = []
     for p in db.scalars(select(Project).where(Project.organization_id == a.org, Project.is_active.is_(True)).order_by(Project.name)):
         m = pms.get(p.id)
-        out.append({"id": p.id, "code": m.project_no if m else "", "name": p.name,
+        out.append({"id": p.id, "code": m.business_no if m else "", "name": p.name,
                     "stage": ("Project Dropped" if m and m.dropped else R.STAGES[m.stage]) if m else (p.lifecycle_status or ""),
                     "ongoing": bool(m and m.stage >= R.ONGOING)})
     return out
@@ -522,7 +538,7 @@ def tender_progress(a: MmAccess = Depends(mm_access), db=Depends(get_db, scope="
         st = max((tender_status(r) for r in lst), key=lambda s: order[s], default="Not yet tendered")
         issued = [r for r in lst if r.at_no and r.at_date]
         last = max(issued, key=lambda r: r.at_date) if issued else None
-        rows.append({"project_id": p.id, "code": m.project_no if m else "", "name": p.name, "pm": emp_names.get(p.manager_id),
+        rows.append({"project_id": p.id, "code": m.business_no if m else "", "name": p.name, "pm": emp_names.get(p.manager_id),
                      "stage": ("Project Dropped" if m and m.dropped else R.STAGES[m.stage]) if m else (p.lifecycle_status or ""),
                      "in_monitoring": bool(m and m.stage >= R.ONGOING), "tenders": len(lst),
                      "status_counts": {s: sum(1 for r in lst if tender_status(r) == s) for s in STATUSES}, "tender_status": st,
@@ -714,6 +730,8 @@ def create(body: RecordIn, request: Request, a: MmAccess = Depends(mm_access), d
     check_project(db, a, body.project_id)
     if body.tender_mode not in tender_modes(db, a.org):
         raise HTTPException(422, "Choose an active mode of tender")
+    if body.project_id:
+        check_reference(db, a.org, body.project_id, body.at_no, procurement=True)
     live = fetch_linked(db, a, body)
     officer = body.dealing_officer_id or officer
     sl = (db.scalar(select(func.max(MmAtRecord.sl_no)).where(MmAtRecord.organization_id == a.org)) or 0) + 1
@@ -738,6 +756,7 @@ def create(body: RecordIn, request: Request, a: MmAccess = Depends(mm_access), d
 
 @router.put("/records/{rid}")
 def update(rid: str, body: RecordIn, request: Request, a: MmAccess = Depends(mm_access), db=Depends(get_db, scope="function")):
+    performance.lock(db, a.user)
     r = own_record(db, a, rid)
     if not a.can_edit(r):
         raise HTTPException(403, "You can update only active records assigned to you" if r.status == "Active" else "Archived records cannot be changed")
@@ -751,6 +770,8 @@ def update(rid: str, body: RecordIn, request: Request, a: MmAccess = Depends(mm_
     check_project(db, a, body.project_id)
     if body.tender_mode != r.tender_mode and body.tender_mode not in tender_modes(db, a.org):
         raise HTTPException(422, "Choose an active mode of tender")
+    if body.project_id and (body.project_id != r.project_id or body.at_no != r.at_no):
+        check_reference(db, a.org, body.project_id, body.at_no, procurement=True)
     live = fetch_linked(db, a, body, rid)
     st = local_stamp(db, a)
     for k in SUBJECTIVE:
@@ -1121,6 +1142,17 @@ def save_project_approval(pid: str, body: ApprovalDataIn, request: Request, a: M
         if key == "stage2_cost":
             row.amount_rs = (row.gross * CRORE).quantize(Decimal("0.01")) if row.gross is not None else None
         row.updated_by = a.name
+    if "pr_no" in changes:
+        from app.models import MmProject
+        check_reference(db, a.org, pid, new["pr_no"])
+        registration = db.get(MmProject, pid)
+        if registration:
+            if not new["pr_no"]:
+                raise HTTPException(422, "A registered project requires an Indent / PR number")
+            registration.indent_no = new["pr_no"]
+            registration.version += 1
+    if "po_no" in changes:
+        check_reference(db, a.org, pid, new["po_no"], procurement=True)
     pm.pr_no, pm.po_no = new["pr_no"], new["po_no"]
     p.contract_type = new["contract_type"]
     if p.contract_type in ("COM", "BOM") and "amr_category" in changes:

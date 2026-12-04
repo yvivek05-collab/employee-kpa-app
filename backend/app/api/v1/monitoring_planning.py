@@ -173,7 +173,7 @@ def plan_payload(db, a: Access, plan: PmScurvePlan, p, pm) -> dict:
                   "allowed": allowed_months(plan.fy, x["start"], x["finish"], x["expected_finish"]),
                   "base_editable": editable,  # authorised users may modify Appendix-II / copied activities (2026-11-19)
                   "start": iso(x["start"]), "finish": iso(x["finish"]), "expected_finish": iso(x["expected_finish"] or x["finish"])})
-    return {"plan": plan_json(plan), "project": {"id": p.id, "code": pm.project_no, "name": p.name},
+    return {"plan": plan_json(plan), "project": {"id": p.id, "code": pm.business_no, "name": p.name},
             "activities": acts, "months": [R.fy_month_label(plan.fy, m) for m in range(12)],
             "monthly": stats["monthly"], "planned": stats["planned"], "actual": stats["actual"],
             "issues": issues, "planningIncomplete": bool(issues), "canEdit": editable,
@@ -585,7 +585,7 @@ def dpr_view(db, a: Access, pid: str, on: date) -> dict:
     st = settings_of(db, a.user.organization_id)
     plan = active_plan_for(db, pid, on)
     entry = db.scalar(select(PmDprEntry).where(PmDprEntry.project_id == pid, PmDprEntry.on_date == on))
-    out = {"project": {"id": pid, "code": pm.project_no, "name": p.name, "stage": R.STAGES[pm.stage], "ongoing": pm.stage == R.ONGOING and not pm.dropped},
+    out = {"project": {"id": pid, "code": pm.business_no, "name": p.name, "stage": R.STAGES[pm.stage], "ongoing": pm.stage == R.ONGOING and not pm.dropped},
            "on": iso(on), "fy": R.fy_of(on), "plan": plan_json(plan) if plan else None, "activities": [], "entry": None,
            "backdateDays": int(st.dpr_backdate_days or 0), "admin": a.admin,
            "canEdit": a.can_on(pid, "dpr", "edit") or a.can_on(pid, "dpr", "create"), "canDelete": a.can_on(pid, "dpr", "delete")}
@@ -728,7 +728,7 @@ def progress_summary(fy: str | None = None, a: Access = Depends(access), db=Depe
         st = stats.get(ap.get(p.id, ""))
         is_released = m.admin_released or not gate_missing(p, approval_values.get(p.id, {}), m, threshold)
         dpr_active = bool(st) and m.stage == R.ONGOING and not m.dropped and is_released
-        rows.append({"id": p.id, "code": m.project_no, "name": p.name, "stage": R.STAGES[m.stage], "dprActive": dpr_active,
+        rows.append({"id": p.id, "code": m.business_no, "name": p.name, "stage": R.STAGES[m.stage], "dprActive": dpr_active,
                      "source": "S-Curve plan" if st else "Manual", "plan": st["plan"].name if st else None,
                      "planned": st["planned"] if st else None, "actual": st["actual"] if st else f(m.progress),
                      "monthly": st["monthly"] if st else None, "activities": []})
@@ -754,7 +754,7 @@ def progress_summary(fy: str | None = None, a: Access = Depends(access), db=Depe
                 y["plan"] += x["weight"] * x["pct_planned"] / 100
                 y["actual"] += x["weight"] * x["pct_actual"] / 100
             for k, y in g.items():
-                groups.append({"projectId": p.id, "project": m.project_no, "projectName": p.name, "group": k, "weight": round(y["weight"], 2),
+                groups.append({"projectId": p.id, "project": m.business_no, "projectName": p.name, "group": k, "weight": round(y["weight"], 2),
                                "planned": round(y["plan"] / y["weight"] * 100, 2) if y["weight"] else 0,
                                "actual": round(y["actual"] / y["weight"] * 100, 2) if y["weight"] else 0})
     months = [R.fy_month_label(fy, i) for i in range(12)]

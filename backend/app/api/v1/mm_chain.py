@@ -26,7 +26,7 @@ from pydantic import Field, field_validator
 from sqlalchemy import select, func
 from app.services.department_directory import department_choices
 from app.api.v1.auth import ok
-from app.api.v1.mm import MmAccess, mm_access, officers, SANCTION_TYPES, user_names, tender_modes
+from app.api.v1.mm import MmAccess, mm_access, officers, SANCTION_TYPES, user_names, tender_modes, check_reference
 from app.db.session import get_db
 from app.models import (
     Employee, MmAtRecord, MmChainHistory, MmEstimateRevision, MmGstRate, MmProject, MmVendor, Organization,
@@ -268,7 +268,7 @@ def row(ctx: Ctx, mp: MmProject, full: bool = False) -> dict:
     latest_at = max(ats, key=lambda r: (r.updated_at or datetime.min.replace(tzinfo=timezone.utc))) if ats else None
     lr = latest_remark(values)
     out = {
-        "project_id": mp.project_id, "sl_no": mp.sl_no, "reg_no": pm.project_no if pm else None, "indent_no": mp.indent_no,
+        "project_id": mp.project_id, "sl_no": mp.sl_no, "business_no": pm.business_no if pm else mp.indent_no, "reg_no": pm.project_no if pm else None, "indent_no": mp.indent_no,
         "name": p.name if p else "", "description": (p.description or "") if p else "",
         "indenting_department": mp.indenting_department, "spoc_department_id": mp.spoc_department_id,
         "spoc_department": ctx.depts.get(mp.spoc_department_id), "spoc_employee_id": mp.spoc_employee_id,
@@ -482,6 +482,7 @@ def _check(db, a: MmAccess, body: RegistrationIn, pid: str | None):
         raise HTTPException(422, "Choose a Type of Sanction from the list")
     if body.received_date > a.today:
         raise HTTPException(422, "Indent Received Date cannot be in the future")
+    check_reference(db, a.org, pid or body.project_id, body.indent_no)
     dup = db.scalar(select(MmProject.project_id).where(MmProject.organization_id == a.org,
                                                        func.lower(MmProject.indent_no) == body.indent_no.lower()))
     if dup and dup != pid:
@@ -585,11 +586,12 @@ def register(body: RegistrationIn, request: Request, a: MmAccess = Depends(mm_ac
     sync_project(db, p, pm, a.today)
     db.flush()
     audit(db, request, a.user, "mm.project_registered", p, new={"indent_no": body.indent_no, "sl_no": sl, "reg_no": pm.project_no})
-    return ok(detail(db, a, p.id), f"Registered: Sl. No. {sl}, Registration No. {pm.project_no}")
+    return ok(detail(db, a, p.id), f"Registered: {body.indent_no}")
 
 
 @router.put("/projects/{pid}")
 def update_registration(pid: str, body: RegistrationIn, request: Request, a: MmAccess = Depends(mm_access), db=Depends(get_db, scope="function")):
+    performance.lock(db, a.user)
     mp = get_mp(db, a, pid)
     if not (can_register(a) and can_edit_project(a, mp)):
         raise HTTPException(403, "You cannot change this registration")

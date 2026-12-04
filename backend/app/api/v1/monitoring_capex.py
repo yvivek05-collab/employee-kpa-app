@@ -480,5 +480,5 @@ def save_actuals(body: ActualsIn, request: Request, a: Access = Depends(access),
     db.flush()
     record(db, request, a.user, "monitoring.capex_actuals_saved", p, new={"fy": body.fy, "total_cr": round(sum(body.months), 2)})
     r = get_actuals(body.fy, a, db)
-    r["message"] = f"Actuals saved for {pm.po_no if (pm.po_no and p.loa_date and p.start_date) else (pm.pr_no or pm.project_no)}"
+    r["message"] = f"Actuals saved for {pm.business_no or p.name}"
     return r

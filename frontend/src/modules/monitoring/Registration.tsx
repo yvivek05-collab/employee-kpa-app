@@ -130,9 +130,9 @@ function ProjectRecord({ p }: { p: PmProject }) {
       </div>
       <Card title="Particulars">
         <dl className="pm-dl">
-          <dt>Project Registration No.</dt><dd className="pm-code">{p.code}</dd>
+          <dt>Project reference</dt><dd className="pm-code">{p.displayNo || "—"}</dd>
           <dt>PR No.</dt><dd className="pm-code">{p.prNo || "—"}</dd>
-          <dt>PO No.</dt><dd className="pm-code">{p.poNo || "—"}{p.contractSigned ? "" : <span className="pm-small pm-muted"> (shown after contract signing)</span>}</dd>
+          <dt>PO No.</dt><dd className="pm-code">{p.poNo || "—"}</dd>
           <dt>Stage-II approval</dt><dd>{fmtDate(p.stage2Date)}{p.stage2Cost != null ? ` · ${cr(p.stage2Cost)}` : ""}</dd>
           <dt>LOA date</dt><dd>{fmtDate(p.loaDate)}</dd>
           <dt>Contract effective date</dt><dd>{fmtDate(p.effectiveDate)}</dd>

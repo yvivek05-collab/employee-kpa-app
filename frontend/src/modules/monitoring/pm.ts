@@ -13,7 +13,7 @@ export type ApprovalStep = {
 export type ApprovalStage = { key: string; stage: number; label: string; window: string; editable: boolean; steps: ApprovalStep[] };
 export type PmProject = {
   id: string; code: string; name: string; dept: string;
-  /** PR No. / PO No. (Project MM); displayNo = PO No. after contract signing, else PR No., else registration no. */
+  /** PR No. / PO No. (Project MM); displayNo = Indent / PR through Stage-II, then PO / A/T. */
   prNo: string | null; poNo: string | null; displayNo: string; contractSigned: boolean;
   stage2Date: string | null; stage2Cost: number | null; loaDate: string | null; effectiveDate: string | null;
   /** Released to Project Monitoring: Stage-II date + cost, LOA date and contract effective date saved. */

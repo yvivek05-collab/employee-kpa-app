@@ -21,7 +21,7 @@ type Ladder = { key: string; label: string; source: string; amount: number | nul
 type Estimate = { uses_itc: boolean; net: number | null; gross: number | null; source: string; gst_rate: number | null; gst_category: string; frozen: boolean; final: number | null;
   frozen_at: string | null; frozen_by: string | null; ladder: Ladder[]; initial_gross: number | null };
 type Activity = { no: string; key: string; name: string; stage: string; target: string | null } | null;
-type Proj = { project_id: string; sl_no: number; reg_no: string | null; indent_no: string; name: string; description: string; indenting_department: string;
+type Proj = { project_id: string; sl_no: number; business_no: string; reg_no: string | null; indent_no: string; name: string; description: string; indenting_department: string;
   spoc_department_id: string | null; spoc_department: string | null; spoc_employee_id: string | null; spoc_name: string | null; spoc_mobile: string | null; spoc_email: string | null;
   project_type: string; tender_mode: string; sanction_type: string; estimate_itc: number | null; basic_estimate: number; gst_category: string; received_date: string; dealing_officer_id: string | null; dealing_officer: string | null;
   route: string; route_name: string; monitoring_stage: string | null; dropped: boolean; estimate: Estimate; current_activity: Activity; current_stage: string;
@@ -93,30 +93,30 @@ export function MmRegistration() {
   const { data: rows, isLoading } = useProjects();
   const qc = useQueryClient();
   const [edit, setEdit] = useState<Proj | "new" | null>(null), [msg, setMsg] = useState<Msg>(null), [q, setQ] = useState("");
-  const list = useMemo(() => (rows || []).filter((r) => !q || `${r.indent_no} ${r.name} ${r.indenting_department} ${r.dealing_officer || ""}`.toLowerCase().includes(q.toLowerCase())), [rows, q]);
+  const list = useMemo(() => (rows || []).filter((r) => !q || `${r.business_no} ${r.indent_no} ${r.name} ${r.indenting_department} ${r.dealing_officer || ""}`.toLowerCase().includes(q.toLowerCase())), [rows, q]);
   if (error) return <NoAccess error={error} />;
   if (!meta) return <CircularProgress size={24} />;
   return (
     <div className="pm-page" {...page("Project Registration", "Master data of each indent / PR — entered once, fetched everywhere else")}>
       <Flow at={0} />
       {msg && <Alert severity={msg.ok ? "success" : "error"} onClose={() => setMsg(null)}>{msg.text}</Alert>}
-      <Card title={`Registered projects (${list.length})`} sub="Indent No. / PR No. is the unique key. SPOC details come from the Employee Master. Gross value is Basic Estimate plus ITC."
+      <Card title={`Registered projects (${list.length})`} sub="Indent / PR identifies the project through Stage-II. PO / A/T identifies it after clearance. SPOC details come from the Employee Master. Gross value is Basic Estimate plus ITC."
         actions={<><TextField size="small" label="Search" value={q} onChange={(e) => setQ(e.target.value)} />
           {meta.canRegister && <Button variant="contained" onClick={() => setEdit("new")}>＋ Register project</Button>}</>}>
         {isLoading ? <CircularProgress size={24} /> : (
           <div className="pm-table-wrap"><table className="pm-table">
-            <thead><tr><th>Sl.</th><th>Indent / PR No.</th><th>Project</th><th>Indenting Dept.</th><th>SPOC</th><th>Type · Sanction</th><th className="num">Basic Estimate</th>
-              <th className="num">Initial Gross Value</th><th>Received</th><th>Dealing Officer</th><th>Reg. No.</th><th>Created / Modified</th><th /></tr></thead>
+            <thead><tr><th>Sl.</th><th>Indent / PR or PO / A/T No.</th><th>Project</th><th>Indenting Dept.</th><th>SPOC</th><th>Type · Sanction</th><th className="num">Basic Estimate</th>
+              <th className="num">Initial Gross Value</th><th>Received</th><th>Dealing Officer</th><th>Created / Modified</th><th /></tr></thead>
             <tbody>{list.map((r) => (
               <tr key={r.project_id}>
-                <td>{r.sl_no}</td><td className="pm-code">{r.indent_no}</td>
+                <td>{r.sl_no}</td><td className="pm-code">{r.business_no || "—"}</td>
                 <td><b>{r.name}</b><div className="pm-small pm-muted">{r.monitoring_stage}</div></td>
                 <td>{r.indenting_department}</td>
                 <td>{r.spoc_name || "—"}<div className="pm-small pm-muted">{r.spoc_department}{r.spoc_mobile ? ` · ${r.spoc_mobile}` : ""}</div></td>
                 <td>{r.project_type}<div className="pm-small pm-muted">{r.sanction_type}</div></td>
                 <td className="num nowrap">{rs(r.basic_estimate)}</td>
                 <td className="num nowrap">{rs(r.estimate.initial_gross)}</td>
-                <td className="nowrap">{d8(r.received_date)}</td><td>{r.dealing_officer || "—"}</td><td className="pm-code">{r.reg_no}</td>
+                <td className="nowrap">{d8(r.received_date)}</td><td>{r.dealing_officer || "—"}</td>
                 <td className="pm-small">{dt16(r.created_at)} · {r.created_by || "—"}<div className="pm-muted">{dt16(r.updated_at)} · {r.updated_by || "—"}</div></td>
                 <td className="actions">{r.can_edit && meta.canRegister && <Button size="small" onClick={() => setEdit(r)}>Edit</Button>}</td>
               </tr>))}</tbody>
@@ -182,13 +182,13 @@ function RegistrationDialog({ meta, rec, onClose, onSaved }: { meta: Meta; rec: 
     <TextField select required={req} label={label} value={f[k]} onChange={set(k)} helperText={help}><MenuItem value="">—</MenuItem>{opts.map((o) => <MenuItem key={o.v} value={o.v}>{o.l}</MenuItem>)}</TextField>);
   return (
     <Dialog open onClose={onClose} maxWidth="lg" fullWidth>
-      <DialogTitle>{rec ? `Edit registration · Sl. No. ${rec.sl_no} · ${rec.reg_no}` : "Register project"}</DialogTitle>
+      <DialogTitle>{rec ? `Edit registration · ${rec.business_no || rec.name}` : "Register project"}</DialogTitle>
       <DialogContent>
         {err && <Alert severity="error" sx={{ mb: 2 }}>{err}</Alert>}
         {!rec && !!existing?.length && <>
           <h3 className="pm-subhead">Existing project <span className="pm-small pm-muted">(optional: a pre-execution project already in the Project List)</span></h3>
           <div className="pm-form-grid">
-            <Autocomplete className="full" options={existing} getOptionLabel={(p) => `${p.reg_no} · ${p.name}${p.pr_no ? ` · PR ${p.pr_no}` : ""} (${p.stage})`}
+            <Autocomplete className="full" options={existing} getOptionLabel={(p) => `${p.name}${p.pr_no ? ` · PR ${p.pr_no}` : ""} (${p.stage})`}
               value={existing.find((p) => p.id === f.project_id) || null}
               onChange={(_, p) => setF((x) => p ? { ...x, project_id: p.id, name: p.name, description: p.description, indent_no: x.indent_no || p.pr_no || "",
                 spoc_department_id: p.department_id || x.indenting_department_id, spoc_employee_id: "", indenting_department_id: p.department_id || x.indenting_department_id, basic_estimate: x.basic_estimate || (p.cost != null ? shiftAmount(String(p.cost), -unitPlaces[unit]) || "" : "") } : { ...x, project_id: "" })}
@@ -218,7 +218,6 @@ function RegistrationDialog({ meta, rec, onClose, onSaved }: { meta: Meta; rec: 
           {sel("dealing_officer_id", "Dealing Officer", meta.officers.map((o) => ({ v: o.id, l: o.name })), false, "Sees and updates this project's stages and A/T")}
           <TextField className="full" label="Remarks" value={f.remarks} onChange={set("remarks")} inputProps={{ maxLength: 4000 }} />
 
-          <TextField label="Registration No. / Sl. No." value={rec ? `${rec.reg_no} · ${rec.sl_no}` : "Allotted by the system on saving"} InputProps={{ readOnly: true }} />
         </div>
       </DialogContent>
       <DialogActions><Button onClick={onClose}>Cancel</Button><Button variant="contained" disabled={busy} onClick={save}>{rec ? "Save" : "Register"}</Button></DialogActions>
@@ -236,7 +235,7 @@ export function MmStages() {
   const [q, setQ] = useState("");
   if (error) return <NoAccess error={error} />;
   if (!meta || !rows) return <CircularProgress size={24} />;
-  const list = rows.filter((r) => !q || `${r.indent_no} ${r.name}`.toLowerCase().includes(q.toLowerCase()));
+  const list = rows.filter((r) => !q || `${r.business_no} ${r.indent_no} ${r.name}`.toLowerCase().includes(q.toLowerCase()));
   return (
     <div className="pm-page" {...page("Project Stage Management", "Milestone dates and stage costs (items 1–38) — entered only here")}>
       <Flow at={1} />
@@ -279,7 +278,7 @@ function StagePanel({ pid }: { pid: string }) {
   const frozenLock = (i: Item) => i.key === "stage2_cost" && p.estimate.frozen;
   return (
     <div style={{ display: "grid", gap: 12, minWidth: 0 }}>
-      <Card title={`${p.indent_no} · ${p.name}`} sub={`Reg. No. ${p.reg_no} · ${p.monitoring_stage}`}>
+      <Card title={`${p.indent_no} · ${p.name}`} sub={`${p.monitoring_stage}`}>
         <Header p={p} />
       </Card>
       <Card title="Dynamic Estimate" sub="Latest available value of the cost hierarchy. The Stage-II Cost is final; later corrections need an authorised revision."
