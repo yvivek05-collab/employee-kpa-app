@@ -210,9 +210,9 @@ const FIELD_KEYS = ["indent_no", "indenting_department", "tender_no", "tender_da
   // 2026-11-28: registered project (auto-fetch), Vendor Master, bid validity; the approved schedule is kept.
   "project_id", "vendor_id", "l1_vendor_id", "bid_validity_date", "schedule_count", "schedule_unit"];
 const INTS = new Set(["bids_received", "tech_disqualified", "price_bids_opened", "ip_bidders", "schedule_count"]);
-type ChainProject = { project_id: string; indent_no: string; name: string; description: string; indenting_department: string; sanction_type: string;
+type ChainProject = { tender_mode: string | null; project_id: string; indent_no: string; name: string; description: string; indenting_department: string; sanction_type: string;
   dealing_officer_id: string | null; nit_date: string | null; offer_opening_date: string | null; ra_date: string | null;
-  estimate: { net: number | null; gross: number | null; source: string; gst_rate: number | null; frozen: boolean } };
+  estimate: { uses_itc: boolean; net: number | null; gross: number | null; source: string; gst_rate: number | null; frozen: boolean } };
 type Vendor = { id: string; name: string; gstin: string | null; msme: string; contact_person: string | null; mobile: string | null; email: string | null; is_active: boolean };
 
 function RecordDialog({ me, rec, onClose, onSaved }: { me: Me; rec: Rec | null; onClose: () => void; onSaved: (t: string) => void }) {
@@ -238,6 +238,7 @@ function RecordDialog({ me, rec, onClose, onSaved }: { me: Me; rec: Rec | null; 
   useEffect(() => {
     if (!linked) return;
     setV((x) => ({ ...x, indent_no: linked.indent_no, indenting_department: linked.indenting_department, description: linked.description || linked.name,
+      tender_mode: !rec && linked.tender_mode && me.options.mode.includes(linked.tender_mode) ? linked.tender_mode : x.tender_mode,
       sanction_type: me.options.sanction.includes(linked.sanction_type) ? linked.sanction_type : x.sanction_type,
       estimate_net: linked.estimate.net == null ? "" : String(linked.estimate.net), estimate_gross: linked.estimate.gross == null ? "" : String(linked.estimate.gross),
       dealing_officer_id: x.dealing_officer_id || linked.dealing_officer_id || "" }));
@@ -304,7 +305,7 @@ function RecordDialog({ me, rec, onClose, onSaved }: { me: Me; rec: Rec | null; 
             renderInput={(p) => <TextField {...p} label="Registered project (Indent No. / PR No.)" helperText={linked ? "Indent No., department, description, sanction and estimates are fetched and cannot be typed here" : "Choose the registered project; older records without one keep their own values"} />} />
           {linked && <>
             <TextField label="Dynamic Estimate – Net of ITC (₹)" value={rs(linked.estimate.net)} InputProps={{ readOnly: true }} helperText={`${linked.estimate.source}${linked.estimate.frozen ? " · final (frozen)" : ""}`} />
-            <TextField label="Dynamic Gross Estimate – incl. GST (₹)" value={rs(linked.estimate.gross)} InputProps={{ readOnly: true }} helperText={`GST ${linked.estimate.gst_rate ?? "—"}% (GST Master)`} />
+            <TextField label="Dynamic Gross Estimate (₹)" value={rs(linked.estimate.gross)} InputProps={{ readOnly: true }} helperText={linked.estimate.uses_itc ? "Basic Estimate + ITC" : `GST ${linked.estimate.gst_rate ?? "—"}% (GST Master)`} />
             <TextField label="NIT Date (Tendering item 19)" value={d8(linked.nit_date)} InputProps={{ readOnly: true }} />
             <TextField label="Offer Opening Date (item 20)" value={d8(linked.offer_opening_date)} InputProps={{ readOnly: true }} />
             <TextField label="RA / Price Bid Opening Date (item 29 / 30)" value={d8(linked.ra_date)} InputProps={{ readOnly: true }} />
@@ -324,7 +325,7 @@ function RecordDialog({ me, rec, onClose, onSaved }: { me: Me; rec: Rec | null; 
           {!linked && money("estimate_net", "Estimate – Net of ITC (₹)", true)}
           {!linked && money("estimate_gross", "Gross Estimate – Including GST (₹)", true)}
           {linked ? <TextField label="Type of Sanction" value={v.sanction_type} InputProps={{ readOnly: true }} /> : sel("sanction_type", "Type of Sanction", me.options.sanction, true)}
-          {sel("tender_mode", "Mode of Tender", me.options.mode, true)}
+          {sel("tender_mode", "Mode of Tender", Array.from(new Set([...me.options.mode, ...(rec?.tender_mode ? [String(rec.tender_mode)] : [])])), true)}
         </div>
         <h3 className="pm-subhead">Bids and evaluation</h3>
         <div className="pm-form-grid">

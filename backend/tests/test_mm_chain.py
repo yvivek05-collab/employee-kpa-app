@@ -98,3 +98,18 @@ def test_full_chain(admin):
     assert admin.get(B + "/summary/export").status_code == 200
     tl = admin.get(B + "/timeline").json()["data"]
     assert tl["totals"]["projects"] == 2 and tl["totals"]["frozen"] == 1 and tl["projects"][0]["items"][0]["planned"] == target
+
+
+def test_manual_itc_and_tender_modes(admin):
+    dept, spoc_dept, spoc = setup(admin)
+    modes_url = "/api/v1/mm/tender-modes"
+    assert admin.put(modes_url, json={"modes": ["MoU", "Custom"]}).is_success
+    body = reg_body(dept, spoc_dept, spoc, basic_estimate="100.05", estimate_itc="2.06", tender_mode="Custom")
+    del body["gst_category"]
+    project = post(admin, B + "/projects", body)
+    assert project["estimate"]["initial_gross"] == project["estimate"]["gross"] == 102.11
+    assert project["tender_mode"] == "Custom"
+    assert admin.put(modes_url, json={"modes": ["MoU"]}).is_success
+    assert admin.get(B + "/meta").json()["data"]["tenderModes"] == ["MoU"]
+    assert admin.get(B + "/projects/" + project["project_id"]).json()["data"]["tender_mode"] == "Custom"
+    assert admin.post(B + "/projects", json={**body, "indent_no": "PR-1002"}).status_code == 422

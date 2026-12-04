@@ -26,7 +26,7 @@ from pydantic import Field, field_validator
 from sqlalchemy import select, func
 from app.services.department_directory import department_choices
 from app.api.v1.auth import ok
-from app.api.v1.mm import MmAccess, mm_access, officers, SANCTION_TYPES, user_names
+from app.api.v1.mm import MmAccess, mm_access, officers, SANCTION_TYPES, user_names, tender_modes
 from app.db.session import get_db
 from app.models import (
     Employee, MmAtRecord, MmChainHistory, MmEstimateRevision, MmGstRate, MmProject, MmVendor, Organization,
@@ -148,7 +148,9 @@ def estimate(mp: MmProject, values: dict, rows: list[MmGstRate], today: date) ->
     rate = mp.final_gst_rate if frozen and mp.final_gst_rate is not None else gst_rate(rows, mp.gst_category, today)
     for step in ladder:
         step["current"] = step["label"] == source or (frozen and step["key"] == "stage2_cost")
-    return {"net": F(current), "gross": F(with_gst(current, rate)), "source": source, "gst_rate": F(rate),
+    uses_itc = source == "Basic Estimate" and mp.estimate_itc is not None
+    gross = current + mp.estimate_itc if uses_itc else with_gst(current, rate)
+    return {"net": F(current), "gross": F(gross), "uses_itc": uses_itc, "source": source, "gst_rate": F(rate),
             "gst_category": mp.gst_category, "frozen": frozen, "final": F(mp.final_estimate),
             "frozen_at": iso(mp.frozen_at), "frozen_by": mp.frozen_by, "ladder": ladder,
             "initial_gross": F(mp.basic_estimate + mp.estimate_itc) if mp.estimate_itc is not None else F(with_gst(mp.basic_estimate, gst_rate(rows, mp.gst_category, mp.received_date) or rate))}
@@ -272,7 +274,7 @@ def row(ctx: Ctx, mp: MmProject, full: bool = False) -> dict:
         "spoc_department": ctx.depts.get(mp.spoc_department_id), "spoc_employee_id": mp.spoc_employee_id,
         "spoc_name": (spoc.full_name or spoc.employee_number) if spoc else None, "spoc_mobile": spoc.mobile if spoc else None,
         "spoc_email": spoc.email if spoc else None, "project_type": mp.project_type, "sanction_type": mp.sanction_type,
-        "estimate_itc": F(mp.estimate_itc), "basic_estimate": F(mp.basic_estimate), "gst_category": mp.gst_category, "received_date": iso(mp.received_date),
+        "tender_mode": mp.tender_mode, "estimate_itc": F(mp.estimate_itc), "basic_estimate": F(mp.basic_estimate), "gst_category": mp.gst_category, "received_date": iso(mp.received_date),
         "dealing_officer_id": mp.dealing_officer_id, "dealing_officer": ctx.names.get(mp.dealing_officer_id),
         "route": route, "route_name": R.ROUTES.get(route, route),
         "monitoring_stage": ("Project Dropped" if pm.dropped else R.STAGES[pm.stage]) if pm else None,
@@ -418,7 +420,7 @@ def meta(a: MmAccess = Depends(mm_access), db=Depends(get_db, scope="function"))
     master = [{"stage": label, "key": key, "items": [{"no": s.no, "key": s.key, "name": s.name, "kind": s.data_field, "active": s.active,
                                                       "plant": s.plant, "corporate": s.corporate, "board": s.board} for s in steps[st]]}
               for st, key, label in STAGES]
-    return ok({"projectTypes": PROJECT_TYPES, "sanctionTypes": SANCTION_TYPES, "departments": depts,
+    return ok({"projectTypes": PROJECT_TYPES, "sanctionTypes": SANCTION_TYPES, "tenderModes": tender_modes(db, a.org), "departments": depts,
                "gst": gst_categories(rows, a.today), "officers": officers(db, a.org), "stageMaster": master,
                "vendors": [vendor_json(v) for v in db.scalars(select(MmVendor).where(MmVendor.organization_id == a.org,
                                                                                     MmVendor.is_active.is_(True)).order_by(MmVendor.name))],
@@ -451,7 +453,8 @@ class RegistrationIn(Input):
     sanction_type: str = Field(min_length=1, max_length=30)
     estimate_itc: Decimal | None = Field(default=None, ge=0, max_digits=18, decimal_places=2)
     basic_estimate: Decimal = Field(ge=0, max_digits=18, decimal_places=2)
-    gst_category: str = Field(min_length=1, max_length=80)
+    tender_mode: str | None = Field(default=None, max_length=30)
+    gst_category: str = Field(default="Standard", min_length=1, max_length=80)
     received_date: date
     dealing_officer_id: str | None = None
     remarks: str = Field(default="", max_length=4000)
@@ -483,7 +486,10 @@ def _check(db, a: MmAccess, body: RegistrationIn, pid: str | None):
                                                        func.lower(MmProject.indent_no) == body.indent_no.lower()))
     if dup and dup != pid:
         raise HTTPException(409, f"Indent No. / PR No. {body.indent_no} is already registered")
-    if gst_rate(gst_rows(db, a.org), body.gst_category, a.today) is None:
+    if body.tender_mode and body.tender_mode not in tender_modes(db, a.org):
+        if not pid or db.get(MmProject, pid).tender_mode != body.tender_mode:
+            raise HTTPException(422, "Choose an active mode of tender")
+    if body.estimate_itc is None and gst_rate(gst_rows(db, a.org), body.gst_category, a.today) is None:
         raise HTTPException(422, "Choose a GST category from the GST Master")
     if body.dealing_officer_id and body.dealing_officer_id not in {o["id"] for o in officers(db, a.org)}:
         raise HTTPException(422, "The Dealing Officer must be an active user with A/T Register edit access")
@@ -569,7 +575,7 @@ def register(body: RegistrationIn, request: Request, a: MmAccess = Depends(mm_ac
     officer = body.dealing_officer_id or (a.id if a.has("mm.atr.edit") else None)
     mp = MmProject(project_id=p.id, organization_id=a.org, sl_no=sl, indent_no=body.indent_no, indenting_department=dept.name,
                    spoc_department_id=body.spoc_department_id, spoc_employee_id=body.spoc_employee_id, project_type=body.project_type,
-                   sanction_type=body.sanction_type, basic_estimate=body.basic_estimate, estimate_itc=body.estimate_itc, gst_category=body.gst_category,
+                   tender_mode=body.tender_mode, sanction_type=body.sanction_type, basic_estimate=body.basic_estimate, estimate_itc=body.estimate_itc, gst_category=body.gst_category,
                    received_date=body.received_date, dealing_officer_id=officer, remarks=body.remarks.strip() or None,
                    created_at=now(), created_by=a.id, updated_at=now(), updated_by=a.id, version=1)
     db.add(mp)
@@ -605,6 +611,9 @@ def update_registration(pid: str, body: RegistrationIn, request: Request, a: MmA
            "spoc_department_id": body.spoc_department_id, "spoc_employee_id": body.spoc_employee_id, "project_type": body.project_type,
            "sanction_type": body.sanction_type, "basic_estimate": float(body.basic_estimate), "gst_category": body.gst_category,
            "received_date": body.received_date.isoformat(), "dealing_officer_id": body.dealing_officer_id, "remarks": body.remarks.strip()}
+    if "tender_mode" in body.model_fields_set:
+        old["tender_mode"], new["tender_mode"] = mp.tender_mode, body.tender_mode
+        mp.tender_mode = body.tender_mode
     if "estimate_itc" in body.model_fields_set:
         old["estimate_itc"] = F(mp.estimate_itc)
         new["estimate_itc"] = F(body.estimate_itc)

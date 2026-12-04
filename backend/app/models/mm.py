@@ -12,6 +12,7 @@ from app.db.base import Base, Identity, utcnow
 class MmSettings(Base):
     __tablename__ = "mm_settings"
     organization_id: Mapped[str] = mapped_column(ForeignKey("organizations.id"), primary_key=True)
+    tender_modes: Mapped[list | None] = mapped_column(JSON)
     departments: Mapped[list | None] = mapped_column(JSON)  # departments whose staff see Project MM; NULL = ["PROJECTS-COMML"]
 
 
@@ -163,6 +164,7 @@ class MmProject(Base):
     spoc_employee_id: Mapped[str | None] = mapped_column(ForeignKey("employees.id"))
     project_type: Mapped[str] = mapped_column(String(20))  # Plant AMR / Corporate AMR
     sanction_type: Mapped[str] = mapped_column(String(30))
+    tender_mode: Mapped[str | None] = mapped_column(String(30))
     estimate_itc: Mapped[Decimal | None] = mapped_column(Numeric(18, 2))
     basic_estimate: Mapped[Decimal] = mapped_column(Numeric(18, 2))  # ₹, net of ITC
     gst_category: Mapped[str] = mapped_column(String(80))  # GST Master category

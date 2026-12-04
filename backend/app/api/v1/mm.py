@@ -31,7 +31,7 @@ from app.services.audit import record as audit
 router = APIRouter(prefix="/mm", tags=["Project MM – A/T Register"])
 
 SANCTION_TYPES = ["AMR", "Corporate AMR", "KFW", "Non-Plan", "Revenue"]
-TENDER_MODES = ["OTE", "LTE", "STE-P", "STE-NP", "Nomination", "IPTR", "Regularising Order"]
+TENDER_MODES = ["MoU", "GEM", "mj-Pro-OTE", "Gem-OTE", "OTE", "LTE", "STE-P", "STE-NP", "Nomination", "IPTR", "Regularising Order"]
 BIDDING_TYPES = ["1 Part", "2 Part", "3 Part"]
 YES_NO = ["Yes", "No"]
 IP_OPTIONS = ["Yes", "No", "N/A"]
@@ -314,7 +314,7 @@ class RecordIn(Input):
     estimate_net: Decimal = Field(ge=0, max_digits=18, decimal_places=2)
     estimate_gross: Decimal = Field(ge=0, max_digits=18, decimal_places=2)
     sanction_type: Literal["AMR", "Corporate AMR", "KFW", "Non-Plan", "Revenue"]
-    tender_mode: Literal["OTE", "LTE", "STE-P", "STE-NP", "Nomination", "IPTR", "Regularising Order"]
+    tender_mode: str = Field(min_length=1, max_length=30)
     bids_received: int | None = Field(default=None, ge=0, le=10000)
     tech_disqualified: int | None = Field(default=None, ge=0, le=10000)
     price_bids_opened: int | None = Field(default=None, ge=0, le=10000)
@@ -536,12 +536,37 @@ def tender_progress(a: MmAccess = Depends(mm_access), db=Depends(get_db, scope="
 
 
 # ------------------------------------------------------------------ session, options, settings
+def tender_modes(db, org):
+    settings = db.get(MmSettings, org)
+    return settings.tender_modes if settings and settings.tender_modes is not None else TENDER_MODES
+
+
+class TenderModesIn(Input):
+    modes: list[str] = Field(max_length=150)
+
+
+@router.put("/tender-modes")
+def save_tender_modes(body: TenderModesIn, request: Request, a: MmAccess = Depends(mm_access), db=Depends(get_db, scope="function")):
+    if not a.admin:
+        raise HTTPException(403, "Administrator access required")
+    modes = [m.strip() for m in body.modes]
+    if any(not m or len(m) > 30 for m in modes) or len(set(m.casefold() for m in modes)) != len(modes):
+        raise HTTPException(422, "Enter unique mode names of 1 to 30 characters")
+    performance.lock(db, a.user)
+    previous = tender_modes(db, a.org)
+    settings = db.get(MmSettings, a.org) or MmSettings(organization_id=a.org)
+    settings.tender_modes = modes
+    db.add(settings)
+    audit(db, request, a.user, "mm.tender_modes_updated", a.user, old={"modes": previous}, new={"modes": modes})
+    return ok(modes, "Tender modes saved")
+
+
 @router.get("/me")
 def me(a: MmAccess = Depends(mm_access), db=Depends(get_db, scope="function")):
     depts = list(dict.fromkeys(row['name'] for row in department_choices(db, a.org)))
     return ok({"admin": a.admin, "codes": sorted(a.codes), "all": a.all, "inDepartment": a.in_department,
                "canCreate": a.has("mm.atr.create"), "canArchive": a.has("mm.atr.archive"), "userId": a.id,
-               "options": {"sanction": SANCTION_TYPES, "mode": TENDER_MODES, "bidding": BIDDING_TYPES, "yesNo": YES_NO,
+               "options": {"sanction": SANCTION_TYPES, "mode": tender_modes(db, a.org), "bidding": BIDDING_TYPES, "yesNo": YES_NO,
                            "ip": IP_OPTIONS, "status": STATUSES, "departments": depts},
                "officers": officers(db, a.org), "columns": [{"key": k, "label": l} for k, l in COLUMNS],
                "projects": project_options(db, a),
@@ -687,6 +712,8 @@ def create(body: RecordIn, request: Request, a: MmAccess = Depends(mm_access), d
     officer = body.dealing_officer_id or (a.id if a.has("mm.atr.edit") else None)
     check_officer(db, a, officer)
     check_project(db, a, body.project_id)
+    if body.tender_mode not in tender_modes(db, a.org):
+        raise HTTPException(422, "Choose an active mode of tender")
     live = fetch_linked(db, a, body)
     officer = body.dealing_officer_id or officer
     sl = (db.scalar(select(func.max(MmAtRecord.sl_no)).where(MmAtRecord.organization_id == a.org)) or 0) + 1
@@ -722,6 +749,8 @@ def update(rid: str, body: RecordIn, request: Request, a: MmAccess = Depends(mm_
             raise HTTPException(403, "Only the Department Head, an administrator or the record's creator can reassign the Dealing Officer")
         check_officer(db, a, officer)
     check_project(db, a, body.project_id)
+    if body.tender_mode != r.tender_mode and body.tender_mode not in tender_modes(db, a.org):
+        raise HTTPException(422, "Choose an active mode of tender")
     live = fetch_linked(db, a, body, rid)
     st = local_stamp(db, a)
     for k in SUBJECTIVE:
