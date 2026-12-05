@@ -520,7 +520,7 @@ function Summaries({ pid, part }: { pid: string; part: string }) {
 
 // ------------------------------------------------------------------ Project Monitoring → Project Progress
 type ProgressData = { reportMonth: string | null; fy: string; months: string[]; portfolio: { label: string; plan: number | null; actual: number | null }[];
-  projects: { id: string; code: string; name: string; stage: string; dprActive: boolean; source: string; plan: string | null; planned: number | null; actual: number; monthly: { label: string; plan: number | null; actual: number | null }[] | null; activities: { id: string; group: string; name: string; scope: number; uom: string | null; opening: number;
+  projects: { id: string; code: string; name: string; stage: string; dprActive: boolean; daysToFinish: number | null; source: string; plan: string | null; planned: number | null; actual: number; monthly: { label: string; plan: number | null; actual: number | null }[] | null; activities: { id: string; group: string; name: string; scope: number; uom: string | null; opening: number;
     monthPlan: number | null; monthActual: number | null; fyPlan: number; fyActual: number; cumulativePlan: number; cumulativeActual: number; monthly: { label: string; plan: number | null; actual: number | null }[] }[] }[];
   groups: { projectId: string; project: string; projectName: string; group: string; weight: number; planned: number; actual: number }[] };
 
@@ -537,10 +537,20 @@ export function ProgressSummary() {
   useEffect(() => { if (!fy && me) setFy(me.fy); }, [me, fy]);
   const { data } = useQuery({ queryKey: ["pm", "progress", fy], enabled: !!fy, queryFn: () => get<ProgressData>("/monitoring/progress/summary", { fy }) });
   const eligibleProjects = data?.projects.filter(p => p.dprActive) || [];
-  const selected = eligibleProjects.find(p => p.id === projectId);
-  const groups = data?.groups.filter(g => !selected || g.projectId === selected.id) || [];
+  const pinned = eligibleProjects.find(p => p.id === projectId);
+  const rotationKey = JSON.stringify(eligibleProjects.map(p => p.id));
+  const [elapsed, setElapsed] = useState(0);
+  useEffect(() => {
+    setElapsed(0);
+    if (pinned || eligibleProjects.length < 2) return;
+    const start = Date.now();
+    const timer = window.setInterval(() => setElapsed(Math.floor((Date.now() - start) / 1000)), 250);
+    return () => window.clearInterval(timer);
+  }, [fy, rotationKey, pinned?.id, eligibleProjects.length]);
+  const selected = pinned || eligibleProjects[Math.floor(elapsed / 10) % Math.max(1, eligibleProjects.length)];
+  const groups = data?.groups.filter(g => g.projectId === selected?.id) || [];
   const selectedActivity = selected?.activities.find(a => a.id === activityId);
-  const curve = selectedActivity ? selectedActivity.monthly : selected ? selected.monthly : data?.portfolio;
+  const curve = selectedActivity?.monthly || selected?.monthly;
   const exportProgress = (format: "pdf" | "docx") => {
     if (!selected) return;
     setExportError("");
@@ -549,19 +559,26 @@ export function ProgressSummary() {
   };
   return (
     <div className="pm-page" {...page("Project Monitoring", "Physical Progress Summary", `Rolled up from saved plans and Daily Progress actuals · FY ${fy}`)}>
-      <Card><div className="pm-progress-filters"><TextField select size="small" label="FY" value={fy} onChange={(e) => { setFy(e.target.value); setActivityId(""); }}>{fyOptions().map((f) => <MenuItem key={f} value={f}>{f}</MenuItem>)}</TextField>
-        <TextField select size="small" label="Project" value={selected?.id || ""} onChange={e => { setProjectId(e.target.value); setActivityId(""); }}>
-          <MenuItem value="">All projects</MenuItem>{eligibleProjects.map(p => <MenuItem key={p.id} value={p.id}>{p.name} · {p.code}</MenuItem>)}
+      <Card><div className="pm-progress-filters"><TextField select size="small" label="FY" value={fy} onChange={(e) => { setFy(e.target.value); setProjectId(""); setActivityId(""); }}>{fyOptions().map((f) => <MenuItem key={f} value={f}>{f}</MenuItem>)}</TextField>
+        <TextField select size="small" label="Project" InputLabelProps={{ shrink: true }} SelectProps={{displayEmpty:true}} value={pinned?.id || ""} onChange={e => { setProjectId(e.target.value); setActivityId(""); }}>
+          <MenuItem value="">Cycle projects (10 seconds)</MenuItem>{eligibleProjects.map(p => <MenuItem key={p.id} value={p.id}>{p.name} · {p.code}</MenuItem>)}
         </TextField>
-        {selected && <TextField select size="small" label="Activity" value={selectedActivity?.id || ""} onChange={e => setActivityId(e.target.value)}>
+        {selected && <TextField select size="small" label="Activity" value={selectedActivity?.id || ""} onChange={e => { if (e.target.value) setProjectId(selected.id); setActivityId(e.target.value); }}>
           <MenuItem value="">All activities</MenuItem>{selected.activities.map(a => <MenuItem key={a.id} value={a.id}>{a.group ? `${a.group} - ${a.name}` : a.name}</MenuItem>)}
         </TextField>}
         </div>
+        {selected && <div className="pm-actions" style={{marginTop: 12}}>
+          <strong>{selected.name}</strong>
+          <Pill tone="blue">Overall plan {pct(selected.planned)}</Pill>
+          <Pill tone="green">Overall actual {pct(selected.actual)}</Pill>
+          {selected.daysToFinish != null && <span>{selected.daysToFinish < 0 ? `${-selected.daysToFinish} days overdue` : `${selected.daysToFinish} days to finish`}</span>}
+          {!pinned && eligibleProjects.length > 1 && <span>Next project in {10 - elapsed % 10}s</span>}
+        </div>}
         {selected?.monthly && <div className="pm-progress-exports"><Button size="small" variant="outlined" onClick={() => exportProgress("pdf")}>Export PDF</Button><Button size="small" variant="outlined" onClick={() => exportProgress("docx")}>Export Word</Button></div>}
         {exportError && <Alert severity="error" onClose={() => setExportError("")} sx={{ mt: 1 }}>{exportError}</Alert>}</Card>
       {!data ? <CircularProgress size={24} /> : <>
-        <Card title={selectedActivity ? `${selectedActivity.group ? `${selectedActivity.group} - ` : ""}${selectedActivity.name} · S-Curve` : selected ? `${selected.name} · S-Curve` : "Portfolio S-Curve"} sub={selected ? `Cumulative planned and actual progress · FY ${fy}` : `Average cumulative progress of ${data.projects.filter((p) => p.plan).length} project(s) with active plans`}>
-            {curve ? <SCurveChart labels={data.months} plan={curve.map((m) => m.plan)} actual={curve.map((m) => m.actual)} /> : <Empty>No active S-Curve plan for this project in FY {fy}. The current progress is {pct(selected?.actual ?? null)}.</Empty>}
+        <Card title={selectedActivity ? `${selectedActivity.group ? `${selectedActivity.group} - ` : ""}${selectedActivity.name} · S-Curve` : selected ? `${selected.name} · S-Curve` : "Project S-Curve"} sub={selected ? `Cumulative planned and actual progress · FY ${fy}` : `Average cumulative progress of ${data.projects.filter((p) => p.plan).length} project(s) with active plans`}>
+            {curve ? <SCurveChart labels={data.months} plan={curve.map((m) => m.plan)} actual={curve.map((m) => m.actual)} /> : <Empty>No eligible project with an active S-Curve plan for FY {fy}.</Empty>}
           </Card>
         {selected && groups.length > 0 && <Card title="Activity-group progress chart" sub="Planned and actual progress by activity group">
           <div style={{ width: "100%", height: Math.max(220, groups.length * 48 + 55) }}><ResponsiveContainer><BarChart data={groups} layout="vertical" margin={{ top: 8, right: 25, left: 15, bottom: 8 }}>
@@ -575,12 +592,13 @@ export function ProgressSummary() {
               if (!table) return;
               const filename = `activity-progress-${fy}`;
               const snapshot = table.cloneNode(true) as HTMLTableElement;
-              const heading = [selected?.name || "All projects", selectedActivity?.name, `FY ${fy}`, data.reportMonth].filter(Boolean).join(" · ");
+              for (const body of Array.from(snapshot.tBodies)) body.hidden = false;
+              const heading = [pinned?.name || "All projects", selectedActivity?.name, `FY ${fy}`, data.reportMonth].filter(Boolean).join(" · ");
               setTableExportBusy(true);
               setTableExportNotice("");
               try {
                 await download("/monitoring/progress/activity-groups/export", `${filename}.${format}`,
-                  {fy, ...(selected ? {project_id:selected.id} : {}), ...(selectedActivity ? {activity_id:selectedActivity.id} : {})});
+                  {fy, ...(pinned ? {project_id:pinned.id} : {}), ...(selectedActivity ? {activity_id:selectedActivity.id} : {})});
               } catch {
                 try {
                   await exportDisplayedActivityTable(snapshot, heading, filename, format);
@@ -589,7 +607,7 @@ export function ProgressSummary() {
                   setTableExportNotice("The table could not be exported. Please try again.");
                 }
               } finally { setTableExportBusy(false); }
-            }}>Export {format === "pdf" ? "PDF" : "Word"}</Button>)}
+            }}>Export {format === "pdf" ? "PDF" : "Word"}{pinned ? "" : " (all projects)"}</Button>)}
           </div>}>
           {tableExportNotice && <Alert severity="info" onClose={() => setTableExportNotice("")}>{tableExportNotice}</Alert>}
           <div className="pm-table-wrap"><table ref={activityTable} className="pm-table pm-activity-progress">
@@ -600,8 +618,8 @@ export function ProgressSummary() {
                 <th key={label} scope="colgroup" colSpan={2} style={{ textAlign: "center" }}>{label}</th>)}
             </tr><tr>{["Actual", "Plan", "Actual", "Plan", "Actual", "Plan", "Actual"].map((label, i) =>
               <th key={i} scope="col" className="num">{label}</th>)}</tr></thead>
-            {(selected ? [selected] : data.projects).filter(p => p.activities.length).map(project =>
-              <tbody key={project.id}><tr className="pm-group-row"><th colSpan={10} scope="rowgroup">{project.name}</th></tr>
+            {(pinned ? [pinned] : data.projects).filter(p => p.activities.length).map(project =>
+              <tbody key={project.id} hidden={project.id !== selected?.id}><tr className="pm-group-row"><th colSpan={10} scope="rowgroup">{project.name}</th></tr>
                 {project.activities.filter(a => !selectedActivity || a.id === selectedActivity.id).map(a => {
                   const values = [a.opening, a.monthPlan, a.monthActual, a.fyPlan, a.fyActual, a.cumulativePlan, a.cumulativeActual];
                   return <Fragment key={a.id}><tr><th rowSpan={2} scope="row">{a.group ? `${a.group} - ${a.name}` : a.name}</th>

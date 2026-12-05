@@ -191,7 +191,9 @@ def to_docx(model: dict) -> bytes:
         p.paragraph_format.space_after = Pt(0)
         q = p.add_run(line)
         q.italic, q.font.size = True, Pt(8.5)
-    for t in model["tables"]:
+    for index, t in enumerate(model["tables"]):
+        if index and model.get("page_per_table"):
+            doc.add_page_break()
         if t.get("title"):
             p = doc.add_paragraph()
             p.paragraph_format.space_before = Pt(8)
@@ -258,7 +260,7 @@ def to_pdf(model):
     from reportlab.lib import colors
     from reportlab.lib.pagesizes import A3, landscape
     from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
-    from reportlab.platypus import SimpleDocTemplate, Paragraph, LongTable, TableStyle, Spacer
+    from reportlab.platypus import SimpleDocTemplate, Paragraph, LongTable, TableStyle, Spacer, PageBreak
 
     buf = io.BytesIO()
     doc = SimpleDocTemplate(buf, pagesize=landscape(A3), leftMargin=24, rightMargin=24, topMargin=24, bottomMargin=24)
@@ -269,7 +271,9 @@ def to_pdf(model):
     story.extend(paragraph(line, styles["Normal"]) for line in model.get("subtitle", []))
     cell = ParagraphStyle("report cell", fontSize=8, leading=10)
     header = ParagraphStyle("report header", parent=cell, textColor=colors.white, fontName="Helvetica-Bold")
-    for table in model["tables"]:
+    for index, table in enumerate(model["tables"]):
+        if index and model.get("page_per_table"):
+            story.append(PageBreak())
         story.append(Spacer(1, 10))
         if table.get("title"):
             story.append(paragraph(table["title"], styles["Heading2"]))

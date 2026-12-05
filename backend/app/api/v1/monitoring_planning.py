@@ -457,7 +457,7 @@ def activity_progress_report(summary, project_id=None, activity_id=None):
     if not tables:
         raise HTTPException(404, "No activity progress for this selection")
     return {"title": "Activity-group progress", "subtitle": [f"FY {summary['fy']} · {summary['reportMonth'] or 'Financial year has not started'}",
-            "Percentages are quantities divided by activity scope."], "tables": tables}
+            "Percentages are quantities divided by activity scope."], "tables": tables, "page_per_table": True}
 
 
 @router.get("/progress/activity-groups/export")
@@ -770,7 +770,9 @@ def progress_summary(fy: str | None = None, a: Access = Depends(access), db=Depe
         st = stats.get(ap.get(p.id, ""))
         is_released = m.admin_released or not gate_missing(p, approval_values.get(p.id, {}), m, threshold)
         dpr_active = bool(st) and m.stage == R.ONGOING and not m.dropped and is_released
+        finish = m.expected_finish or p.planned_completion_date
         rows.append({"id": p.id, "code": m.business_no, "name": p.name, "stage": R.STAGES[m.stage], "dprActive": dpr_active,
+                     "daysToFinish": (finish - a.today).days if finish else None,
                      "source": "S-Curve plan" if st else "Manual", "plan": st["plan"].name if st else None,
                      "planned": st["planned"] if st else None, "actual": st["actual"] if st else f(m.progress),
                      "monthly": st["monthly"] if st else None, "activities": []})
