@@ -1,10 +1,11 @@
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Alert, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, TextField } from "@mui/material";
 import { ArrowLeft } from "lucide-react";
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis, Bar, BarChart } from "recharts";
 import { get } from "../../api/client";
+import { exportDisplayedActivityTable } from "./activityTableExport";
 import { download } from "../../api/download";
 import { Card, Empty, Kpi, Pill, Progress } from "./components";
 import { ST, fmtDate, num, pct, todayIso, usePmMe, usePmMutate, useProjects } from "./pm";
@@ -529,6 +530,9 @@ export function ProgressSummary() {
   const [fy, setFy] = useState(me?.fy || "");
   const [projectId, setProjectId] = useState("");
   const [activityId, setActivityId] = useState("");
+  const activityTable = useRef<HTMLTableElement>(null);
+  const [tableExportBusy, setTableExportBusy] = useState(false);
+  const [tableExportNotice, setTableExportNotice] = useState("");
   const [exportError, setExportError] = useState("");
   useEffect(() => { if (!fy && me) setFy(me.fy); }, [me, fy]);
   const { data } = useQuery({ queryKey: ["pm", "progress", fy], enabled: !!fy, queryFn: () => get<ProgressData>("/monitoring/progress/summary", { fy }) });
@@ -566,14 +570,29 @@ export function ProgressSummary() {
         </Card>}
         <Card title="Activity-group progress" sub={`Quantities and percentage of activity scope · FY ${fy} · ${data.reportMonth || "Financial year has not started"}`}
           actions={groups.length > 0 && <div className="pm-actions">
-            {(["pdf", "docx"] as const).map(format => <Button key={format} size="small" variant="outlined" onClick={() => {
-              setExportError("");
-              void download("/monitoring/progress/activity-groups/export", `activity-progress-${fy}.${format}`,
-                {fy, ...(selected ? {project_id:selected.id} : {}), ...(selectedActivity ? {activity_id:selectedActivity.id} : {})})
-                .catch(() => setExportError("Could not export the activity-group progress table."));
+            {(["pdf", "docx"] as const).map(format => <Button key={format} size="small" variant="outlined" disabled={tableExportBusy} onClick={async () => {
+              const table = activityTable.current;
+              if (!table) return;
+              const filename = `activity-progress-${fy}`;
+              const snapshot = table.cloneNode(true) as HTMLTableElement;
+              const heading = [selected?.name || "All projects", selectedActivity?.name, `FY ${fy}`, data.reportMonth].filter(Boolean).join(" · ");
+              setTableExportBusy(true);
+              setTableExportNotice("");
+              try {
+                await download("/monitoring/progress/activity-groups/export", `${filename}.${format}`,
+                  {fy, ...(selected ? {project_id:selected.id} : {}), ...(selectedActivity ? {activity_id:selectedActivity.id} : {})});
+              } catch {
+                try {
+                  await exportDisplayedActivityTable(snapshot, heading, filename, format);
+                  setTableExportNotice(format === "pdf" ? "Choose Save as PDF in the print dialog." : "Downloaded the displayed table as a Word-compatible RTF document.");
+                } catch {
+                  setTableExportNotice("The table could not be exported. Please try again.");
+                }
+              } finally { setTableExportBusy(false); }
             }}>Export {format === "pdf" ? "PDF" : "Word"}</Button>)}
           </div>}>
-          <div className="pm-table-wrap"><table className="pm-table pm-activity-progress">
+          {tableExportNotice && <Alert severity="info" onClose={() => setTableExportNotice("")}>{tableExportNotice}</Alert>}
+          <div className="pm-table-wrap"><table ref={activityTable} className="pm-table pm-activity-progress">
             <thead><tr>
               {["Project Name / Activity", "Scope", "UOM"].map(label => <th key={label} scope="col" rowSpan={2}>{label}</th>)}
               <th scope="colgroup">Till Last Financial Year</th>
