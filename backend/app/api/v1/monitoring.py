@@ -1062,6 +1062,8 @@ def need_admin(a: Access):
 
 
 class CorridorPage(Input):
+    birthday: bool | None = None
+    portrait: str | None = Field(default=None, max_length=180000, pattern=r"^data:image/jpeg;base64,[A-Za-z0-9+/]+=*$")
     title: str = Field(min_length=1, max_length=100, pattern=r"\S")
     text: str = Field(min_length=1, max_length=1200, pattern=r"\S")
 
@@ -1083,9 +1085,9 @@ def save_corridor_playlist(body: CorridorPlaylist, request: Request, a: Access =
     performance.lock(db, a.user)
     settings = settings_of(db, a.user.organization_id)
     previous = settings.corridor_pages or []
-    if previous != [page.model_dump() for page in body.previous]:
+    if previous != [page.model_dump(exclude_none=True) for page in body.previous]:
         raise HTTPException(409, "Another administrator updated the display. Reload the saved pages before editing.")
-    settings.corridor_pages = [page.model_dump() for page in body.pages]
+    settings.corridor_pages = [page.model_dump(exclude_none=True) for page in body.pages]
     record(db, request, a.user, "monitoring.corridor_tv_updated", a.user,
            old={"pages": previous}, new={"pages": settings.corridor_pages})
     return ok(settings.corridor_pages, "Display pages saved")

@@ -10,7 +10,46 @@ import { fmtDate, pct, usePmMe } from "./pm";
 
 import "./corridorCountdown.css";
 
-type DisplayPage = { title: string; text: string };
+type DisplayPage = { title: string; text: string; birthday?: boolean; portrait?: string };
+
+async function birthdayPortrait(file: File) {
+  const bitmap = await createImageBitmap(file);
+  try {
+    const canvas = document.createElement("canvas");
+    canvas.width = 320;
+    canvas.height = 336;
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("Image processing unavailable");
+    const scale = Math.max(canvas.width / bitmap.width, canvas.height / bitmap.height);
+    const w = bitmap.width * scale, h = bitmap.height * scale;
+    context.drawImage(bitmap, (canvas.width-w)/2, (canvas.height-h)/2, w, h);
+    return canvas.toDataURL("image/jpeg", 0.82);
+  } finally { bitmap.close(); }
+}
+
+function BirthdayCard({page}: {page: DisplayPage}) {
+  const area = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const box = area.current;
+    if (!box) return;
+    const fit = () => {
+      let size = Math.max(12, box.clientWidth / 12);
+      box.style.fontSize = size + "px";
+      while (size > 1 && box.scrollHeight > box.clientHeight) box.style.fontSize = --size + "px";
+    };
+    const observer = new ResizeObserver(fit);
+    observer.observe(box);
+    fit();
+    return () => observer.disconnect();
+  }, [page.title, page.text]);
+  return <article className="tv-birthday" aria-label="Happy birthday">
+    {page.portrait && <img className="tv-birthday-photo" src={page.portrait} alt="Birthday portrait" />}
+    <div ref={area} className="tv-birthday-message">
+      {page.title !== "Happy birthday!" && <strong>{page.title}</strong>}
+      <div>{page.text}</div>
+    </div>
+  </article>;
+}
 const announcementTemplates = [
   { name: "Birthday", title: "Happy birthday!", text: "Wishing you a wonderful birthday and a happy year ahead." },
   { name: "Retirement", title: "Happy retirement!", text: "Thank you for your service. We wish you a happy and fulfilling retirement." },
@@ -100,7 +139,7 @@ export function CorridorTv() {
     return {key: `saved:${content}:${copy}`, label: page.title, page};
   });
   const templateSlides: Slide[] = announcementTemplates.map(template => ({
-    key: `template:${template.name}`, label: `${template.name} slide`, page: template,
+    key: `template:${template.name}`, label: `${template.name} slide`, page: {...template, birthday: template.name === "Birthday"},
   }));
   const slides = [...projectSlides, ...savedSlides, ...templateSlides];
   const playlist = slides.filter(slide => selected.has(slide.key));
@@ -169,7 +208,22 @@ export function CorridorTv() {
           {pages.map((p,i) => <Stack key={i} spacing={1} sx={{mb:2}}>
             <TextField label={`Page ${i+1} title`} value={p.title} inputProps={{maxLength:100}}
               onChange={e => edit(pages.map((item,j) => j === i ? {...item,title:e.target.value} : item))} />
-            <TextField label="Information" multiline minRows={2} value={p.text} inputProps={{maxLength:1200}}
+            {p.birthday && <div className="pm-actions">
+              {p.portrait && <img src={p.portrait} width={48} alt="Selected birthday portrait" />}
+              <Button component="label">Upload portrait<input hidden type="file" accept="image/jpeg,image/png,image/webp" onChange={async e => {
+                const file = e.target.files?.[0];
+                e.target.value = "";
+                if (!file) return;
+                setBusy(true);
+                try {
+                  const portrait = await birthdayPortrait(file);
+                  edit(pages.map((item,j) => j === i ? {...item,portrait} : item));
+                } catch { setMessage("Could not read the photo. Choose a JPEG, PNG or WebP image."); }
+                finally { setBusy(false); }
+              }} /></Button>
+              {p.portrait && <Button onClick={() => edit(pages.map((item,j) => j === i ? {...item,portrait:undefined} : item))}>Remove portrait</Button>}
+            </div>}
+            <TextField label={p.birthday ? "Birthday message" : "Information"} multiline minRows={2} value={p.text} inputProps={{maxLength:1200}}
               onChange={e => edit(pages.map((item,j) => j === i ? {...item,text:e.target.value} : item))} />
             <div className="pm-actions">
               <Button disabled={i === 0} onClick={() => move(i,-1)}>Move up</Button>
@@ -180,7 +234,7 @@ export function CorridorTv() {
           <div className="pm-actions">
             <Button disabled={pages.length >= 100} onClick={() => edit([...pages,{title:"",text:""}])}>Add custom slide</Button>
             {announcementTemplates.map(({name,title,text}) => <Button key={name} disabled={pages.length >= 100}
-              onClick={() => edit([...pages, {title,text}])}>Customize {name.toLowerCase()} slide</Button>)}
+              onClick={() => edit([...pages, {title,text,...(name === "Birthday" ? {birthday:true} : {})}])}>Customize {name.toLowerCase()} slide</Button>)}
             <Button variant="contained" disabled={!draft || pages.some(p => !p.title.trim() || !p.text.trim())} onClick={save}>Save pages</Button>
             {draft && <Button onClick={async () => {await query.refetch(); setDraft(null); setMessage("");}}>Reload saved pages</Button>}
             <Button variant="outlined" disabled={!count || draft !== null} onClick={() => {
@@ -209,7 +263,7 @@ export function CorridorTv() {
             <div>Overall actual<br/><strong>{pct(project.actual)}</strong></div>
           </Stack>
           <ActivityProgressTable projects={[project]} visibleId={project.id} />
-        </section> : <>
+        </section> : active?.birthday ? <BirthdayCard page={active} /> : <>
         <h1 style={{fontSize:"clamp(28px, 4vw, 80px)",marginBottom:"1vh"}}>{active?.title ?? "No display pages"}</h1>
         <div style={{whiteSpace:"pre-wrap",fontSize:active && active.text.length > 500 ? "clamp(16px, 2.6vmin, 40px)" : "clamp(20px, 3.6vmin, 60px)"}}>{active?.text}</div></>}
         </FittedSlide>

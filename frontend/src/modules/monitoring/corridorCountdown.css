@@ -26,3 +26,22 @@
 .tv-project-slide .tv-clock { margin: 2px auto; max-width: 44rem; }
 .tv-project-slide .tv-clock strong { font-size: clamp(24px, 4.5vh, 60px); }
 .tv-project-slide .pm-activity-progress :is(th, td) { padding-block: 2px; }
+
+.tv-birthday {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1263 / 720;
+  background: url("/branding/corridor-birthday.png") center / 100% 100%;
+}
+.tv-birthday-photo {
+  position: absolute;
+  left: 11.25%; top: 29.5%; width: 20.1%; height: 36.8%;
+  transform: rotate(-9deg); object-fit: cover;
+}
+.tv-birthday-message {
+  position: absolute;
+  left: 35%; top: 49%; width: 41%; height: 33%;
+  display: flex; flex-direction: column; justify-content: safe center;
+  white-space: pre-wrap; overflow-wrap: anywhere; text-align: center;
+  color: #542544; line-height: 1.16;
+}
