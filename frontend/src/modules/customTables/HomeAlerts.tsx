@@ -1,4 +1,4 @@
-/** Home dashboard: exception / delay alerts and pending approvals from published custom tables. */
+/** Home page: exception / delay alerts and pending approvals from published custom tables. */
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { get } from "../../api/client";

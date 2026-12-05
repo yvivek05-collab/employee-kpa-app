@@ -59,7 +59,7 @@ export function CapexPage() {
   );
 }
 
-/** Monthly plan vs actual chart + table (also used on the Home Dashboard). */
+/** Monthly plan vs actual chart + table (also used on the Dashboard Overview). */
 export function CapexPlanVsActual({ data }: { data: Overview }) {
   const plan = data.monthly.map((m) => (data.effective.RE ? m.re : m.be));
   let cum = 0;

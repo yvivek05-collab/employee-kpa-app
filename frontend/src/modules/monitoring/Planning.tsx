@@ -517,7 +517,7 @@ function Summaries({ pid, part }: { pid: string; part: string }) {
   );
 }
 
-// ------------------------------------------------------------------ Home Dashboard → Project Progress
+// ------------------------------------------------------------------ Project Monitoring → Project Progress
 type ProgressData = { fy: string; months: string[]; portfolio: { label: string; plan: number | null; actual: number | null }[];
   projects: { id: string; code: string; name: string; stage: string; dprActive: boolean; source: string; plan: string | null; planned: number | null; actual: number; monthly: { label: string; plan: number | null; actual: number | null }[] | null; activities: { id: string; group: string; name: string; monthly: { label: string; plan: number | null; actual: number | null }[] }[] }[];
   groups: { projectId: string; project: string; projectName: string; group: string; weight: number; planned: number; actual: number }[] };
@@ -543,7 +543,7 @@ export function ProgressSummary() {
       .catch(() => setExportError("Could not export the progress report."));
   };
   return (
-    <div className="pm-page" {...page("Home Dashboard", "Physical Progress Summary", `Rolled up from saved plans and Daily Progress actuals · FY ${fy}`)}>
+    <div className="pm-page" {...page("Project Monitoring", "Physical Progress Summary", `Rolled up from saved plans and Daily Progress actuals · FY ${fy}`)}>
       <Card><div className="pm-progress-filters"><TextField select size="small" label="FY" value={fy} onChange={(e) => { setFy(e.target.value); setActivityId(""); }}>{fyOptions().map((f) => <MenuItem key={f} value={f}>{f}</MenuItem>)}</TextField>
         <TextField select size="small" label="Project" value={selected?.id || ""} onChange={e => { setProjectId(e.target.value); setActivityId(""); }}>
           <MenuItem value="">All projects</MenuItem>{eligibleProjects.map(p => <MenuItem key={p.id} value={p.id}>{p.name} · {p.code}</MenuItem>)}

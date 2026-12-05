@@ -207,13 +207,8 @@ export function withCustomTables(groups: NavigationGroup[], items: CustomMenuIte
 /** Project Monitoring module menu (App Menu of the Project Monitoring draft / Project Brain). */
 const pm = (to: string, label: string, icon: LucideIcon, permission: string) => page(to, label, icon, permission);
 export const monitoringNavigation: NavigationGroup[] = [
-  {
-    title: "Home Dashboard",
-    pages: [
-      pm("/monitoring", "Dashboard Overview", LayoutDashboard, "pm.dashboard.view"),
-      pm("/monitoring/progress", "Project Progress", ChartNoAxesCombined, "pm.progress_summary.view"),
-    ],
-  },
+  { title: "Dashboard Overview", pages: [pm("/monitoring", "Dashboard Overview", LayoutDashboard, "pm.dashboard.view")] },
+  { title: "Project Progress", pages: [pm("/monitoring/progress", "Project Progress", ChartNoAxesCombined, "pm.progress_summary.view")] },
   // Project Registration, Stage Management and Under Tendering moved to Project MM (2026-11-19).
   // Monitoring lists only projects released by Project MM (Stage-II approval, LOA, contract effective date).
   {

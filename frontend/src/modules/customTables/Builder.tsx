@@ -502,7 +502,7 @@ function FormatStep({ defn, update, meta, lookups }: { defn: Definition; update:
       </section>
       <section className="pm-card">
         <header className="pm-card-head">
-          <div><h2>Dashboard alerts</h2><p>Count rows with exceptions or delays; the counts appear on the table page and on the Home dashboard.</p></div>
+          <div><h2>Dashboard alerts</h2><p>Count rows with exceptions or delays; the counts appear on the table page and on the Home page.</p></div>
           <Button variant="contained" startIcon={<Plus size={16} />} onClick={() => update((d) => { d.alerts.push({ id: newKey("a"), name: "", when: null, level: "red", message: "" }); })}>Add alert</Button>
         </header>
         <div style={{ display: "grid", gap: 10 }}>

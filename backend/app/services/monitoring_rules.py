@@ -113,7 +113,8 @@ STAGE_WINDOW = {FORMULATION: "formulation", STAGE1: "stage1", TENDERING: "tender
 # --------------------------------------------------------------------------- access control
 # Permission windows of stage 1 (later stages add contracts, scurve, dpr, capex, ...).
 SECTIONS = [
-    ("home", "Home Dashboard", [("dashboard", "Dashboard Overview"), ("progress_summary", "Project Progress")]),
+    ("dashboard", "Dashboard Overview", [("dashboard", "Dashboard Overview")]),
+    ("progress_summary", "Project Progress", [("progress_summary", "Project Progress")]),
     ("registration", "Project Registration", [
         ("projects", "Project Registration & List"), ("formulation", "Stage – Under Formulation"),
         ("stage1", "Stage – Stage-1"), ("tendering", "Stage – Tendering"), ("stage2", "Stage – Stage-2"),

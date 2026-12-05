@@ -40,7 +40,7 @@ function CapexSection({ fy }: { fy: string }) {
   );
 }
 
-/** Home Dashboard → Dashboard Overview (layout of the Executive & Strategic Dashboard). */
+/** Dashboard Overview (layout of the Executive & Strategic Dashboard). */
 export function MonitoringDashboard() {
   const { me, error: meError, can } = usePmMe();
   const { data: projects = [], isLoading, error } = useProjects();
