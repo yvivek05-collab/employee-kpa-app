@@ -172,6 +172,7 @@ class PmProgressLog(Identity, Base):
 
 
 class PmSettings(Base):
+    corridor_pages: Mapped[list | None] = mapped_column(JSON)
     __tablename__ = "pm_settings"
     organization_id: Mapped[str] = mapped_column(ForeignKey("organizations.id"), primary_key=True)
     amr_threshold: Mapped[Decimal] = mapped_column(Numeric(6, 2), default=30)  # ₹ crore, 0–50

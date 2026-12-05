@@ -63,6 +63,7 @@ const RegisterProject = page(() => import("./modules/monitoring/Registration"), 
 const PmProjectDetails = page(() => import("./modules/monitoring/Registration"), "ProjectDetails");
 const StageManagement = page(() => import("./modules/monitoring/Registration"), "StageManagement");
 const WorkflowAdmin = page(() => import("./modules/monitoring/Admin"), "WorkflowAdmin");
+const CorridorTv = page(() => import("./modules/monitoring/CorridorTv"), "CorridorTv");
 const MonitoringSettings = page(() => import("./modules/monitoring/Admin"), "MonitoringSettings");
 const MonitoringPermissions = page(() => import("./modules/monitoring/Admin"), "MonitoringPermissions");
 const OngoingProjects = page(() => import("./modules/monitoring/Projects"), "OngoingProjects");
@@ -185,6 +186,7 @@ function AppRoutes() {
     "/monitoring/reports": <ReportsPage module="monitoring" key="mon-reports" />,
     "/monitoring/admin/permissions": <MonitoringPermissions />,
     "/monitoring/admin/workflow": <WorkflowAdmin />,
+    "/monitoring/admin/corridor-tv": <CorridorTv />,
     "/monitoring/admin/settings": <MonitoringSettings />,
     "/monitoring/admin/planning-access": <PlanningAccess />,
     "/monitoring/admin/selection": <MonitorSelection />,

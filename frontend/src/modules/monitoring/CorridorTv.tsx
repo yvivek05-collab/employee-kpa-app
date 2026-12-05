@@ -1,0 +1,91 @@
+import { useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { Alert, Button, CircularProgress, Dialog, Stack, TextField } from "@mui/material";
+import { api, errorMessage, get } from "../../api/client";
+import { Card } from "./components";
+
+type DisplayPage = { title: string; text: string };
+const endpoint = "/monitoring/admin/corridor-tv";
+
+export function CorridorTv() {
+  const [playing, setPlaying] = useState(false);
+  const [index, setIndex] = useState(0);
+  const [draft, setDraft] = useState<DisplayPage[] | null>(null);
+  const [previous, setPrevious] = useState<DisplayPage[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const query = useQuery({ queryKey: ["pm", "corridor-tv"], queryFn: () => get<DisplayPage[]>(endpoint),
+    refetchInterval: playing ? 15000 : false });
+  const saved = query.data ?? [];
+  const pages = draft ?? saved;
+  const edit = (next: DisplayPage[]) => {
+    if (draft === null) setPrevious(saved);
+    setDraft(next);
+    setMessage("");
+  };
+  useEffect(() => {
+    if (!playing || !saved.length) return;
+    const timer = window.setInterval(() => setIndex(i => (i + 1) % saved.length), 15000);
+    return () => window.clearInterval(timer);
+  }, [playing, saved.length]);
+  const stop = () => {
+    setPlaying(false);
+    if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+  };
+  const save = async () => {
+    setBusy(true);
+    try {
+      await api.put(endpoint, {pages, previous});
+      await query.refetch({throwOnError:true});
+      setDraft(null);
+      setMessage("Display pages saved.");
+    } catch (e) { setMessage(errorMessage(e)); } finally { setBusy(false); }
+  };
+  const move = (i: number, offset: number) => {
+    const next = [...pages];
+    [next[i], next[i + offset]] = [next[i + offset], next[i]];
+    edit(next);
+  };
+  const active = saved[index % (saved.length || 1)];
+  if (query.isLoading) return <CircularProgress />;
+  if (query.isError && !draft) return <Alert severity="error">{errorMessage(query.error)}</Alert>;
+  return <div className="pm-page" data-page-eyebrow="Admin Panel" data-page-title="Corridor TV">
+    <Card title="Corridor TV" sub="Add information in display order. Each page stays on screen for 15 seconds.">
+      <Stack spacing={2}>
+        {message && <div role="status">{message}</div>}
+        <fieldset disabled={busy} style={{border:0, padding:0, margin:0}}>
+          {pages.map((p,i) => <Stack key={i} spacing={1} sx={{mb:2}}>
+            <TextField label={`Page ${i+1} title`} value={p.title} inputProps={{maxLength:100}}
+              onChange={e => edit(pages.map((item,j) => j === i ? {...item,title:e.target.value} : item))} />
+            <TextField label="Information" multiline minRows={2} value={p.text} inputProps={{maxLength:1200}}
+              onChange={e => edit(pages.map((item,j) => j === i ? {...item,text:e.target.value} : item))} />
+            <div className="pm-actions">
+              <Button disabled={i === 0} onClick={() => move(i,-1)}>Move up</Button>
+              <Button disabled={i === pages.length-1} onClick={() => move(i,1)}>Move down</Button>
+              <Button color="error" onClick={() => edit(pages.filter((_,j) => j !== i))}>Remove</Button>
+            </div>
+          </Stack>)}
+          <div className="pm-actions">
+            <Button disabled={pages.length >= 100} onClick={() => edit([...pages,{title:"",text:""}])}>Add page</Button>
+            <Button variant="contained" disabled={!draft || pages.some(p => !p.title.trim() || !p.text.trim())} onClick={save}>Save pages</Button>
+            {draft && <Button onClick={async () => {await query.refetch(); setDraft(null); setMessage("");}}>Reload saved pages</Button>}
+            <Button variant="outlined" disabled={!saved.length || draft !== null} onClick={() => {
+              setIndex(0); setPlaying(true);
+              void document.documentElement.requestFullscreen?.().catch(() => {});
+            }}>Start TV display</Button>
+          </div>
+        </fieldset>
+      </Stack>
+    </Card>
+    <Dialog fullScreen open={playing} onClose={stop} aria-label="Corridor TV display">
+      <div style={{height:"100%",boxSizing:"border-box",background:"#0f2a4a",color:"white",padding:"4vh 5vw",display:"flex",flexDirection:"column",overflow:"auto",overflowWrap:"anywhere"}}>
+        <div style={{display:"flex",justifyContent:"space-between",alignItems:"center"}}>
+          <span>{active ? `Page ${index % saved.length + 1} of ${saved.length}` : ""}</span>
+          <Button sx={{color:"white"}} onClick={stop}>Exit display</Button>
+        </div>
+        <h1 style={{fontSize:"clamp(28px, 4vw, 80px)",marginBottom:"1vh"}}>{active?.title ?? "No display pages"}</h1>
+        <div style={{whiteSpace:"pre-wrap",fontSize:active && active.text.length > 500 ? "clamp(16px, 2.6vmin, 40px)" : "clamp(20px, 3.6vmin, 60px)"}}>{active?.text}</div>
+      </div>
+    </Dialog>
+  </div>;
+}

@@ -1061,6 +1061,36 @@ def need_admin(a: Access):
         raise HTTPException(403, "Only Admin can do this")
 
 
+class CorridorPage(Input):
+    title: str = Field(min_length=1, max_length=100, pattern=r"\S")
+    text: str = Field(min_length=1, max_length=1200, pattern=r"\S")
+
+
+class CorridorPlaylist(Input):
+    pages: list[CorridorPage] = Field(max_length=100)
+    previous: list[CorridorPage] = Field(max_length=100)
+
+
+@router.get("/admin/corridor-tv")
+def corridor_playlist(a: Access = Depends(access), db=Depends(get_db, scope="function")):
+    need_admin(a)
+    return ok(settings_of(db, a.user.organization_id).corridor_pages or [])
+
+
+@router.put("/admin/corridor-tv")
+def save_corridor_playlist(body: CorridorPlaylist, request: Request, a: Access = Depends(access), db=Depends(get_db, scope="function")):
+    need_admin(a)
+    performance.lock(db, a.user)
+    settings = settings_of(db, a.user.organization_id)
+    previous = settings.corridor_pages or []
+    if previous != [page.model_dump() for page in body.previous]:
+        raise HTTPException(409, "Another administrator updated the display. Reload the saved pages before editing.")
+    settings.corridor_pages = [page.model_dump() for page in body.pages]
+    record(db, request, a.user, "monitoring.corridor_tv_updated", a.user,
+           old={"pages": previous}, new={"pages": settings.corridor_pages})
+    return ok(settings.corridor_pages, "Display pages saved")
+
+
 class QuickProjectIn(Input):
     """Only the name is needed; department, manager, cost and schedule may follow when available."""
     name: str = Field(min_length=3, max_length=120)

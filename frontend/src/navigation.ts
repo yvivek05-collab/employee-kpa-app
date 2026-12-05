@@ -238,6 +238,7 @@ export const monitoringNavigation: NavigationGroup[] = [
       // Admin picks which Plant Level AMR projects (gross cost below 30 Cr) are monitored (2026-11-20).
       pm("/monitoring/admin/selection", "Plant Level AMR Selection", ClipboardCheck, "pm.admin.view"),
       pm("/monitoring/admin/workflow", "Workflow Administration", Settings, "pm.admin.view"),
+      pm("/monitoring/admin/corridor-tv", "Corridor TV", LayoutDashboard, "pm.admin.view"),
       pm("/monitoring/admin/settings", "Application Settings", Settings, "pm.admin.view"),
     ],
   },
