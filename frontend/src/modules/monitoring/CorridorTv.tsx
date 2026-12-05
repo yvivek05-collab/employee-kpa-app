@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Alert, Button, CircularProgress, Dialog, Stack, TextField } from "@mui/material";
 import { api, errorMessage, get } from "../../api/client";
@@ -8,6 +8,12 @@ import { ActivityProgressTable, type ProgressData } from "./ActivityProgressTabl
 import { fmtDate, pct, usePmMe } from "./pm";
 
 type DisplayPage = { title: string; text: string };
+const announcementTemplates = [
+  { name: "Birthday", title: "Happy birthday!", text: "Wishing you a wonderful birthday and a happy year ahead." },
+  { name: "Retirement", title: "Happy retirement!", text: "Thank you for your service. We wish you a happy and fulfilling retirement." },
+  { name: "Safety", title: "Safety reminder", text: "Follow the safety procedures for your work area and report unsafe conditions." },
+];
+type Slide = { key: string; label: string; project?: ProgressData["projects"][number]; page?: DisplayPage };
 const endpoint = "/monitoring/admin/corridor-tv";
 
 function finishCountdown(date: string | null, days: number | null) {
@@ -33,18 +39,37 @@ export function CorridorTv() {
     queryFn: () => get<ProgressData>("/monitoring/progress/summary", { fy }),
     refetchInterval: playing ? 60000 : false });
   const projects = progress.data?.projects.filter(project => project.activities.length) ?? [];
-  const count = projects.length + saved.length;
+  const [selected, setSelected] = useState<Set<string>>(() => new Set());
+  const projectSlides: Slide[] = projects.map(project => ({
+    key: `project:${project.id}`, label: project.name, project,
+  }));
+  const copies = new Map<string, number>();
+  const savedSlides: Slide[] = saved.map(page => {
+    const content = JSON.stringify([page.title, page.text]);
+    const copy = copies.get(content) ?? 0;
+    copies.set(content, copy + 1);
+    return {key: `saved:${content}:${copy}`, label: page.title, page};
+  });
+  const templateSlides: Slide[] = announcementTemplates.map(template => ({
+    key: `template:${template.name}`, label: `${template.name} slide`, page: template,
+  }));
+  const slides = [...projectSlides, ...savedSlides, ...templateSlides];
+  const playlist = slides.filter(slide => selected.has(slide.key));
+  const count = playlist.length;
+  const choose = (keys: string[], checked: boolean) => setSelected(current => {
+    const next = new Set(current);
+    for (const key of keys) {
+      if (checked) next.add(key);
+      else next.delete(key);
+    }
+    return next;
+  });
   const pages = draft ?? saved;
   const edit = (next: DisplayPage[]) => {
     if (draft === null) setPrevious(saved);
     setDraft(next);
     setMessage("");
   };
-  useEffect(() => {
-    if (!playing || !count) return;
-    const timer = window.setInterval(() => setIndex(i => (i + 1) % count), 15000);
-    return () => window.clearInterval(timer);
-  }, [playing, count]);
   const stop = () => {
     setPlaying(false);
     if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
@@ -64,15 +89,48 @@ export function CorridorTv() {
     edit(next);
   };
   const position = index % (count || 1);
-  const project = projects[position];
-  const active = saved[position - projects.length];
+  const project = playlist[position]?.project;
+  const active = playlist[position]?.page;
+  const viewport = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!playing || !count) return;
+    const screen = viewport.current;
+    if (!screen) return;
+    screen.scrollTop = 0;
+    const started = Date.now();
+    let timer: number;
+    const advance = () => {
+      const bottom = screen.scrollHeight - screen.clientHeight;
+      if (screen.scrollTop < bottom - 1) {
+        screen.scrollTo({ top: Math.min(bottom, screen.scrollTop + Math.max(1, screen.clientHeight * 0.85)), behavior: "smooth" });
+        timer = window.setTimeout(advance, 7000);
+      } else if (Date.now() - started < 15000) {
+        timer = window.setTimeout(advance, 15000 - (Date.now() - started));
+      } else {
+        setIndex(i => i + 1);
+      }
+    };
+    timer = window.setTimeout(advance, 7000);
+    return () => window.clearTimeout(timer);
+  }, [playing, index, count, project?.id]);
   if (query.isLoading) return <CircularProgress />;
   if (query.isError && !draft) return <Alert severity="error">{errorMessage(query.error)}</Alert>;
   return <div className="pm-page" data-page-eyebrow="Admin Panel" data-page-title="Corridor TV">
-    <Card title="Corridor TV" sub="Activity-group progress rotates through projects every 15 seconds, followed by your saved information pages.">
+    <Card title="Corridor TV" sub="Each slide stays on screen for at least 15 seconds. Long tables scroll every 7 seconds. Saved announcements follow the project slides.">
       <Stack spacing={2}>
         {progress.isError && <Alert severity="warning">{errorMessage(progress.error)}</Alert>}
-        {progress.data && <div>{projects.length} projects with activity-group progress</div>}
+        <fieldset>
+          <legend>Slides to show ({count} selected)</legend>
+          {projectSlides.length > 0 && <label style={{display:"block",fontWeight:600}}>
+            <input type="checkbox" checked={projectSlides.every(slide => selected.has(slide.key))}
+              onChange={e => choose(projectSlides.map(slide => slide.key), e.target.checked)} />
+            All projects’ physical progress
+          </label>}
+          {slides.map(slide => <label key={slide.key} style={{display:"block",marginLeft:slide.project ? 20 : 0}}>
+            <input type="checkbox" checked={selected.has(slide.key)} onChange={e => choose([slide.key], e.target.checked)} />
+            {slide.label}
+          </label>)}
+        </fieldset>
         {message && <div role="status">{message}</div>}
         <fieldset disabled={busy} style={{border:0, padding:0, margin:0}}>
           {pages.map((p,i) => <Stack key={i} spacing={1} sx={{mb:2}}>
@@ -87,7 +145,9 @@ export function CorridorTv() {
             </div>
           </Stack>)}
           <div className="pm-actions">
-            <Button disabled={pages.length >= 100} onClick={() => edit([...pages,{title:"",text:""}])}>Add page</Button>
+            <Button disabled={pages.length >= 100} onClick={() => edit([...pages,{title:"",text:""}])}>Add custom slide</Button>
+            {announcementTemplates.map(({name,title,text}) => <Button key={name} disabled={pages.length >= 100}
+              onClick={() => edit([...pages, {title,text}])}>Customize {name.toLowerCase()} slide</Button>)}
             <Button variant="contained" disabled={!draft || pages.some(p => !p.title.trim() || !p.text.trim())} onClick={save}>Save pages</Button>
             {draft && <Button onClick={async () => {await query.refetch(); setDraft(null); setMessage("");}}>Reload saved pages</Button>}
             <Button variant="outlined" disabled={!count || draft !== null} onClick={() => {
@@ -99,7 +159,7 @@ export function CorridorTv() {
       </Stack>
     </Card>
     <Dialog fullScreen open={playing} onClose={stop} aria-label="Corridor TV display">
-      <div style={{height:"100%",boxSizing:"border-box",background:"linear-gradient(110deg,rgba(7,25,47,.75),rgba(7,25,47,.46)), url(/branding/appraisal-login-industrial.webp) center / cover",color:"white",padding:"4vh 5vw",display:"flex",flexDirection:"column",overflow:"auto",overflowWrap:"anywhere"}}>
+      <div ref={viewport} style={{height:"100%",boxSizing:"border-box",background:"linear-gradient(110deg,rgba(7,25,47,.75),rgba(7,25,47,.46)), url(/branding/appraisal-login-industrial.webp) center / cover",color:"white",padding:"4vh 5vw",display:"flex",flexDirection:"column",overflow:"auto",overflowWrap:"anywhere"}}>
         <div style={{display:"flex",justifyContent:"space-between",alignItems:"center"}}>
           <span>{count ? `Page ${position + 1} of ${count}` : ""}</span>
           <Button sx={{color:"white"}} onClick={stop}>Exit display</Button>
