@@ -118,31 +118,34 @@ export function CorridorTv() {
   const project = playlist[position]?.project;
   const active = playlist[position]?.page;
   const viewport = useRef<HTMLDivElement>(null);
+  const slideKey = playlist[position]?.key;
   useEffect(() => {
-    if (!playing || !count) return;
-    const screen = viewport.current;
-    if (!screen) return;
-    screen.scrollTop = 0;
-    const started = Date.now();
-    let timer: number;
-    const advance = () => {
-      const bottom = screen.scrollHeight - screen.clientHeight;
-      if (screen.scrollTop < bottom - 1) {
-        screen.scrollTo({ top: Math.min(bottom, screen.scrollTop + Math.max(1, screen.clientHeight * 0.85)), behavior: "smooth" });
-        timer = window.setTimeout(advance, 7000);
-      } else if (Date.now() - started < 15000) {
-        timer = window.setTimeout(advance, 15000 - (Date.now() - started));
-      } else {
-        setIndex(i => i + 1);
-      }
+    if (!playing || !slideKey) return;
+    const nextSlide = window.setTimeout(() => setIndex(i => i + 1), 15000);
+    // The fullscreen dialog may mount after playback starts.
+    if (viewport.current) viewport.current.scrollTop = 0;
+    let frame = 0;
+    const scrollStart = window.setTimeout(() => {
+      const started = performance.now();
+      const scroll = (now: number) => {
+        const screen = viewport.current;
+        if (!screen || screen.scrollHeight <= screen.clientHeight) return;
+        const fraction = Math.min(1, (now - started) / 6000);
+        screen.scrollTop = (screen.scrollHeight - screen.clientHeight) * fraction;
+        if (fraction < 1) frame = window.requestAnimationFrame(scroll);
+      };
+      frame = window.requestAnimationFrame(scroll);
+    }, 7000);
+    return () => {
+      window.clearTimeout(nextSlide);
+      window.clearTimeout(scrollStart);
+      window.cancelAnimationFrame(frame);
     };
-    timer = window.setTimeout(advance, 7000);
-    return () => window.clearTimeout(timer);
-  }, [playing, index, count, project?.id]);
+  }, [playing, index, slideKey]);
   if (query.isLoading) return <CircularProgress />;
   if (query.isError && !draft) return <Alert severity="error">{errorMessage(query.error)}</Alert>;
   return <div className="pm-page" data-page-eyebrow="Admin Panel" data-page-title="Corridor TV">
-    <Card title="Corridor TV" sub="Each slide stays on screen for at least 15 seconds. Long tables scroll every 7 seconds. Saved announcements follow the project slides.">
+    <Card title="Corridor TV" sub="Each slide stays on screen for 15 seconds. Long tables begin scrolling after 7 seconds. Saved announcements follow the project slides.">
       <Stack spacing={2}>
         {progress.isError && <Alert severity="warning">{errorMessage(progress.error)}</Alert>}
         <fieldset>
