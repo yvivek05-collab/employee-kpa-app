@@ -357,23 +357,29 @@ export function DprPage() {
   const pid = params.get("id") || ongoing[0]?.id || "";
   const set = (next: Record<string, string>) => setParams(Object.fromEntries(Object.entries({ tab, id: pid, ...next }).filter(([, v]) => v)));
   const title = DPR_TABS.find(([k]) => k === tab)?.[1] || "Daily Progress Report";
-  return (
-    <div className="pm-page" {...page("DPR / Progress", title, "Daily progress against the active, locked S-Curve plan")}>
-      <Card>
-        <div className="pm-tabs" style={{ marginBottom: 12 }}>
+  const toolbar = (dateField?: React.ReactNode) => (
+    <Card>
+      <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 12 }}>
+        <div className="pm-tabs">
           {DPR_TABS.map(([k, l]) => <button key={k} type="button" className={`pm-tab ${k === tab ? "active" : ""}`} onClick={() => set({ tab: k })}>{l}</button>)}
         </div>
-        <TextField select size="small" label="Ongoing project" value={ongoing.some((p) => p.id === pid) ? pid : ""} sx={{ minWidth: 320 }} onChange={(e) => set({ id: e.target.value })}>
+        <TextField select size="small" label="Ongoing project" value={ongoing.some((p) => p.id === pid) ? pid : ""} sx={{ flex: "1 1 240px", minWidth: 0 }} onChange={(e) => set({ id: e.target.value })}>
           {ongoing.map((p) => <MenuItem key={p.id} value={p.id}>{p.code} · {p.name}</MenuItem>)}
         </TextField>
-      </Card>
+        {dateField}
+      </div>
+    </Card>
+  );
+  return (
+    <div className="pm-page" {...page("DPR / Progress", title, "Daily progress against the active, locked S-Curve plan")}>
+      {(!pid || tab !== "entry") && toolbar()}
       {!pid ? <Card><Empty>No ongoing projects available to you</Empty></Card>
-        : tab === "entry" ? <DailyEntry key={pid} pid={pid} /> : <Summaries key={pid + tab} pid={pid} part={tab} />}
+        : tab === "entry" ? <DailyEntry key={pid} pid={pid} toolbar={toolbar} /> : <Summaries key={pid + tab} pid={pid} part={tab} />}
     </div>
   );
 }
 
-function DailyEntry({ pid }: { pid: string }) {
+function DailyEntry({ pid, toolbar }: { pid: string; toolbar: (dateField?: React.ReactNode) => React.ReactNode }) {
   const nav = useNavigate();
   const { can } = usePmMe();
   const mutate = usePmMutate();
@@ -387,7 +393,7 @@ function DailyEntry({ pid }: { pid: string }) {
     setMp(data.entry?.manpower?.length ? data.entry.manpower.map((m) => ({ ...m })) : [{ contractor: data.contractors[0] || "", category: "Contractor - Labour", count: "" }]);
     setRemarks(data.entry?.remarks || "");
   }, [data, dirty]);
-  if (!data) return <CircularProgress size={24} />;
+  if (!data) return <>{toolbar()}<CircularProgress size={24} /></>;
   const minDate = data.admin ? undefined : new Date(Date.now() - data.backdateDays * 864e5 - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
   const editable = data.canEdit && data.project.ongoing && !!data.plan;
   const run = async (fn: () => Promise<{ message: string }>) => { setMsg(null); try { const r = await fn(); setMsg({ ok: true, text: r.message }); setDirty(false); } catch (e) { setMsg({ ok: false, text: (e as Error).message }); } };
@@ -397,9 +403,9 @@ function DailyEntry({ pid }: { pid: string }) {
   const setM = (i: number, k: string, v: string) => { setDirty(true); setMp((x) => x.map((a, j) => (j === i ? { ...a, [k]: v } : a))); };
   return (
     <>
+      {toolbar(<TextField size="small" sx={{ width: 180, maxWidth: "100%" }} type="date" label="Reporting date" value={on} InputLabelProps={{ shrink: true }} inputProps={{ min: minDate, max: todayIso() }} onChange={(e) => { setDirty(false); setOn(e.target.value); }} />)}
       <Card>
         <div className="pm-actions">
-          <TextField size="small" type="date" label="Reporting date" value={on} InputLabelProps={{ shrink: true }} inputProps={{ min: minDate, max: todayIso() }} onChange={(e) => { setDirty(false); setOn(e.target.value); }} />
           {data.plan ? <Pill tone="blue">Plan: {data.plan.name} · FY {data.fy}</Pill> : <Pill tone="amber">No active plan for FY {data.fy}</Pill>}
           {data.entry && <Pill tone="green">Saved by {data.entry.by}</Pill>}
           <span className="pm-small pm-muted">Backdating allowed up to {data.backdateDays} day(s){data.admin ? " (Admin override)" : ""}</span>
