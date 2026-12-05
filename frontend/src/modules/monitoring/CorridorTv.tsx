@@ -1,3 +1,4 @@
+import { useLayoutEffect, type ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Alert, Button, CircularProgress, Dialog, Stack, TextField } from "@mui/material";
@@ -47,6 +48,28 @@ function CommissioningCountdown({ name, date }: { name: string; date: string | n
     <div className="tv-target">{date ? `Target commissioning date · ${fmtDate(date)}` : "Target commissioning date unavailable"}
       {target <= now && " · Target date passed"}</div>
   </header>;
+}
+
+function FittedSlide({ children }: { children: ReactNode }) {
+  const frame = useRef<HTMLDivElement>(null);
+  const content = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const area = frame.current;
+    const slide = content.current;
+    if (!area || !slide) return;
+    const fit = () => {
+      if (!area.clientWidth || !area.clientHeight) return;
+      const scale = Math.min(1, area.clientWidth / Math.max(1, slide.scrollWidth),
+        area.clientHeight / Math.max(1, slide.offsetHeight, slide.scrollHeight));
+      slide.style.transform = `scale(${scale})`;
+    };
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(area);
+    observer.observe(slide);
+    return () => observer.disconnect();
+  }, []);
+  return <div className="tv-fit-frame" ref={frame}><div className="tv-fit-content" ref={content}>{children}</div></div>;
 }
 
 export function CorridorTv() {
@@ -117,35 +140,16 @@ export function CorridorTv() {
   const position = index % (count || 1);
   const project = playlist[position]?.project;
   const active = playlist[position]?.page;
-  const viewport = useRef<HTMLDivElement>(null);
   const slideKey = playlist[position]?.key;
   useEffect(() => {
     if (!playing || !slideKey) return;
     const nextSlide = window.setTimeout(() => setIndex(i => i + 1), 15000);
-    // The fullscreen dialog may mount after playback starts.
-    if (viewport.current) viewport.current.scrollTop = 0;
-    let frame = 0;
-    const scrollStart = window.setTimeout(() => {
-      const started = performance.now();
-      const scroll = (now: number) => {
-        const screen = viewport.current;
-        if (!screen || screen.scrollHeight <= screen.clientHeight) return;
-        const fraction = Math.min(1, (now - started) / 6000);
-        screen.scrollTop = (screen.scrollHeight - screen.clientHeight) * fraction;
-        if (fraction < 1) frame = window.requestAnimationFrame(scroll);
-      };
-      frame = window.requestAnimationFrame(scroll);
-    }, 7000);
-    return () => {
-      window.clearTimeout(nextSlide);
-      window.clearTimeout(scrollStart);
-      window.cancelAnimationFrame(frame);
-    };
+    return () => window.clearTimeout(nextSlide);
   }, [playing, index, slideKey]);
   if (query.isLoading) return <CircularProgress />;
   if (query.isError && !draft) return <Alert severity="error">{errorMessage(query.error)}</Alert>;
   return <div className="pm-page" data-page-eyebrow="Admin Panel" data-page-title="Corridor TV">
-    <Card title="Corridor TV" sub="Each slide stays on screen for 15 seconds. Long tables begin scrolling after 7 seconds. Saved announcements follow the project slides.">
+    <Card title="Corridor TV" sub="Each slide stays on screen for 15 seconds. Project tables fit the available screen. Saved announcements follow the project slides.">
       <Stack spacing={2}>
         {progress.isError && <Alert severity="warning">{errorMessage(progress.error)}</Alert>}
         <fieldset>
@@ -188,12 +192,13 @@ export function CorridorTv() {
       </Stack>
     </Card>
     <Dialog fullScreen open={playing} onClose={stop} aria-label="Corridor TV display">
-      <div ref={viewport} style={{height:"100%",boxSizing:"border-box",background:"linear-gradient(110deg,rgba(7,25,47,.75),rgba(7,25,47,.46)), url(/branding/corridor-steel-plant.png) center / cover",color:"white",padding:"4vh 5vw",display:"flex",flexDirection:"column",overflow:"auto",overflowWrap:"anywhere"}}>
+      <div style={{height:"100%",boxSizing:"border-box",background:"linear-gradient(110deg,rgba(7,25,47,.75),rgba(7,25,47,.46)), url(/branding/corridor-steel-plant.png) center / cover",color:"white",padding:"1vh 1.5vw",display:"flex",flexDirection:"column",overflow:"hidden",overflowWrap:"anywhere"}}>
         <div style={{display:"flex",justifyContent:"space-between",alignItems:"center"}}>
           <span>{count ? `Page ${position + 1} of ${count}` : ""}</span>
           <Button sx={{color:"white"}} onClick={stop}>Exit display</Button>
         </div>
-        {project ? <section className="pm-page" style={{background:"white",color:"#0f2a4a",padding:"1em"}}>
+        <FittedSlide key={slideKey}>
+        {project ? <section className="pm-page tv-project-slide" style={{background:"white",color:"#0f2a4a",padding:"1em"}}>
           <CommissioningCountdown name={project.name} date={project.expectedFinish || project.scheduledFinish} />
           <h2>Activity-group progress</h2>
           <p>FY {fy} · {progress.data?.reportMonth}</p>
@@ -207,6 +212,7 @@ export function CorridorTv() {
         </section> : <>
         <h1 style={{fontSize:"clamp(28px, 4vw, 80px)",marginBottom:"1vh"}}>{active?.title ?? "No display pages"}</h1>
         <div style={{whiteSpace:"pre-wrap",fontSize:active && active.text.length > 500 ? "clamp(16px, 2.6vmin, 40px)" : "clamp(20px, 3.6vmin, 60px)"}}>{active?.text}</div></>}
+        </FittedSlide>
       </div>
     </Dialog>
   </div>;
