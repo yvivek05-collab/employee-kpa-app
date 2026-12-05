@@ -7,6 +7,8 @@ import { Card } from "./components";
 import { ActivityProgressTable, type ProgressData } from "./ActivityProgressTable";
 import { fmtDate, pct, usePmMe } from "./pm";
 
+import "./corridorCountdown.css";
+
 type DisplayPage = { title: string; text: string };
 const announcementTemplates = [
   { name: "Birthday", title: "Happy birthday!", text: "Wishing you a wonderful birthday and a happy year ahead." },
@@ -21,6 +23,30 @@ function finishCountdown(date: string | null, days: number | null) {
   const unit = Math.abs(days) === 1 ? "day" : "days";
   const remaining = days === 0 ? "Due today" : days > 0 ? `${days} ${unit} left` : `${-days} ${unit} past finish`;
   return `${fmtDate(date)} · ${remaining}`;
+}
+
+function CommissioningCountdown({ name, date }: { name: string; date: string | null }) {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+  // Project milestones have a date only. Allow the full target day in plant time.
+  const target = date ? Date.parse(`${date}T00:00:00+05:30`) + 86400000 : NaN;
+  const seconds = Math.max(0, Math.ceil((target - now) / 1000));
+  const values = [Math.floor(seconds / 86400), Math.floor(seconds / 3600) % 24,
+    Math.floor(seconds / 60) % 60, seconds % 60];
+  return <header className="tv-countdown">
+    <h2>Countdown to commissioning</h2>
+    <h3>{name}</h3>
+    {Number.isFinite(target) && <div className="tv-clock" role="timer">
+      {["Days", "Hours", "Minutes", "Seconds"].map((unit, i) => <div key={unit}>
+        <strong>{String(values[i]).padStart(2, "0")}</strong><span>{unit}</span>
+      </div>)}
+    </div>}
+    <div className="tv-target">{date ? `Target commissioning date · ${fmtDate(date)}` : "Target commissioning date unavailable"}
+      {target <= now && " · Target date passed"}</div>
+  </header>;
 }
 
 export function CorridorTv() {
@@ -165,7 +191,8 @@ export function CorridorTv() {
           <Button sx={{color:"white"}} onClick={stop}>Exit display</Button>
         </div>
         {project ? <section className="pm-page" style={{background:"white",color:"#0f2a4a",padding:"1em"}}>
-          <h2>{project.name} · Activity-group progress</h2>
+          <CommissioningCountdown name={project.name} date={project.expectedFinish || project.scheduledFinish} />
+          <h2>Activity-group progress</h2>
           <p>FY {fy} · {progress.data?.reportMonth}</p>
           <Stack direction="row" useFlexGap flexWrap="wrap" spacing={3} sx={{mb:1}}>
             <div>Scheduled finish<br/><strong>{finishCountdown(project.scheduledFinish, project.scheduledDaysRemaining)}</strong></div>

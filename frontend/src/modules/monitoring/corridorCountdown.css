@@ -1,0 +1,19 @@
+.tv-countdown {
+  text-align: center;
+  padding: clamp(10px, 1.5vh, 24px);
+  background: linear-gradient(0deg, #edf3faaf, #e3eff875), url("/branding/appraisal-login-industrial.webp") center 58% / cover;
+  color: #082852;
+}
+.tv-countdown h2, .tv-countdown .tv-target {
+  width: fit-content;
+  margin: 0 auto;
+  padding: .2em 1.8em;
+  color: white;
+  background: linear-gradient(155deg, #26669b, #031c41 70%, #376797);
+  clip-path: polygon(3% 0,100% 0,97% 100%,0 100%);
+}
+.tv-countdown h2 { text-transform: uppercase; font-size: clamp(18px, 2.35vw, 48px); }
+.tv-countdown h3 { width: fit-content; margin: .3em auto; padding: .1em 1.3em; background: linear-gradient(#fff,#cdd8e4); font-size: clamp(17px, 1.8vw, 38px); }
+.tv-clock { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: .5vw; max-width: 64rem; margin: .5em auto; }
+.tv-clock strong { display: block; background: linear-gradient(145deg,#07508e,#031939 65%,#125083); color: #fff; border: .09em ridge #dbe2e9; border-radius: .24em; box-shadow: 0 3px 4px #14294180; font-size: clamp(27px, 4.5vw, 88px); line-height: 1.08; font-variant-numeric: tabular-nums; text-shadow: 0 2px 2px #697988, 0 4px 5px #000; }
+.tv-clock span { display: block; padding: .15em; background: linear-gradient(105deg,#c3cad4,#fff,#c5cdd6); text-transform: uppercase; font-weight: 700; font-size: clamp(11px,1.15vw,24px); }
