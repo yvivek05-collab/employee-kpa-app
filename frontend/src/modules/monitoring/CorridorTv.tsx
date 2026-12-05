@@ -5,10 +5,17 @@ import { api, errorMessage, get } from "../../api/client";
 import { Card } from "./components";
 
 import { ActivityProgressTable, type ProgressData } from "./ActivityProgressTable";
-import { usePmMe } from "./pm";
+import { fmtDate, pct, usePmMe } from "./pm";
 
 type DisplayPage = { title: string; text: string };
 const endpoint = "/monitoring/admin/corridor-tv";
+
+function finishCountdown(date: string | null, days: number | null) {
+  if (!date || days == null) return "Date unavailable";
+  const unit = Math.abs(days) === 1 ? "day" : "days";
+  const remaining = days === 0 ? "Due today" : days > 0 ? `${days} ${unit} left` : `${-days} ${unit} past finish`;
+  return `${fmtDate(date)} · ${remaining}`;
+}
 
 export function CorridorTv() {
   const [playing, setPlaying] = useState(false);
@@ -92,14 +99,20 @@ export function CorridorTv() {
       </Stack>
     </Card>
     <Dialog fullScreen open={playing} onClose={stop} aria-label="Corridor TV display">
-      <div style={{height:"100%",boxSizing:"border-box",background:"#0f2a4a",color:"white",padding:"4vh 5vw",display:"flex",flexDirection:"column",overflow:"auto",overflowWrap:"anywhere"}}>
+      <div style={{height:"100%",boxSizing:"border-box",background:"linear-gradient(110deg,rgba(7,25,47,.75),rgba(7,25,47,.46)), url(/branding/appraisal-login-industrial.webp) center / cover",color:"white",padding:"4vh 5vw",display:"flex",flexDirection:"column",overflow:"auto",overflowWrap:"anywhere"}}>
         <div style={{display:"flex",justifyContent:"space-between",alignItems:"center"}}>
           <span>{count ? `Page ${position + 1} of ${count}` : ""}</span>
           <Button sx={{color:"white"}} onClick={stop}>Exit display</Button>
         </div>
         {project ? <section className="pm-page" style={{background:"white",color:"#0f2a4a",padding:"1em"}}>
-          <h2>Activity-group progress</h2>
+          <h2>{project.name} · Activity-group progress</h2>
           <p>FY {fy} · {progress.data?.reportMonth}</p>
+          <Stack direction="row" useFlexGap flexWrap="wrap" spacing={3} sx={{mb:1}}>
+            <div>Scheduled finish<br/><strong>{finishCountdown(project.scheduledFinish, project.scheduledDaysRemaining)}</strong></div>
+            <div>Expected finish<br/><strong>{finishCountdown(project.expectedFinish, project.daysToFinish)}</strong></div>
+            <div>Overall planned<br/><strong>{pct(project.planned)}</strong></div>
+            <div>Overall actual<br/><strong>{pct(project.actual)}</strong></div>
+          </Stack>
           <ActivityProgressTable projects={[project]} visibleId={project.id} />
         </section> : <>
         <h1 style={{fontSize:"clamp(28px, 4vw, 80px)",marginBottom:"1vh"}}>{active?.title ?? "No display pages"}</h1>

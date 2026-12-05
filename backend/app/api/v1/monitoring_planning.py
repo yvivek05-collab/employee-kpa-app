@@ -772,6 +772,8 @@ def progress_summary(fy: str | None = None, a: Access = Depends(access), db=Depe
         dpr_active = bool(st) and m.stage == R.ONGOING and not m.dropped and is_released
         finish = m.expected_finish or p.planned_completion_date
         rows.append({"id": p.id, "code": m.business_no, "name": p.name, "stage": R.STAGES[m.stage], "dprActive": dpr_active,
+                     "scheduledFinish": p.planned_completion_date, "expectedFinish": finish,
+                     "scheduledDaysRemaining": (p.planned_completion_date - a.today).days if p.planned_completion_date else None,
                      "daysToFinish": (finish - a.today).days if finish else None,
                      "source": "S-Curve plan" if st else "Manual", "plan": st["plan"].name if st else None,
                      "planned": st["planned"] if st else None, "actual": st["actual"] if st else f(m.progress),
