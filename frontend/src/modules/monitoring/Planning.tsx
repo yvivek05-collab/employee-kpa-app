@@ -5,6 +5,7 @@ import { Alert, Button, CircularProgress, Dialog, DialogActions, DialogContent, 
 import { ArrowLeft } from "lucide-react";
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis, Bar, BarChart } from "recharts";
 import { get } from "../../api/client";
+import { ActivityProgressTable, type ProgressData } from "./ActivityProgressTable";
 import { exportDisplayedActivityTable } from "./activityTableExport";
 import { download } from "../../api/download";
 import { Card, Empty, Kpi, Pill, Progress } from "./components";
@@ -519,11 +520,6 @@ function Summaries({ pid, part }: { pid: string; part: string }) {
 }
 
 // ------------------------------------------------------------------ Project Monitoring → Project Progress
-type ProgressData = { reportMonth: string | null; fy: string; months: string[]; portfolio: { label: string; plan: number | null; actual: number | null }[];
-  projects: { id: string; code: string; name: string; stage: string; dprActive: boolean; daysToFinish: number | null; source: string; plan: string | null; planned: number | null; actual: number; monthly: { label: string; plan: number | null; actual: number | null }[] | null; activities: { id: string; group: string; name: string; scope: number; uom: string | null; opening: number;
-    monthPlan: number | null; monthActual: number | null; fyPlan: number; fyActual: number; cumulativePlan: number; cumulativeActual: number; monthly: { label: string; plan: number | null; actual: number | null }[] }[] }[];
-  groups: { projectId: string; project: string; projectName: string; group: string; weight: number; planned: number; actual: number }[] };
-
 export function ProgressSummary() {
   const { me } = usePmMe();
   const fyOptions = useFyOptions();
@@ -610,27 +606,7 @@ export function ProgressSummary() {
             }}>Export {format === "pdf" ? "PDF" : "Word"}{pinned ? "" : " (all projects)"}</Button>)}
           </div>}>
           {tableExportNotice && <Alert severity="info" onClose={() => setTableExportNotice("")}>{tableExportNotice}</Alert>}
-          <div className="pm-table-wrap"><table ref={activityTable} className="pm-table pm-activity-progress">
-            <thead><tr>
-              {["Project Name / Activity", "Scope", "UOM"].map(label => <th key={label} scope="col" rowSpan={2}>{label}</th>)}
-              <th scope="colgroup">Till Last Financial Year</th>
-              {["For the Month", "Current Financial Year", "Cumulative Till Date"].map(label =>
-                <th key={label} scope="colgroup" colSpan={2} style={{ textAlign: "center" }}>{label}</th>)}
-            </tr><tr>{["Actual", "Plan", "Actual", "Plan", "Actual", "Plan", "Actual"].map((label, i) =>
-              <th key={i} scope="col" className="num">{label}</th>)}</tr></thead>
-            {(pinned ? [pinned] : data.projects).filter(p => p.activities.length).map(project =>
-              <tbody key={project.id} hidden={project.id !== selected?.id}><tr className="pm-group-row"><th colSpan={10} scope="rowgroup">{project.name}</th></tr>
-                {project.activities.filter(a => !selectedActivity || a.id === selectedActivity.id).map(a => {
-                  const values = [a.opening, a.monthPlan, a.monthActual, a.fyPlan, a.fyActual, a.cumulativePlan, a.cumulativeActual];
-                  return <Fragment key={a.id}><tr><th rowSpan={2} scope="row">{a.group ? `${a.group} - ${a.name}` : a.name}</th>
-                    <td rowSpan={2} className="num">{num(a.scope)}</td><td>{a.uom || "—"}</td>
-                    {values.map((v, i) => <td key={i} className="num">{num(v)}</td>)}</tr>
-                    <tr className="pm-activity-percent"><td>%</td>{values.map((v, i) =>
-                      <td key={i} className="num">{a.scope > 0 && v != null ? `${(100 * v / a.scope).toFixed(2)}%` : "—"}</td>)}</tr>
-                  </Fragment>;
-                })}
-              </tbody>)}
-          </table>{!groups.length && <Empty>No activity data</Empty>}</div>
+          <div className="pm-table-wrap"><ActivityProgressTable projects={pinned ? [pinned] : data.projects} visibleId={selected?.id} activityId={selectedActivity?.id} tableRef={activityTable} />{!groups.length && <Empty>No activity data</Empty>}</div>
         </Card>
       </>}
     </div>

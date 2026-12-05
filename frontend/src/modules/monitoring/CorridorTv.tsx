@@ -4,6 +4,9 @@ import { Alert, Button, CircularProgress, Dialog, Stack, TextField } from "@mui/
 import { api, errorMessage, get } from "../../api/client";
 import { Card } from "./components";
 
+import { ActivityProgressTable, type ProgressData } from "./ActivityProgressTable";
+import { usePmMe } from "./pm";
+
 type DisplayPage = { title: string; text: string };
 const endpoint = "/monitoring/admin/corridor-tv";
 
@@ -17,6 +20,13 @@ export function CorridorTv() {
   const query = useQuery({ queryKey: ["pm", "corridor-tv"], queryFn: () => get<DisplayPage[]>(endpoint),
     refetchInterval: playing ? 15000 : false });
   const saved = query.data ?? [];
+  const { me } = usePmMe();
+  const fy = me?.fy;
+  const progress = useQuery({ queryKey: ["pm", "progress", fy], enabled: !!fy,
+    queryFn: () => get<ProgressData>("/monitoring/progress/summary", { fy }),
+    refetchInterval: playing ? 60000 : false });
+  const projects = progress.data?.projects.filter(project => project.activities.length) ?? [];
+  const count = projects.length + saved.length;
   const pages = draft ?? saved;
   const edit = (next: DisplayPage[]) => {
     if (draft === null) setPrevious(saved);
@@ -24,10 +34,10 @@ export function CorridorTv() {
     setMessage("");
   };
   useEffect(() => {
-    if (!playing || !saved.length) return;
-    const timer = window.setInterval(() => setIndex(i => (i + 1) % saved.length), 15000);
+    if (!playing || !count) return;
+    const timer = window.setInterval(() => setIndex(i => (i + 1) % count), 15000);
     return () => window.clearInterval(timer);
-  }, [playing, saved.length]);
+  }, [playing, count]);
   const stop = () => {
     setPlaying(false);
     if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
@@ -46,12 +56,16 @@ export function CorridorTv() {
     [next[i], next[i + offset]] = [next[i + offset], next[i]];
     edit(next);
   };
-  const active = saved[index % (saved.length || 1)];
+  const position = index % (count || 1);
+  const project = projects[position];
+  const active = saved[position - projects.length];
   if (query.isLoading) return <CircularProgress />;
   if (query.isError && !draft) return <Alert severity="error">{errorMessage(query.error)}</Alert>;
   return <div className="pm-page" data-page-eyebrow="Admin Panel" data-page-title="Corridor TV">
-    <Card title="Corridor TV" sub="Add information in display order. Each page stays on screen for 15 seconds.">
+    <Card title="Corridor TV" sub="Activity-group progress rotates through projects every 15 seconds, followed by your saved information pages.">
       <Stack spacing={2}>
+        {progress.isError && <Alert severity="warning">{errorMessage(progress.error)}</Alert>}
+        {progress.data && <div>{projects.length} projects with activity-group progress</div>}
         {message && <div role="status">{message}</div>}
         <fieldset disabled={busy} style={{border:0, padding:0, margin:0}}>
           {pages.map((p,i) => <Stack key={i} spacing={1} sx={{mb:2}}>
@@ -69,7 +83,7 @@ export function CorridorTv() {
             <Button disabled={pages.length >= 100} onClick={() => edit([...pages,{title:"",text:""}])}>Add page</Button>
             <Button variant="contained" disabled={!draft || pages.some(p => !p.title.trim() || !p.text.trim())} onClick={save}>Save pages</Button>
             {draft && <Button onClick={async () => {await query.refetch(); setDraft(null); setMessage("");}}>Reload saved pages</Button>}
-            <Button variant="outlined" disabled={!saved.length || draft !== null} onClick={() => {
+            <Button variant="outlined" disabled={!count || draft !== null} onClick={() => {
               setIndex(0); setPlaying(true);
               void document.documentElement.requestFullscreen?.().catch(() => {});
             }}>Start TV display</Button>
@@ -80,11 +94,16 @@ export function CorridorTv() {
     <Dialog fullScreen open={playing} onClose={stop} aria-label="Corridor TV display">
       <div style={{height:"100%",boxSizing:"border-box",background:"#0f2a4a",color:"white",padding:"4vh 5vw",display:"flex",flexDirection:"column",overflow:"auto",overflowWrap:"anywhere"}}>
         <div style={{display:"flex",justifyContent:"space-between",alignItems:"center"}}>
-          <span>{active ? `Page ${index % saved.length + 1} of ${saved.length}` : ""}</span>
+          <span>{count ? `Page ${position + 1} of ${count}` : ""}</span>
           <Button sx={{color:"white"}} onClick={stop}>Exit display</Button>
         </div>
+        {project ? <section className="pm-page" style={{background:"white",color:"#0f2a4a",padding:"1em"}}>
+          <h2>Activity-group progress</h2>
+          <p>FY {fy} · {progress.data?.reportMonth}</p>
+          <ActivityProgressTable projects={[project]} visibleId={project.id} />
+        </section> : <>
         <h1 style={{fontSize:"clamp(28px, 4vw, 80px)",marginBottom:"1vh"}}>{active?.title ?? "No display pages"}</h1>
-        <div style={{whiteSpace:"pre-wrap",fontSize:active && active.text.length > 500 ? "clamp(16px, 2.6vmin, 40px)" : "clamp(20px, 3.6vmin, 60px)"}}>{active?.text}</div>
+        <div style={{whiteSpace:"pre-wrap",fontSize:active && active.text.length > 500 ? "clamp(16px, 2.6vmin, 40px)" : "clamp(20px, 3.6vmin, 60px)"}}>{active?.text}</div></>}
       </div>
     </Dialog>
   </div>;
