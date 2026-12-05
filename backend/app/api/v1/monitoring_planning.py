@@ -723,6 +723,7 @@ def progress_summary(fy: str | None = None, a: Access = Depends(access), db=Depe
     from app.api.v1.monitoring import approval_map, gate_missing
     approval_values = approval_map(db, [p.id for p, _ in pairs])
     threshold = float(settings_of(db, a.user.organization_id).amr_threshold)
+    reporting_month = None if a.today < R.fy_start(fy) else R.month_index(min(a.today, R.fy_end(fy)))
     rows, groups = [], []
     for p, m in pairs:
         st = stats.get(ap.get(p.id, ""))
@@ -744,7 +745,12 @@ def progress_summary(fy: str | None = None, a: Access = Depends(access), db=Depe
                     curve.append({"label": st["monthly"][i]["label"],
                                   "plan": round(min(planned / scope, 1) * 100, 2) if scope else 0,
                                   "actual": (round(min(actual / scope, 1) * 100, 2) if scope else 0) if st["monthly"][i]["actual"] is not None else None})
-                activity_curves.append({"id": x["id"], "group": x["grp"], "name": x["name"], "monthly": curve})
+                activity_curves.append({"id": x["id"], "group": x["grp"], "name": x["name"], "monthly": curve,
+                                        "scope": x["scope_qty"], "uom": x["uom"], "opening": x["actual_till_last_fy"],
+                                        "monthPlan": x["months"][reporting_month] if reporting_month is not None else None,
+                                        "monthActual": x["actual_months"][reporting_month] if reporting_month is not None else None,
+                                        "fyPlan": x["planned_fy"], "fyActual": x["actual_fy"],
+                                        "cumulativePlan": x["cum_plan_to_date"], "cumulativeActual": x["cum_actual"]})
             rows[-1]["activities"] = activity_curves
             g: dict[str, dict] = {}
             for x in st["activities"]:
@@ -765,4 +771,5 @@ def progress_summary(fy: str | None = None, a: Access = Depends(access), db=Depe
         ac = [r["monthly"][i]["actual"] for r in with_plan if r["monthly"][i]["actual"] is not None]
         portfolio.append({"label": months[i], "plan": round(sum(pl) / len(pl), 2) if pl else None,
                           "actual": round(sum(ac) / len(ac), 2) if ac and len(ac) == len(with_plan) else None})
-    return ok({"fy": fy, "projects": rows, "groups": groups, "portfolio": portfolio, "months": months})
+    return ok({"fy": fy, "projects": rows, "groups": groups, "portfolio": portfolio, "months": months,
+               "reportMonth": months[reporting_month] if reporting_month is not None else None})

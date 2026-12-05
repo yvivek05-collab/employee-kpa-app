@@ -518,8 +518,9 @@ function Summaries({ pid, part }: { pid: string; part: string }) {
 }
 
 // ------------------------------------------------------------------ Project Monitoring → Project Progress
-type ProgressData = { fy: string; months: string[]; portfolio: { label: string; plan: number | null; actual: number | null }[];
-  projects: { id: string; code: string; name: string; stage: string; dprActive: boolean; source: string; plan: string | null; planned: number | null; actual: number; monthly: { label: string; plan: number | null; actual: number | null }[] | null; activities: { id: string; group: string; name: string; monthly: { label: string; plan: number | null; actual: number | null }[] }[] }[];
+type ProgressData = { reportMonth: string | null; fy: string; months: string[]; portfolio: { label: string; plan: number | null; actual: number | null }[];
+  projects: { id: string; code: string; name: string; stage: string; dprActive: boolean; source: string; plan: string | null; planned: number | null; actual: number; monthly: { label: string; plan: number | null; actual: number | null }[] | null; activities: { id: string; group: string; name: string; scope: number; uom: string | null; opening: number;
+    monthPlan: number | null; monthActual: number | null; fyPlan: number; fyActual: number; cumulativePlan: number; cumulativeActual: number; monthly: { label: string; plan: number | null; actual: number | null }[] }[] }[];
   groups: { projectId: string; project: string; projectName: string; group: string; weight: number; planned: number; actual: number }[] };
 
 export function ProgressSummary() {
@@ -563,12 +564,24 @@ export function ProgressSummary() {
             <CartesianGrid stroke="#edf1f5" horizontal={false} /><XAxis type="number" domain={[0, 100]} unit="%" fontSize={11} /><YAxis type="category" dataKey="group" width={160} fontSize={11} /><Tooltip formatter={(value) => `${value}%`} /><Legend /><Bar dataKey="planned" name="Planned" fill="#8da5bc" /><Bar dataKey="actual" name="Actual" fill="#1e5c9e" />
           </BarChart></ResponsiveContainer></div>
         </Card>}
-        <Card title="Activity-group progress" sub="Weighted planned vs actual by activity group">
-          <div className="pm-table-wrap"><table className="pm-table"><thead><tr><th>Project</th><th>Activity group</th><th className="num">Weight %</th><th className="num">Planned</th><th>Actual</th><th className="num">Variance</th></tr></thead>
-            <tbody>{groups.map((g, i) => (
-              <tr key={i}><td className="pm-code">{g.project}</td><td>{g.group}</td><td className="num">{num(g.weight)}</td><td className="num">{pct(g.planned)}</td>
-                <td><Progress v={g.actual} /></td><td className="num" style={{ color: g.actual < g.planned - 2 ? "#b3261e" : "#2e7d32" }}>{(g.actual - g.planned).toFixed(1)}</td></tr>))}</tbody></table>
-            {!groups.length && <Empty>No activity data</Empty>}</div>
+        <Card title="Activity-group progress" sub={`Quantities in activity UOM · FY ${fy} · ${data.reportMonth || "Financial year has not started"}`}>
+          <div className="pm-table-wrap"><table className="pm-table">
+            <thead><tr>
+              {["Project Name / Activity", "Scope", "UOM"].map(label => <th key={label} scope="col" rowSpan={2}>{label}</th>)}
+              <th scope="colgroup">Till Last Financial Year</th>
+              {["For the Month", "Current Financial Year", "Cumulative Till Date"].map(label =>
+                <th key={label} scope="colgroup" colSpan={2} style={{ textAlign: "center" }}>{label}</th>)}
+            </tr><tr>{["Actual", "Plan", "Actual", "Plan", "Actual", "Plan", "Actual"].map((label, i) =>
+              <th key={i} scope="col" className="num">{label}</th>)}</tr></thead>
+            {(selected ? [selected] : data.projects).filter(p => p.activities.length).map(project =>
+              <tbody key={project.id}><tr className="pm-group-row"><th colSpan={10} scope="rowgroup">{project.name}</th></tr>
+                {project.activities.filter(a => !selectedActivity || a.id === selectedActivity.id).map(a =>
+                  <tr key={a.id}><td>{a.group ? `${a.group} - ${a.name}` : a.name}</td>
+                    <td className="num">{num(a.scope)}</td><td>{a.uom || "—"}</td>
+                    {[a.opening, a.monthPlan, a.monthActual, a.fyPlan, a.fyActual, a.cumulativePlan, a.cumulativeActual].map((v, i) =>
+                      <td key={i} className="num">{num(v)}</td>)}</tr>)}
+              </tbody>)}
+          </table>{!groups.length && <Empty>No activity data</Empty>}</div>
         </Card>
       </>}
     </div>

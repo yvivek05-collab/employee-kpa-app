@@ -82,7 +82,7 @@ def plan_stats(db, plan_ids: list[str], as_on: date) -> dict[str, dict]:
             rows.append({"id": a.id, "grp": a.grp, "name": a.name, "uom": a.uom, "scope_qty": scope, "weight": w,
                          "actual_till_last_fy": atl, "appendix_id": a.appendix_id, "lineage": a.lineage,
                          "months": pm, "actual_months": am, "planned_fy": sum(pm), "actual_fy": actual_fy,
-                         "cum_actual": atl + actual_fy, "balance": scope - atl - sum(pm),
+                         "cum_plan_to_date": planned_td, "cum_actual": atl + actual_fy, "balance": scope - atl - sum(pm),
                          "pct_planned": round(pct_p, 2), "pct_actual": round(pct_a, 2)})
         cur = R.month_index(as_on) if R.fy_start(fy) <= as_on <= R.fy_end(fy) else (11 if as_on > R.fy_end(fy) else -1)
         monthly = [{"m": m, "label": R.fy_month_label(fy, m), "plan": round(plan_cum[m], 2),
