@@ -152,7 +152,8 @@ export const navigation: NavigationGroup[] = allNavigation.filter(g => g.title !
 /** Company home menu (first page after sign-in): data shared by every module. */
 export const companyNavigation: NavigationGroup[] = [
   // Home shows each employee's assigned projects; administrators maintain the Project List here.
-  { title: "Home", pages: [page("/home", "Home Dashboard", LayoutGrid), managed("/projects", "Project List", BriefcaseBusiness)] },
+  { title: "Home", pages: [page("/home", "Home", LayoutGrid)] },
+  { title: "Project List", pages: [managed("/projects", "Project List", BriefcaseBusiness)] },
   { title: "Organisation Structure", pages: [page("/admin/structure", "Organisation Structure", Network, "employee.view")] },
   { title: "Employee List", pages: [managed("/admin/employees", "Employee List", Users)] },
   {
