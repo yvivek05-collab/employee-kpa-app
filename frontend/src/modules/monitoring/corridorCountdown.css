@@ -64,3 +64,17 @@
   font-size: clamp(15px, 1.22vw, 28px); line-height: 1.12;
 }
 .tv-project-slide .MuiStack-root { font-size: clamp(16px, 1.3vw, 30px); }
+
+.tv-overall-progress {
+  margin-inline-start: auto;
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: .25em 1em;
+  padding: .4em .8em;
+  text-align: center;
+  border: 1px solid #829bb4;
+  border-radius: 6px;
+  background: #edf4fa;
+}
+.tv-overall-progress > strong { grid-column: 1 / -1; }
+.tv-overall-progress b { font-variant-numeric: tabular-nums; }

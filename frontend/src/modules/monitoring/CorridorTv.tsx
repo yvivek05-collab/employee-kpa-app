@@ -71,6 +71,14 @@ const announcementTemplates = [
 type Slide = { key: string; label: string; project?: ProgressData["projects"][number]; page?: DisplayPage };
 const endpoint = "/monitoring/admin/corridor-tv";
 
+function progressPeriod(data: ProgressData | undefined) {
+  if (!data?.reportMonth) return "Reporting period unavailable";
+  const month = data.months.indexOf(data.reportMonth);
+  if (month < 0) return data.reportMonth;
+  const reportDate = new Date(Date.UTC(Number(data.fy.slice(0, 4)), 3 + month, 1));
+  return reportDate.toLocaleDateString("en-IN", {month:"long", year:"numeric", timeZone:"UTC"});
+}
+
 function finishCountdown(date: string | null, days: number | null) {
   if (!date || days == null) return "Date unavailable";
   const unit = Math.abs(days) === 1 ? "day" : "days";
@@ -323,12 +331,15 @@ export function CorridorTv() {
         {project ? <section className="pm-page tv-project-slide" style={{background:"white",color:"#0f2a4a",padding:"1em"}}>
           <CommissioningCountdown name={project.name} date={project.expectedFinish || project.scheduledFinish} />
           <h2>Activity-group progress</h2>
-          <p>FY {fy} · {progress.data?.reportMonth}</p>
+          <p>FY {fy}</p>
           <Stack direction="row" useFlexGap flexWrap="wrap" spacing={3} sx={{mb:1}}>
             <div>Scheduled finish<br/><strong>{finishCountdown(project.scheduledFinish, project.scheduledDaysRemaining)}</strong></div>
             <div>Expected finish<br/><strong>{finishCountdown(project.expectedFinish, project.daysToFinish)}</strong></div>
-            <div>Overall planned<br/><strong>{pct(project.planned)}</strong></div>
-            <div>Overall actual<br/><strong>{pct(project.actual)}</strong></div>
+            <aside className="tv-overall-progress" aria-label="Overall project progress">
+              <strong>Overall progress · {progress.data?.reportMonth ? "Through " : ""}{progressPeriod(progress.data)}</strong>
+              <span>Plan <b>{pct(project.planned)}</b></span>
+              <span>Actual <b>{pct(project.actual)}</b></span>
+            </aside>
           </Stack>
           <ActivityProgressTable projects={[project]} visibleId={project.id} />
         </section> : active?.slideImage ? <img className="tv-uploaded-slide" src={active.slideImage} alt={active.title} /> : (active?.birthday || active?.retirement) ? <CelebrationCard page={active} /> : <>
