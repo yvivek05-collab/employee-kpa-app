@@ -102,13 +102,28 @@ function CommissioningCountdown({ name, date }: { name: string; date: string | n
   </header>;
 }
 
-function FittedSlide({ children }: { children: ReactNode }) {
+function FittedSlide({ children, isProject }: { children: ReactNode; isProject: boolean }) {
   const frame = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const area = frame.current;
     const slide = content.current;
     if (!area || !slide) return;
+    if (isProject) {
+      area.scrollTop = 0;
+      const start = performance.now() + 7000;
+      let frameId = 0;
+      const scroll = (now: number) => {
+        const fraction = Math.min(1, Math.max(0, (now - start) / 7000));
+        area.scrollTop = (area.scrollHeight - area.clientHeight) * fraction;
+        if (fraction < 1) frameId = window.requestAnimationFrame(scroll);
+      };
+      const delay = window.setTimeout(() => { frameId = window.requestAnimationFrame(scroll); }, 7000);
+      return () => {
+        window.clearTimeout(delay);
+        window.cancelAnimationFrame(frameId);
+      };
+    }
     const fit = () => {
       if (!area.clientWidth || !area.clientHeight) return;
       const scale = Math.min(1, area.clientWidth / Math.max(1, slide.scrollWidth),
@@ -120,7 +135,7 @@ function FittedSlide({ children }: { children: ReactNode }) {
     observer.observe(area);
     observer.observe(slide);
     return () => observer.disconnect();
-  }, []);
+  }, [isProject]);
   return <div className="tv-fit-frame" ref={frame}><div className="tv-fit-content" ref={content}>{children}</div></div>;
 }
 
@@ -141,6 +156,8 @@ export function CorridorTv() {
     refetchInterval: playing ? 60000 : false });
   const projects = progress.data?.projects.filter(project => project.activities.length) ?? [];
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
+  const [personalized, setPersonalized] = useState<Record<string, DisplayPage>>({});
+  const [greeting, setGreeting] = useState<{key:string; page:DisplayPage} | null>(null);
   const projectSlides: Slide[] = projects.map(project => ({
     key: `project:${project.id}`, label: project.name, project,
   }));
@@ -155,7 +172,7 @@ export function CorridorTv() {
     key: `template:${template.name}`, label: `${template.name} slide`, page: {...template, birthday: template.name === "Birthday", retirement: template.name === "Retirement"},
   }));
   const slides = [...projectSlides, ...savedSlides, ...templateSlides];
-  const playlist = slides.filter(slide => selected.has(slide.key));
+  const playlist = slides.filter(slide => selected.has(slide.key)).map(slide => personalized[slide.key] ? {...slide,page:personalized[slide.key]} : slide);
   const count = playlist.length;
   const choose = (keys: string[], checked: boolean) => setSelected(current => {
     const next = new Set(current);
@@ -201,7 +218,7 @@ export function CorridorTv() {
   if (query.isLoading) return <CircularProgress />;
   if (query.isError && !draft) return <Alert severity="error">{errorMessage(query.error)}</Alert>;
   return <div className="pm-page" data-page-eyebrow="Admin Panel" data-page-title="Corridor TV">
-    <Card title="Corridor TV" sub="Each slide stays on screen for 15 seconds. Project tables fit the available screen. Saved announcements follow the project slides.">
+    <Card title="Corridor TV" sub="Each slide stays on screen for 15 seconds. Long project tables begin scrolling after 7 seconds. Saved announcements follow the project slides.">
       <Stack spacing={2}>
         {progress.isError && <Alert severity="warning">{errorMessage(progress.error)}</Alert>}
         <fieldset>
@@ -212,7 +229,11 @@ export function CorridorTv() {
             All projects’ physical progress
           </label>}
           {slides.map(slide => <label key={slide.key} style={{display:"block",marginLeft:slide.project ? 20 : 0}}>
-            <input type="checkbox" checked={selected.has(slide.key)} onChange={e => choose([slide.key], e.target.checked)} />
+            <input type="checkbox" checked={selected.has(slide.key)} onChange={e => {
+              if (e.target.checked && (slide.page?.birthday || slide.page?.retirement)) {
+                setGreeting({key:slide.key, page:personalized[slide.key] ?? slide.page});
+              } else choose([slide.key], e.target.checked);
+            }} />
             {slide.label}
           </label>)}
         </fieldset>
@@ -264,13 +285,41 @@ export function CorridorTv() {
         </fieldset>
       </Stack>
     </Card>
+    <Dialog open={!!greeting} onClose={() => { if (!busy) setGreeting(null); }} fullWidth maxWidth="sm" aria-label="Personalize greeting">
+      {greeting && <Stack spacing={2} sx={{p:3}}>
+        <h2>{greeting.page.birthday ? "Birthday greeting" : "Retirement greeting"}</h2>
+        {greeting.page.slideImage && <p>A complete slide image is selected. Upload a portrait or edit the message to use the greeting template.</p>}
+        {greeting.page.portrait && <img src={greeting.page.portrait} width={80} alt="Selected portrait" />}
+        <Button component="label" disabled={busy}>Upload portrait<input hidden type="file" accept="image/jpeg,image/png,image/webp" onChange={async e => {
+          const file = e.target.files?.[0];
+          e.target.value = "";
+          if (!file) return;
+          setBusy(true);
+          try {
+            const portrait = await readPortrait(file);
+            setGreeting(current => current && {...current,page:{...current.page,portrait,slideImage:undefined}});
+          } catch { setMessage("Could not read the portrait. Choose a JPEG, PNG or WebP image."); }
+          finally { setBusy(false); }
+        }} /></Button>
+        <TextField label="Message" multiline minRows={3} inputProps={{maxLength:1200}} value={greeting.page.text}
+          onChange={e => setGreeting({...greeting,page:{...greeting.page,text:e.target.value,slideImage:undefined}})} />
+        <div className="pm-actions">
+          <Button disabled={busy} onClick={() => setGreeting(null)}>Cancel</Button>
+          <Button variant="contained" disabled={busy || !greeting.page.text.trim()} onClick={() => {
+            setPersonalized(current => ({...current,[greeting.key]:greeting.page}));
+            choose([greeting.key],true);
+            setGreeting(null);
+          }}>Use in slideshow</Button>
+        </div>
+      </Stack>}
+    </Dialog>
     <Dialog fullScreen open={playing} onClose={stop} aria-label="Corridor TV display">
       <div style={{height:"100%",boxSizing:"border-box",background:"linear-gradient(110deg,rgba(7,25,47,.75),rgba(7,25,47,.46)), url(/branding/corridor-steel-plant.png) center / cover",color:"white",padding:"1vh 1.5vw",display:"flex",flexDirection:"column",overflow:"hidden",overflowWrap:"anywhere"}}>
         <div style={{display:"flex",justifyContent:"space-between",alignItems:"center"}}>
           <span>{count ? `Page ${position + 1} of ${count}` : ""}</span>
           <Button sx={{color:"white"}} onClick={stop}>Exit display</Button>
         </div>
-        <FittedSlide key={slideKey}>
+        <FittedSlide key={JSON.stringify([slideKey, index])} isProject={!!project}>
         {project ? <section className="pm-page tv-project-slide" style={{background:"white",color:"#0f2a4a",padding:"1em"}}>
           <CommissioningCountdown name={project.name} date={project.expectedFinish || project.scheduledFinish} />
           <h2>Activity-group progress</h2>
