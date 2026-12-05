@@ -431,6 +431,47 @@ def sync_from_appendix(plan_id: str, request: Request, a: Access = Depends(acces
     return ok(plan_payload(db, a, plan, p, pm), f"Appendix-II applied: {added} activit{'y' if added == 1 else 'ies'} added, {updated} date(s) updated")
 
 
+def activity_progress_report(summary, project_id=None, activity_id=None):
+    periods = ("opening", "monthPlan", "monthActual", "fyPlan", "fyActual", "cumulativePlan", "cumulativeActual")
+    headings = [[{"t": label, "rs": 2} for label in ("Project Name / Activity", "Scope", "UOM")] +
+                [{"t": "Till Last Financial Year"}] +
+                [{"t": label, "cs": 2} for label in ("For the Month", "Current Financial Year", "Cumulative Till Date")],
+                [{"t": label} for label in ("Actual", "Plan", "Actual", "Plan", "Actual", "Plan", "Actual")]]
+    tables = []
+    for project in summary["projects"]:
+        if project_id and project["id"] != project_id:
+            continue
+        rows = []
+        for activity in project["activities"]:
+            if activity_id and activity["id"] != activity_id:
+                continue
+            scope = activity["scope"]
+            name = " - ".join(filter(None, (activity["group"], activity["name"])))
+            values = [activity[key] for key in periods]
+            rows.append({"c": [name, scope, activity["uom"] or "—", *values]})
+            percentages = [f"{v / scope * 100:.2f}%" if scope and v is not None else "—" for v in values]
+            rows.append({"c": ["", "", "%", *percentages]})
+        if rows:
+            tables.append({"title": project["name"], "head": headings, "rows": rows,
+                           "cols": [{"w": 34}, {"fmt": "num"}, {"w": 7}] + [{"fmt": "num"} for _ in periods]})
+    if not tables:
+        raise HTTPException(404, "No activity progress for this selection")
+    return {"title": "Activity-group progress", "subtitle": [f"FY {summary['fy']} · {summary['reportMonth'] or 'Financial year has not started'}",
+            "Percentages are quantities divided by activity scope."], "tables": tables}
+
+
+@router.get("/progress/activity-groups/export")
+def export_activity_progress(fy: str, format: Literal["pdf", "docx"], project_id: str | None = None,
+                             activity_id: str | None = None, a: Access = Depends(access), db=Depends(get_db, scope="function")):
+    from fastapi.responses import Response
+    from app.services.report_export import to_pdf, to_docx
+    report = activity_progress_report(progress_summary(fy, a, db)["data"], project_id, activity_id)
+    render, mime = (to_pdf, "application/pdf") if format == "pdf" else (
+        to_docx, "application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+    return Response(render(report), media_type=mime,
+                    headers={"Content-Disposition": f'attachment; filename="activity-progress.{format}"'})
+
+
 @router.get("/progress/summary/export")
 def export_progress_summary(project_id: str, fy: str, format: Literal["pdf", "docx"], activity_id: str | None = None,
                             a: Access = Depends(access), db=Depends(get_db, scope="function")):

@@ -564,8 +564,16 @@ export function ProgressSummary() {
             <CartesianGrid stroke="#edf1f5" horizontal={false} /><XAxis type="number" domain={[0, 100]} unit="%" fontSize={11} /><YAxis type="category" dataKey="group" width={160} fontSize={11} /><Tooltip formatter={(value) => `${value}%`} /><Legend /><Bar dataKey="planned" name="Planned" fill="#8da5bc" /><Bar dataKey="actual" name="Actual" fill="#1e5c9e" />
           </BarChart></ResponsiveContainer></div>
         </Card>}
-        <Card title="Activity-group progress" sub={`Quantities in activity UOM · FY ${fy} · ${data.reportMonth || "Financial year has not started"}`}>
-          <div className="pm-table-wrap"><table className="pm-table">
+        <Card title="Activity-group progress" sub={`Quantities and percentage of activity scope · FY ${fy} · ${data.reportMonth || "Financial year has not started"}`}
+          actions={groups.length > 0 && <div className="pm-actions">
+            {(["pdf", "docx"] as const).map(format => <Button key={format} size="small" variant="outlined" onClick={() => {
+              setExportError("");
+              void download("/monitoring/progress/activity-groups/export", `activity-progress-${fy}.${format}`,
+                {fy, ...(selected ? {project_id:selected.id} : {}), ...(selectedActivity ? {activity_id:selectedActivity.id} : {})})
+                .catch(() => setExportError("Could not export the activity-group progress table."));
+            }}>Export {format === "pdf" ? "PDF" : "Word"}</Button>)}
+          </div>}>
+          <div className="pm-table-wrap"><table className="pm-table pm-activity-progress">
             <thead><tr>
               {["Project Name / Activity", "Scope", "UOM"].map(label => <th key={label} scope="col" rowSpan={2}>{label}</th>)}
               <th scope="colgroup">Till Last Financial Year</th>
@@ -575,11 +583,15 @@ export function ProgressSummary() {
               <th key={i} scope="col" className="num">{label}</th>)}</tr></thead>
             {(selected ? [selected] : data.projects).filter(p => p.activities.length).map(project =>
               <tbody key={project.id}><tr className="pm-group-row"><th colSpan={10} scope="rowgroup">{project.name}</th></tr>
-                {project.activities.filter(a => !selectedActivity || a.id === selectedActivity.id).map(a =>
-                  <tr key={a.id}><td>{a.group ? `${a.group} - ${a.name}` : a.name}</td>
-                    <td className="num">{num(a.scope)}</td><td>{a.uom || "—"}</td>
-                    {[a.opening, a.monthPlan, a.monthActual, a.fyPlan, a.fyActual, a.cumulativePlan, a.cumulativeActual].map((v, i) =>
-                      <td key={i} className="num">{num(v)}</td>)}</tr>)}
+                {project.activities.filter(a => !selectedActivity || a.id === selectedActivity.id).map(a => {
+                  const values = [a.opening, a.monthPlan, a.monthActual, a.fyPlan, a.fyActual, a.cumulativePlan, a.cumulativeActual];
+                  return <Fragment key={a.id}><tr><th rowSpan={2} scope="row">{a.group ? `${a.group} - ${a.name}` : a.name}</th>
+                    <td rowSpan={2} className="num">{num(a.scope)}</td><td>{a.uom || "—"}</td>
+                    {values.map((v, i) => <td key={i} className="num">{num(v)}</td>)}</tr>
+                    <tr className="pm-activity-percent"><td>%</td>{values.map((v, i) =>
+                      <td key={i} className="num">{a.scope > 0 && v != null ? `${(100 * v / a.scope).toFixed(2)}%` : "—"}</td>)}</tr>
+                  </Fragment>;
+                })}
               </tbody>)}
           </table>{!groups.length && <Empty>No activity data</Empty>}</div>
         </Card>

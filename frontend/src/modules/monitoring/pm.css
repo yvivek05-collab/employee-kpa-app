@@ -149,3 +149,10 @@
 .pm-progress-filters > .MuiFormControl-root { width: 100%; min-width: 0; }
 .pm-progress-exports { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
 @media (max-width: 700px) { .pm-progress-filters { grid-template-columns: minmax(0, 1fr); } }
+
+.pm-table.pm-activity-progress { border-collapse: collapse; }
+.pm-table.pm-activity-progress th, .pm-table.pm-activity-progress td { border: 1px solid #9aaebf; }
+.pm-table.pm-activity-progress thead th { background: #d7e6f3; }
+.pm-table.pm-activity-progress tbody th { text-align: left; }
+.pm-table.pm-activity-progress .pm-group-row th { background: #d9e8d4; border-top: 2px solid #55734f; }
+.pm-table.pm-activity-progress .pm-activity-percent td { background: #f1f6fa; border-bottom: 2px solid #8297a9; }
