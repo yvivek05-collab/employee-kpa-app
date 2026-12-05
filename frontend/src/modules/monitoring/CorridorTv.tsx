@@ -188,7 +188,7 @@ export function CorridorTv() {
       </Stack>
     </Card>
     <Dialog fullScreen open={playing} onClose={stop} aria-label="Corridor TV display">
-      <div ref={viewport} style={{height:"100%",boxSizing:"border-box",background:"linear-gradient(110deg,rgba(7,25,47,.75),rgba(7,25,47,.46)), url(/branding/appraisal-login-industrial.webp) center / cover",color:"white",padding:"4vh 5vw",display:"flex",flexDirection:"column",overflow:"auto",overflowWrap:"anywhere"}}>
+      <div ref={viewport} style={{height:"100%",boxSizing:"border-box",background:"linear-gradient(110deg,rgba(7,25,47,.75),rgba(7,25,47,.46)), url(/branding/corridor-steel-plant.png) center / cover",color:"white",padding:"4vh 5vw",display:"flex",flexDirection:"column",overflow:"auto",overflowWrap:"anywhere"}}>
         <div style={{display:"flex",justifyContent:"space-between",alignItems:"center"}}>
           <span>{count ? `Page ${position + 1} of ${count}` : ""}</span>
           <Button sx={{color:"white"}} onClick={stop}>Exit display</Button>

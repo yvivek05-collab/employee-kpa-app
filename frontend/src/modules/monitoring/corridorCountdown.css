@@ -1,7 +1,7 @@
 .tv-countdown {
   text-align: center;
   padding: clamp(10px, 1.5vh, 24px);
-  background: linear-gradient(0deg, #edf3faaf, #e3eff875), url("/branding/appraisal-login-industrial.webp") center 58% / cover;
+  background: linear-gradient(0deg, #edf3faaf, #e3eff875), url("/branding/corridor-steel-plant.png") center 58% / cover;
   color: #082852;
 }
 .tv-countdown h2, .tv-countdown .tv-target {
