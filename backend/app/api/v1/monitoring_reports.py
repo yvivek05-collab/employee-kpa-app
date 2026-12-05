@@ -18,7 +18,7 @@ from app.models import Organization
 from app.services import monitoring_rules as R
 from app.services import pm_reports as PR
 from app.services.audit import record
-from app.services.report_export import safe_name, to_docx, to_xlsx
+from app.services.report_export import safe_name, to_docx, to_xlsx, to_pdf, to_pptx
 
 router = APIRouter(tags=["Project Monitoring – reports"])
 PPM_KEYS = {"mos-capex", "physical-financial", "capex-pmc", "weekly", "physical-pmc", "progress-summary", "dpr-summary", "dpr-daily",
@@ -96,7 +96,7 @@ def endpoints(module: str, prefix: str):
     @router.get(f"{prefix}/reports/{{key}}", name=f"{module}_report")
     def get_report(key: str, request: Request, fy: str | None = None, month: int | None = Query(None, ge=0, le=11),
                    project_id: str | None = None, view: Literal["monthly", "quarterly", "fy"] = "monthly",
-                   format: Literal["json", "xlsx", "docx"] = "json", a=Depends(dep), db=Depends(get_db, scope="function")):
+                   format: Literal["json", "xlsx", "docx", "pptx", "pdf"] = "json", a=Depends(dep), db=Depends(get_db, scope="function")):
         rep = make(db, a, key, fy, month, project_id, view)
         if format == "json":
             return ok(rep)
@@ -105,11 +105,14 @@ def endpoints(module: str, prefix: str):
         name = f"{safe_name(rep['title'])}_{stamp}"
         record(db, request, a.user, f"{module}.report_exported", db.get(Organization, a.user.organization_id),
                new={"report": key, "format": format, "fy": fy, "month": month, "project_id": project_id})
-        if format == "xlsx":
-            return Response(to_xlsx(rep), media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                            headers={"Content-Disposition": f'attachment; filename="{name}.xlsx"'})
-        return Response(to_docx(rep), media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-                        headers={"Content-Disposition": f'attachment; filename="{name}.docx"'})
+        renderer, media_type = {
+            "xlsx": (to_xlsx, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
+            "docx": (to_docx, "application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
+            "pptx": (to_pptx, "application/vnd.openxmlformats-officedocument.presentationml.presentation"),
+            "pdf": (to_pdf, "application/pdf"),
+        }[format]
+        return Response(renderer(rep), media_type=media_type,
+                        headers={"Content-Disposition": f'attachment; filename="{name}.{format}"'})
 
 
 endpoints("monitoring", "/monitoring")

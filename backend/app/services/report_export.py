@@ -240,3 +240,87 @@ def to_docx(model: dict) -> bytes:
     buf = io.BytesIO()
     doc.save(buf)
     return buf.getvalue()
+
+
+def report_grid(table):
+    labels = [[] for _ in table["cols"]]
+    for _, c, _, span, text in _grid(table["head"]):
+        for label in labels[c:c + span]:
+            if text:
+                label.append(text)
+    yield [" / ".join(label) for label in labels]
+    for row in table["rows"]:
+        yield [fmt_value(value, col.get("fmt", "text")) for value, col in zip(row["c"], table["cols"])]
+
+
+def to_pdf(model):
+    from xml.sax.saxutils import escape
+    from reportlab.lib import colors
+    from reportlab.lib.pagesizes import A3, landscape
+    from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
+    from reportlab.platypus import SimpleDocTemplate, Paragraph, LongTable, TableStyle, Spacer
+
+    buf = io.BytesIO()
+    doc = SimpleDocTemplate(buf, pagesize=landscape(A3), leftMargin=24, rightMargin=24, topMargin=24, bottomMargin=24)
+    styles = getSampleStyleSheet()
+    def paragraph(value, style):
+        return Paragraph(escape(str(value)).replace("\n", "<br/>"), style)
+    story = [paragraph(model["title"], styles["Title"])]
+    story.extend(paragraph(line, styles["Normal"]) for line in model.get("subtitle", []))
+    cell = ParagraphStyle("report cell", fontSize=8, leading=10)
+    header = ParagraphStyle("report header", parent=cell, textColor=colors.white, fontName="Helvetica-Bold")
+    for table in model["tables"]:
+        story.append(Spacer(1, 10))
+        if table.get("title"):
+            story.append(paragraph(table["title"], styles["Heading2"]))
+        widths = [max(1, col.get("w", 12)) for col in table["cols"]]
+        data = [[paragraph(v, header if i == 0 else cell) for v in row] for i, row in enumerate(report_grid(table))]
+        grid = LongTable(data, colWidths=[(doc.width - 12) * w / sum(widths) for w in widths], repeatRows=1, splitInRow=1)
+        grid.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#" + NAVY)),
+                                  ("GRID", (0, 0), (-1, -1), 0.4, colors.lightgrey), ("VALIGN", (0, 0), (-1, -1), "TOP")]))
+        story.append(grid)
+        if table.get("note"):
+            story.append(paragraph(table["note"], styles["Normal"]))
+    if model.get("footer"):
+        story.append(paragraph(model["footer"], styles["Normal"]))
+    doc.build(story)
+    return buf.getvalue()
+
+
+def to_pptx(model):
+    from pptx import Presentation
+    from pptx.util import Inches, Pt
+
+    deck = Presentation()
+    deck.slide_width, deck.slide_height = Inches(13.33), Inches(7.5)
+    def page(title, subtitle):
+        slide = deck.slides.add_slide(deck.slide_layouts[6])
+        for y, size, text in [(0.2, 21, title), (0.7, 12, subtitle)]:
+            box = slide.shapes.add_textbox(Inches(0.35), Inches(y), Inches(12.6), Inches(0.5))
+            box.text_frame.paragraphs[0].text = text
+            box.text_frame.paragraphs[0].font.size = Pt(size)
+        return slide
+    page(model["title"], "\n".join(model.get("subtitle", [])))
+    for t in model["tables"]:
+        labels, *rows = report_grid(t)
+        # Keep the first column for context on wide tables.
+        bands = [[0] + list(range(i, min(i + 6, len(labels)))) for i in range(1, len(labels), 6)] or [[0]]
+        for columns in bands:
+            for start in range(0, max(1, len(rows)), 6):
+                slide = page(t.get("title") or model["title"], model["title"])
+                records = [labels] + rows[start:start + 6]
+                grid = slide.shapes.add_table(len(records), len(columns), Inches(.35), Inches(1.4),
+                                              Inches(12.6), Inches(.7 * len(records))).table
+                for i, row in enumerate(records):
+                    for j, col in enumerate(columns):
+                        cell = grid.cell(i, j)
+                        cell.text = row[col] if col < len(row) else ""
+                        for para in cell.text_frame.paragraphs:
+                            para.font.size = Pt(11)
+                if t.get("note"):
+                    slide.shapes.add_textbox(Inches(.35), Inches(6.8), Inches(12.6), Inches(.5)).text = t["note"]
+    if model.get("footer"):
+        page(model["title"], model["footer"])
+    buf = io.BytesIO()
+    deck.save(buf)
+    return buf.getvalue()

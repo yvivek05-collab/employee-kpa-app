@@ -21,3 +21,5 @@
 .rp-table tr.k-muted td { color: #6b7a8c; font-style: italic; }
 .rp-note { font-size: 11px; color: #5b6b7d; font-style: italic; margin-top: 6px; }
 @media (max-width: 900px) { .rp-layout { grid-template-columns: 1fr; } .rp-list { position: static; } }
+
+.rp-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; }

@@ -66,7 +66,7 @@ export function ReportView({ report }: { report: ReportModel }) {
 /** Excel / Word buttons for a report (used on the Reports page and on the module screens). */
 export function ReportButtons({ module = "monitoring", report, params, label }: { module?: "monitoring" | "ppm"; report: string; params: Record<string, unknown>; label?: string }) {
   const [busy, setBusy] = useState(""), [err, setErr] = useState("");
-  const run = async (format: "xlsx" | "docx") => {
+  const run = async (format: "xlsx" | "docx" | "pptx" | "pdf") => {
     setBusy(format); setErr("");
     try {
       const clean = Object.fromEntries(Object.entries(params).filter(([, v]) => v !== "" && v !== undefined && v !== null));
@@ -75,8 +75,10 @@ export function ReportButtons({ module = "monitoring", report, params, label }: 
   };
   return (
     <span className="rp-buttons">
-      <Button size="small" variant="outlined" disabled={!!busy} onClick={() => run("xlsx")}>{busy === "xlsx" ? "…" : "⬇ Excel"}</Button>
-      <Button size="small" variant="outlined" disabled={!!busy} onClick={() => run("docx")}>{busy === "docx" ? "…" : "⬇ Word"}</Button>
+      {([["xlsx", "Excel"], ["docx", "Word"], ["pptx", "PPT"], ["pdf", "PDF"]] as const).map(([format, name]) =>
+        <Button key={format} size="small" variant="outlined" aria-label={`Export ${name}`} disabled={!!busy} onClick={() => run(format)}>
+          {busy === format ? "…" : `⬇ ${name}`}
+        </Button>)}
       {err && <span className="pm-small" style={{ color: "#b3261e" }}>{err}</span>}
     </span>
   );
@@ -103,7 +105,7 @@ export function ReportsPage({ module }: { module: "monitoring" | "ppm" }) {
   const groups = [...new Set(cat.reports.map((r) => r.group))];
   const title = module === "monitoring" ? "Project Monitoring" : "Project PPM";
   return (
-    <div className="pm-page" data-page-eyebrow={title} data-page-title="Reports" data-page-description="MoS CAPEX, Physical & Financial, PMC, Weekly, DPR, CAPEX and AMR reports with Excel / Word export">
+    <div className="pm-page" data-page-eyebrow={title} data-page-title="Reports" data-page-description="MoS CAPEX, Physical & Financial, PMC, Weekly, DPR, CAPEX and AMR reports with Excel, Word, PPT and PDF export">
       <div className={module === "ppm" ? "rp-main" : "rp-layout"}>
         {module === "monitoring" && <aside className="rp-list">
           {groups.map((g) => (
@@ -116,17 +118,19 @@ export function ReportsPage({ module }: { module: "monitoring" | "ppm" }) {
           ))}
         </aside>}
         <div className="rp-main">
-          <Card title={spec?.title} sub={spec?.description}
-            actions={ready && <ReportButtons module={module} report={key} params={params} label={spec?.title.replace(/[^A-Za-z0-9]+/g, "_")} />}>
-            <div className="pm-actions">
-              <TextField select size="small" label="Financial year" value={fy} onChange={(e) => setFy(e.target.value)} sx={{ minWidth: 130 }}>
+          <Card title={spec?.title} sub={spec?.description}>
+            <div className="rp-toolbar">
+              <TextField select size="small" label="Financial year" value={fy} onChange={(e) => setFy(e.target.value)} sx={{ width: 135 }}>
                 {cat.fys.map((y) => <MenuItem key={y} value={y}>{y}</MenuItem>)}</TextField>
-              <TextField select size="small" label="Report month" value={month} onChange={(e) => setMonth(Number(e.target.value))} sx={{ minWidth: 130 }}>
+              <TextField select size="small" label="Report month" value={month} onChange={(e) => setMonth(Number(e.target.value))} sx={{ width: 135 }}>
                 {cat.months.map((m, i) => <MenuItem key={m} value={i}>{m}-{String(Number(fy.slice(0, 4)) + (i >= 9 ? 1 : 0)).slice(-2)}</MenuItem>)}</TextField>
-              {needsProject && <TextField select size="small" label="Project" value={projects.some((p) => p.id === pid) ? pid : ""} onChange={(e) => setPid(e.target.value)} sx={{ minWidth: 340 }}>
+              {needsProject && <TextField select size="small" label="Project" value={projects.some((p) => p.id === pid) ? pid : ""} onChange={(e) => setPid(e.target.value)} sx={{ flex: "1 1 220px", minWidth: 160 }}>
                 {projects.map((p) => <MenuItem key={p.id} value={p.id}>{p.no} · {p.name}{p.hasPlan ? "" : " (no S-Curve plan)"}</MenuItem>)}</TextField>}
-              {spec?.params.includes("view") && <TextField select size="small" label="View by" value={view} onChange={(e) => setView(e.target.value)} sx={{ minWidth: 130 }}>
+              {spec?.params.includes("view") && <TextField select size="small" label="View by" value={view} onChange={(e) => setView(e.target.value)} sx={{ width: 135 }}>
                 <MenuItem value="monthly">Monthly</MenuItem><MenuItem value="quarterly">Quarterly</MenuItem><MenuItem value="fy">FY Summary</MenuItem></TextField>}
+              {ready && <ReportButtons module={module} report={key} params={params} label={spec?.title.replace(/[^A-Za-z0-9]+/g, "_")} />}
+            </div>
+            <div className="pm-actions">
               {isFetching && <CircularProgress size={18} />}
               <Pill tone="blue">All amounts in ₹ crore</Pill>
             </div>
