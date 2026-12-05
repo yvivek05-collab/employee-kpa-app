@@ -172,6 +172,7 @@ export const companyNavigation: NavigationGroup[] = [
       // Approve or deny the platform Super Admin's support access requests.
       page("/admin/support-access", "Support Access", LifeBuoy, "admin.users", true),
       // Financial years, evidence policy, process-flow guide and portal settings.
+      page("/admin/corridor-tv", "Corridor TV", LayoutDashboard, "pm.admin.view"),
       managed("/admin/settings", "System Settings", Settings),
       // Design custom tables / registers / MIS formats and publish them to a module menu.
       // (Users with only the Configure Rules right on a table open it at /custom-tables/design.)
@@ -181,7 +182,7 @@ export const companyNavigation: NavigationGroup[] = [
 ];
 /** Pages that show the company menu instead of the Employee Appraisal menu. */
 export const COMPANY_PATHS = new Set(["/home", "/projects", "/admin/structure", "/admin/employees", "/admin/add-employee", "/project-monitoring", "/project-mm", "/project-finance", "/admin/module-access",
-  "/admin/accounts", "/admin/audit", "/admin/storage", "/admin/backups", "/admin/support-access", "/admin/settings", "/admin/custom-tables", "/custom-tables/design"]);
+  "/admin/corridor-tv", "/admin/accounts", "/admin/audit", "/admin/storage", "/admin/backups", "/admin/support-access", "/admin/settings", "/admin/custom-tables", "/custom-tables/design"]);
 /** Published custom tables: the module menu group each menu key goes into (see /custom-tables/menu). */
 export const CUSTOM_MENU_GROUP: Record<string, string> = {
   "monitoring.projects": "Projects", "monitoring.capex": "CAPEX", "monitoring.dpr": "DPR / Progress",
@@ -237,8 +238,6 @@ export const monitoringNavigation: NavigationGroup[] = [
       pm("/monitoring/admin/planning-access", "Planning Access", Target, "pm.admin.view"),
       // Admin picks which Plant Level AMR projects (gross cost below 30 Cr) are monitored (2026-11-20).
       pm("/monitoring/admin/selection", "Plant Level AMR Selection", ClipboardCheck, "pm.admin.view"),
-      pm("/monitoring/admin/workflow", "Workflow Administration", Settings, "pm.admin.view"),
-      pm("/monitoring/admin/corridor-tv", "Corridor TV", LayoutDashboard, "pm.admin.view"),
       pm("/monitoring/admin/settings", "Application Settings", Settings, "pm.admin.view"),
     ],
   },
@@ -263,6 +262,7 @@ export const mmNavigation: NavigationGroup[] = [
   { title: "Masters", pages: [page("/mm/masters", "Vendor / GST Masters & Revisions", Settings)] },
   // The earlier hand-kept "Summary Indent Progress" sheet stays readable for reference.
   { title: "Admin", pages: [page("/mm/admin", "Project MM Admin", Settings, "admin.users", true),
+    pm("/mm/admin/workflow", "Workflow Administration", Settings, "pm.admin.view"),
     page("/mm/indents-legacy", "Summary Indent Progress (old sheet)", ClipboardCheck, "admin.users", true),
     pm("/mm/stage-workflow", "Stage workflow (drop / send back)", ClipboardCheck, "pm.projects.view")] },
 ];
@@ -359,6 +359,7 @@ export function canOpenPage(
   const companyAdminUser = !!user?.super_admin || can("admin.users", true);
   // Admin decides which roles see each page (Administration → Module Access → Page visibility).
   if (!companyAdminUser && user?.hidden_pages?.includes(item.to)) return false;
+  if (item.to === "/admin/corridor-tv") return companyAdminUser || can(item.permission);
   if (isFinancePath(item.to)) {
     if (user && !user.super_admin && user.company?.modules.project_finance === false) return false;
     return companyAdminUser || !!user?.grants.some((g) => g.permissions.some((p) => p.startsWith("finance.capex.")));
