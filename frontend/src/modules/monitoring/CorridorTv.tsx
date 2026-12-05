@@ -10,9 +10,9 @@ import { fmtDate, pct, usePmMe } from "./pm";
 
 import "./corridorCountdown.css";
 
-type DisplayPage = { title: string; text: string; birthday?: boolean; portrait?: string };
+type DisplayPage = { title: string; text: string; birthday?: boolean; retirement?: boolean; slideImage?: string; portrait?: string };
 
-async function birthdayPortrait(file: File) {
+async function readPortrait(file: File) {
   const bitmap = await createImageBitmap(file);
   try {
     const canvas = document.createElement("canvas");
@@ -27,7 +27,20 @@ async function birthdayPortrait(file: File) {
   } finally { bitmap.close(); }
 }
 
-function BirthdayCard({page}: {page: DisplayPage}) {
+async function readFullSlide(file: File): Promise<string> {
+  if (!["image/png","image/jpeg","image/webp"].includes(file.type) || file.size > 2 * 1024 * 1024)
+    throw new Error("Choose a PNG, JPEG or WebP slide up to 2 MB.");
+  const bitmap = await createImageBitmap(file);
+  bitmap.close();
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(new Error("Could not read the image."));
+    reader.readAsDataURL(file);
+  });
+}
+
+function CelebrationCard({page}: {page: DisplayPage}) {
   const area = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const box = area.current;
@@ -42,10 +55,10 @@ function BirthdayCard({page}: {page: DisplayPage}) {
     fit();
     return () => observer.disconnect();
   }, [page.title, page.text]);
-  return <article className="tv-birthday" aria-label="Happy birthday">
-    {page.portrait && <img className="tv-birthday-photo" src={page.portrait} alt="Birthday portrait" />}
+  return <article className={page.retirement ? "tv-birthday tv-retirement" : "tv-birthday"} aria-label={page.retirement ? "Happy retirement" : "Happy birthday"}>
+    {page.portrait && <img className="tv-birthday-photo" src={page.portrait} alt="Honoree portrait" />}
     <div ref={area} className="tv-birthday-message">
-      {page.title !== "Happy birthday!" && <strong>{page.title}</strong>}
+      {page.title !== (page.retirement ? "Happy retirement!" : "Happy birthday!") && <strong>{page.title}</strong>}
       <div>{page.text}</div>
     </div>
   </article>;
@@ -139,7 +152,7 @@ export function CorridorTv() {
     return {key: `saved:${content}:${copy}`, label: page.title, page};
   });
   const templateSlides: Slide[] = announcementTemplates.map(template => ({
-    key: `template:${template.name}`, label: `${template.name} slide`, page: {...template, birthday: template.name === "Birthday"},
+    key: `template:${template.name}`, label: `${template.name} slide`, page: {...template, birthday: template.name === "Birthday", retirement: template.name === "Retirement"},
   }));
   const slides = [...projectSlides, ...savedSlides, ...templateSlides];
   const playlist = slides.filter(slide => selected.has(slide.key));
@@ -208,22 +221,28 @@ export function CorridorTv() {
           {pages.map((p,i) => <Stack key={i} spacing={1} sx={{mb:2}}>
             <TextField label={`Page ${i+1} title`} value={p.title} inputProps={{maxLength:100}}
               onChange={e => edit(pages.map((item,j) => j === i ? {...item,title:e.target.value} : item))} />
-            {p.birthday && <div className="pm-actions">
-              {p.portrait && <img src={p.portrait} width={48} alt="Selected birthday portrait" />}
-              <Button component="label">Upload portrait<input hidden type="file" accept="image/jpeg,image/png,image/webp" onChange={async e => {
-                const file = e.target.files?.[0];
-                e.target.value = "";
-                if (!file) return;
-                setBusy(true);
-                try {
-                  const portrait = await birthdayPortrait(file);
-                  edit(pages.map((item,j) => j === i ? {...item,portrait} : item));
-                } catch { setMessage("Could not read the photo. Choose a JPEG, PNG or WebP image."); }
-                finally { setBusy(false); }
-              }} /></Button>
-              {p.portrait && <Button onClick={() => edit(pages.map((item,j) => j === i ? {...item,portrait:undefined} : item))}>Remove portrait</Button>}
+            {(p.birthday || p.retirement) && <div className="pm-actions">
+              {(["portrait", "slideImage"] as const).map(field => <span key={field}>
+                {p[field] && <img src={p[field]} width={64} alt={field === "portrait" ? "Selected portrait" : "Complete slide preview"} />}
+                <Button component="label">{field === "portrait" ? "Upload portrait" : "Upload complete slide (up to 2 MB)"}
+                  <input hidden type="file" accept="image/jpeg,image/png,image/webp" onChange={async e => {
+                    const file = e.target.files?.[0];
+                    e.target.value = "";
+                    if (!file) return;
+                    setBusy(true);
+                    try {
+                      const image = await (field === "portrait" ? readPortrait(file) : readFullSlide(file));
+                      edit(pages.map((item,j) => j === i ? {...item,[field]:image} : item));
+                    } catch (err) { setMessage(err instanceof Error ? err.message : "Could not read the image."); }
+                    finally { setBusy(false); }
+                  }} />
+                </Button>
+                {p[field] && <Button onClick={() => edit(pages.map((item,j) => j === i ? {...item,[field]:undefined} : item))}>
+                  {field === "portrait" ? "Remove portrait" : "Use template"}
+                </Button>}
+              </span>)}
             </div>}
-            <TextField label={p.birthday ? "Birthday message" : "Information"} multiline minRows={2} value={p.text} inputProps={{maxLength:1200}}
+            <TextField label={p.birthday ? "Birthday message" : p.retirement ? "Retirement slogan" : "Information"} multiline minRows={2} value={p.text} inputProps={{maxLength:1200}}
               onChange={e => edit(pages.map((item,j) => j === i ? {...item,text:e.target.value} : item))} />
             <div className="pm-actions">
               <Button disabled={i === 0} onClick={() => move(i,-1)}>Move up</Button>
@@ -234,7 +253,7 @@ export function CorridorTv() {
           <div className="pm-actions">
             <Button disabled={pages.length >= 100} onClick={() => edit([...pages,{title:"",text:""}])}>Add custom slide</Button>
             {announcementTemplates.map(({name,title,text}) => <Button key={name} disabled={pages.length >= 100}
-              onClick={() => edit([...pages, {title,text,...(name === "Birthday" ? {birthday:true} : {})}])}>Customize {name.toLowerCase()} slide</Button>)}
+              onClick={() => edit([...pages, {title,text,...(name === "Birthday" ? {birthday:true} : name === "Retirement" ? {retirement:true} : {})}])}>Customize {name.toLowerCase()} slide</Button>)}
             <Button variant="contained" disabled={!draft || pages.some(p => !p.title.trim() || !p.text.trim())} onClick={save}>Save pages</Button>
             {draft && <Button onClick={async () => {await query.refetch(); setDraft(null); setMessage("");}}>Reload saved pages</Button>}
             <Button variant="outlined" disabled={!count || draft !== null} onClick={() => {
@@ -263,7 +282,7 @@ export function CorridorTv() {
             <div>Overall actual<br/><strong>{pct(project.actual)}</strong></div>
           </Stack>
           <ActivityProgressTable projects={[project]} visibleId={project.id} />
-        </section> : active?.birthday ? <BirthdayCard page={active} /> : <>
+        </section> : active?.slideImage ? <img className="tv-uploaded-slide" src={active.slideImage} alt={active.title} /> : (active?.birthday || active?.retirement) ? <CelebrationCard page={active} /> : <>
         <h1 style={{fontSize:"clamp(28px, 4vw, 80px)",marginBottom:"1vh"}}>{active?.title ?? "No display pages"}</h1>
         <div style={{whiteSpace:"pre-wrap",fontSize:active && active.text.length > 500 ? "clamp(16px, 2.6vmin, 40px)" : "clamp(20px, 3.6vmin, 60px)"}}>{active?.text}</div></>}
         </FittedSlide>

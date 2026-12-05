@@ -45,3 +45,22 @@
   white-space: pre-wrap; overflow-wrap: anywhere; text-align: center;
   color: #542544; line-height: 1.16;
 }
+
+.tv-retirement {
+  aspect-ratio: 1276 / 720;
+  background-image: url("/branding/corridor-retirement.png");
+}
+.tv-retirement .tv-birthday-photo {
+  left: 9.35%; top: 22.25%; width: 20.3%; height: 38%;
+  transform: rotate(-10.5deg);
+}
+.tv-retirement .tv-birthday-message {
+  left: 33%; top: 50%; width: 48%; height: 29%;
+  background: linear-gradient(120deg,#fff8ed,#fffaf3,#fff2d6);
+  color: #182b53; font-family: Georgia, serif; font-style: italic;
+}
+.tv-uploaded-slide { display: block; width: 100%; max-height: 92vh; object-fit: contain; }
+.tv-project-slide .pm-activity-progress :is(td,th) {
+  font-size: clamp(15px, 1.22vw, 28px); line-height: 1.12;
+}
+.tv-project-slide .MuiStack-root { font-size: clamp(16px, 1.3vw, 30px); }
