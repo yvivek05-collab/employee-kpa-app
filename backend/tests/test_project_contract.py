@@ -38,8 +38,13 @@ def test_contract_save_edit_and_completion(admin, db):
     updated=response.json()['data']
     assert updated['planned_completion_date']=='2025-02-14' and updated['code']==result['code']
     assert admin.put(BASE+'/'+result['id'],json=body).status_code==409
+    monitor_path = "/api/v1/monitoring/projects/" + result["id"]
+    assert admin.get(monitor_path).json()["data"]["stageName"] == "Ongoing"
     done=post(admin,BASE+'/'+result['id']+'/complete',{'version':updated['version'],'actual_completion_date':'2025-04-01'})
     assert done['status']=='Completed'
+    monitored = admin.get(monitor_path).json()["data"]
+    assert monitored["stageName"] == "Completed"
+    assert monitored["completedOn"] == "2025-04-01"
     body.update(version=done['version'],actual_completion_date='2025-05-01')
     edited=admin.put(BASE+'/'+result['id'],json=body)
     assert edited.status_code==200,edited.text

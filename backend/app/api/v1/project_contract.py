@@ -189,7 +189,11 @@ def confirm_complete(key:str,data:CompletionInput,request:Request,user=Depends(a
     require_completion_certificate(db,user,row,db.get(PmProject,key))
     before=serialize(row)
     row.actual_completion_date=data.actual_completion_date;row.status_id=closed.id;row.updated_by=user.id
-    db.flush();record(db,request,user,'project.completion_confirmed',row,old=before,new=serialize(row))
+    projects.sync_monitoring_completion(db, row)
+    db.flush()
+    from app.services import project_kpa
+    project_kpa.safe_sync(db, request, user, {key})
+    record(db,request,user,'project.completion_confirmed',row,old=before,new=serialize(row))
     return ok(present(db,user,row))
 
 

@@ -57,6 +57,19 @@ def active_employee(db, user, key):
     return row
 
 
+def sync_monitoring_completion(db, project):
+    """Propagate the shared actual finish to an existing monitoring record."""
+    from app.models import PmProject
+    from app.services.monitoring_rules import COMPLETED
+
+    if project.actual_completion_date and project.id:
+        monitoring = db.get(PmProject, project.id)
+        if monitoring and not monitoring.dropped:
+            monitoring.stage = max(monitoring.stage, COMPLETED)
+            monitoring.completed_on = project.actual_completion_date
+            monitoring.progress = Decimal(100)
+
+
 def save_project(db, request, user, data, key=None):
     row = (
         scoped(db, Project, key, user)
@@ -95,6 +108,7 @@ def save_project(db, request, user, data, key=None):
         from app.api.v1.monitoring import require_completion_certificate
         from app.models import PmProject
         require_completion_certificate(db, user, row, db.get(PmProject, key) if key else None)
+    sync_monitoring_completion(db, row)
     row.updated_by = user.id
     db.add(row)
     db.flush()

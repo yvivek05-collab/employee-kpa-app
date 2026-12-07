@@ -75,7 +75,7 @@ def summary(user=Depends(current_user), db=Depends(get_db, scope="function")):
                 status, delay = R.delay_status(stage, bool(m and m.dropped), p.start_date, p.planned_completion_date, m.expected_finish if m else None, today)
                 plan = plans.get(p.id)
                 projects.append({"id": p.id, "code": m.business_no if m else "", "name": p.name, "stage": "Project Dropped" if m and m.dropped else R.STAGES[stage],
-                                 "ongoing": stage >= R.ONGOING, "role": "Project Manager" if p.manager_id == emp.id else "Team",
+                                 "ongoing": stage == R.ONGOING, "role": "Project Manager" if p.manager_id == emp.id else "Team",
                                  "progress": round(plan["actual"] if plan else float(m.progress or 0) if m else 0, 1), "status": status, "delay_days": delay,
                                  "start": p.start_date.isoformat() if p.start_date else None,
                                  "finish": p.planned_completion_date.isoformat() if p.planned_completion_date else None})
