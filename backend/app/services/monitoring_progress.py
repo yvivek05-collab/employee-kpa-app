@@ -35,7 +35,7 @@ def months_of(a: PmPlanActivity) -> list[float]:
     return (m + [0.0] * 12)[:12]
 
 
-def plan_stats(db, plan_ids: list[str], as_on: date) -> dict[str, dict]:
+def plan_stats(db, plan_ids: list[str], as_on: date, *, actual_through: date | None = None) -> dict[str, dict]:
     if not plan_ids:
         return {}
     plans = {p.id: p for p in db.scalars(select(PmScurvePlan).where(PmScurvePlan.id.in_(plan_ids)))}
@@ -53,6 +53,8 @@ def plan_stats(db, plan_ids: list[str], as_on: date) -> dict[str, dict]:
              .join(PmDprEntry, PmDprEntry.id == PmDprActual.entry_id)
              .join(PmPlanActivity, PmPlanActivity.id == PmDprActual.activity_id)
              .where(lin.in_(lineages)))
+        if actual_through is not None:
+            q = q.where(PmDprEntry.on_date <= actual_through)
         for ln, d, project_id, qty in db.execute(q):
             for aid in by_lineage.get((R.fy_of(d), project_id, ln), []):
                 actual[aid][R.month_index(d)] += f(qty)

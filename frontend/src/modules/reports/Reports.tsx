@@ -17,7 +17,7 @@ type Table = { title?: string | null; head: Cell[][]; cols: Col[]; rows: { c: (s
 export type ReportModel = { key: string; title: string; subtitle: string[]; tables: Table[]; footer?: string; generated?: string };
 type Spec = { key: string; group: string; title: string; params: string[]; description: string; projects?: "corporate" | "planned" };
 type Catalog = { reports: Spec[]; projects: { id: string; name: string; no: string; category: string; hasPlan: boolean; ongoing: boolean }[];
-  fys: string[]; fy: string; month: number; months: string[] };
+  today: string; fys: string[]; fy: string; month: number; months: string[] };
 
 const base = (module: "monitoring" | "ppm") => (module === "monitoring" ? "/monitoring/reports" : "/ppm/reports");
 
@@ -94,7 +94,16 @@ export function ReportsPage({ module }: { module: "monitoring" | "ppm" }) {
   const projects = useMemo(() => (cat?.projects || []).filter((p) => p.ongoing && (spec?.projects === "corporate" ? p.category === "Corporate AMR" : spec?.projects === "planned" ? true : true)), [cat, spec]);
   useEffect(() => { if (spec?.params.includes("project") && !projects.some((p) => p.id === pid)) setPid(projects.find((p) => p.hasPlan)?.id || projects[0]?.id || ""); }, [spec, projects, pid]);
   const needsProject = !!spec?.params.includes("project");
-  const params = { fy, month, ...(needsProject ? { project_id: pid } : {}), ...(spec?.params.includes("view") ? { view } : {}) };
+  const [chosenDate, setChosenDate] = useState("");
+  const year = Number(fy.slice(0, 4));
+  const offset = Number(month) + 3;
+  const isoDay = (day: number, monthOffset: number) => new Date(Date.UTC(year, monthOffset, day)).toISOString().slice(0, 10);
+  const firstDay = fy && month !== "" ? isoDay(1, offset) : "";
+  const lastDay = firstDay ? isoDay(0, offset + 1) : "";
+  const latest = cat?.today && cat.today < lastDay ? cat.today : lastDay;
+  const reportDate = firstDay && firstDay <= latest
+    ? (chosenDate >= firstDay && chosenDate <= latest ? chosenDate : latest) : "";
+  const params = { fy, month, ...(key === "weekly" && reportDate ? { report_date: reportDate } : {}), ...(needsProject ? { project_id: pid } : {}), ...(spec?.params.includes("view") ? { view } : {}) };
   const ready = !!spec && !!fy && month !== "" && (!needsProject || !!pid);
   const { data: report, isFetching, error: rErr } = useQuery({
     queryKey: ["reports", module, key, params], enabled: ready,
@@ -124,6 +133,9 @@ export function ReportsPage({ module }: { module: "monitoring" | "ppm" }) {
                 {cat.fys.map((y) => <MenuItem key={y} value={y}>{y}</MenuItem>)}</TextField>
               <TextField select size="small" label="Report month" value={month} onChange={(e) => setMonth(Number(e.target.value))} sx={{ width: 135 }}>
                 {cat.months.map((m, i) => <MenuItem key={m} value={i}>{m}-{String(Number(fy.slice(0, 4)) + (i >= 9 ? 1 : 0)).slice(-2)}</MenuItem>)}</TextField>
+              {key === "weekly" && <TextField size="small" type="date" label="Report date" value={reportDate}
+                disabled={!reportDate} InputLabelProps={{shrink:true}} inputProps={{min:firstDay, max:latest}}
+                onChange={e => setChosenDate(e.target.value)} sx={{width:155}} />}
               {needsProject && <TextField select size="small" label="Project" value={projects.some((p) => p.id === pid) ? pid : ""} onChange={(e) => setPid(e.target.value)} sx={{ flex: "1 1 220px", minWidth: 160 }}>
                 {projects.map((p) => <MenuItem key={p.id} value={p.id}>{p.no} · {p.name}{p.hasPlan ? "" : " (no S-Curve plan)"}</MenuItem>)}</TextField>}
               {spec?.params.includes("view") && <TextField select size="small" label="View by" value={view} onChange={(e) => setView(e.target.value)} sx={{ width: 135 }}>

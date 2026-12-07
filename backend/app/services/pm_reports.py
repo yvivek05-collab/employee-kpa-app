@@ -138,6 +138,7 @@ class Ctx:
         self.db, self.a, self.fy, self.m = db, a, fy, m
         self.month_end = R.fy_month_end(fy, m)
         self.month_start = R.fy_month_start(fy, m)
+        self.report_date: date | None = None
         self.as_on = min(self.month_end, a.today)
         self.label = R.fy_month_label(fy, m)
         self.org = a.user.organization_id
@@ -216,7 +217,7 @@ def collect(ctx: Ctx) -> list[Proj]:
     for r in db.scalars(select(PmPlantAmrMonthly).where(PmPlantAmrMonthly.project_id.in_(ids)).order_by(PmPlantAmrMonthly.month)):
         monthly.setdefault(r.project_id, []).append(r)
     ap = active_plan_ids(db, fy, ids)
-    stats = plan_stats(db, list(ap.values()), ctx.as_on)
+    stats = plan_stats(db, list(ap.values()), ctx.as_on, actual_through=ctx.report_date)
     out = []
     for p, pm in pairs:
         s = serialize(a, p, pm, bctx)
@@ -577,7 +578,7 @@ def r_weekly(ctx: Ctx, pid: str | None) -> dict:
 
 
 def dpr_remarks(ctx: Ctx, pid: str, limit: int = 6) -> list[str]:
-    q = select(PmDprEntry.on_date, PmDprEntry.remarks).where(PmDprEntry.project_id == pid, PmDprEntry.on_date.between(ctx.month_start, ctx.month_end),
+    q = select(PmDprEntry.on_date, PmDprEntry.remarks).where(PmDprEntry.project_id == pid, PmDprEntry.on_date.between(ctx.month_start, ctx.report_date or ctx.month_end),
                                                              PmDprEntry.remarks != "").order_by(PmDprEntry.on_date.desc()).limit(limit)
     return [f"{d:%d-%m}: {t.strip()[:160]}" for d, t in ctx.db.execute(q) if t and t.strip()]
 

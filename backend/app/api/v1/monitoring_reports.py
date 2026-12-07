@@ -7,7 +7,7 @@ Access
 Every export is audited."""
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import Response
@@ -64,7 +64,7 @@ def catalog(module: str, a, db) -> dict:
     fys = [f"{y}-{(y + 1) % 100:02d}" for y in range(y0 - 3, y0 + 2)]
     reports = [c for c in PR.CATALOG if c["key"] in keys_for(module)]
     return {"reports": reports, "projects": projects, "fys": fys, "fy": R.fy_short(a.today), "month": default_month(a.today),
-            "months": R.MONTHS}
+            "today": a.today.isoformat(), "months": R.MONTHS}
 
 
 def default_month(today) -> int:
@@ -72,13 +72,17 @@ def default_month(today) -> int:
     return max(R.month_index(today) - 1, 0)
 
 
-def make(db, a, key: str, fy: str | None, month: int | None, project_id: str | None, view: str) -> dict:
+def make(db, a, key: str, fy: str | None, month: int | None, project_id: str | None, view: str, report_date: date | None = None) -> dict:
     if key not in keys_for(a.module):
         raise HTTPException(404, "Unknown report")
     fy = fy or R.fy_short(a.today)
     if len(fy) != 7 or fy[4] != "-":
         raise HTTPException(422, "FY must look like 2026-27")
     ctx = PR.Ctx(db, a, fy, default_month(a.today) if month is None else month)
+    if report_date is not None:
+        if key != "weekly" or not ctx.month_start <= report_date <= min(ctx.month_end, a.today):
+            raise HTTPException(422, "Choose a report date in the selected month, up to today.")
+        ctx.report_date = ctx.as_on = report_date
     org = db.get(Organization, a.user.organization_id)
     ctx.org_name = org.name if org else ""
     out = PR.build(ctx, key, project_id, view)
@@ -95,16 +99,16 @@ def endpoints(module: str, prefix: str):
 
     @router.get(f"{prefix}/reports/{{key}}", name=f"{module}_report")
     def get_report(key: str, request: Request, fy: str | None = None, month: int | None = Query(None, ge=0, le=11),
-                   project_id: str | None = None, view: Literal["monthly", "quarterly", "fy"] = "monthly",
+                   report_date: date | None = None, project_id: str | None = None, view: Literal["monthly", "quarterly", "fy"] = "monthly",
                    format: Literal["json", "xlsx", "docx", "pptx", "pdf"] = "json", a=Depends(dep), db=Depends(get_db, scope="function")):
-        rep = make(db, a, key, fy, month, project_id, view)
+        rep = make(db, a, key, fy, month, project_id, view, report_date)
         if format == "json":
             return ok(rep)
         rep["subtitle"] = rep["subtitle"] + [rep["generated"]]
         stamp = datetime.now().strftime("%Y%m%d_%H%M")
         name = f"{safe_name(rep['title'])}_{stamp}"
         record(db, request, a.user, f"{module}.report_exported", db.get(Organization, a.user.organization_id),
-               new={"report": key, "format": format, "fy": fy, "month": month, "project_id": project_id})
+               new={"report": key, "format": format, "report_date": report_date.isoformat() if report_date else None, "fy": fy, "month": month, "project_id": project_id})
         renderer, media_type = {
             "xlsx": (to_xlsx, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
             "docx": (to_docx, "application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
