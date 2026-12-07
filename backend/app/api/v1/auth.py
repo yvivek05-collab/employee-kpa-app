@@ -111,6 +111,7 @@ def me(request: Request, user=Depends(current_user)):
             "organization_id": user.organization_id,
             "employee_id": user.employee_id,
             "show_dashboard": user.show_dashboard,
+            "display_unit": user.display_unit,
             "show_reports": user.show_reports,
             "must_change_password": user.must_change_password,
             # Chosen by an administrator to inaugurate the portal, not yet done.

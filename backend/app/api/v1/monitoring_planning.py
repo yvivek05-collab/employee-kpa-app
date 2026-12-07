@@ -12,7 +12,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import Field, field_validator
 from sqlalchemy import select, func
 from app.api.v1.auth import ok
-from app.api.v1.monitoring import Access, access, get_pair, pairs_for, settings_of, fy_open_check, iso, require_monitorable
+from app.api.v1.monitoring import Access, access, display_access, get_pair, pairs_for, settings_of, fy_open_check, iso, require_monitorable
 from app.db.session import get_db
 from app.models import (
     PmAppendixActivity, PmContract, PmDprActual, PmDprEntry, PmDprManpower, PmExpertOpinion, PmPlanActivity, PmScurvePlan,
@@ -757,6 +757,15 @@ def dpr_summary(pid: str, fy: str | None = None, month: int | None = Query(None,
 @router.get("/progress/summary")
 def progress_summary(fy: str | None = None, a: Access = Depends(access), db=Depends(get_db, scope="function")):
     a.need("progress_summary", "view")
+    return _progress_summary(fy, a, db)
+
+
+@router.get("/display-unit/progress")
+def display_unit_progress(a: Access = Depends(display_access), db=Depends(get_db, scope="function")):
+    return _progress_summary(None, a, db)
+
+
+def _progress_summary(fy, a, db):
     fy = fy or R.fy_short(a.today)
     pairs = [(p, m) for p, m in pairs_for(db, a) if m.stage >= R.ONGOING and not m.dropped]
     ap = active_plan_ids(db, fy, [p.id for p, _ in pairs])

@@ -23,6 +23,7 @@ class User(Tracked, Base):
         ForeignKey("employees.id"), unique=True
     )
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    display_unit: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false(), nullable=False)
     show_dashboard: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     show_reports: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     must_change_password: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false(), nullable=False)

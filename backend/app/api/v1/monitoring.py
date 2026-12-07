@@ -1061,6 +1061,12 @@ def need_admin(a: Access):
         raise HTTPException(403, "Only Admin can do this")
 
 
+def display_access(user=Depends(current_user), db=Depends(get_db, scope="function")):
+    if not user.display_unit:
+        raise HTTPException(403, "Display Unit nomination required")
+    return Access(db, user)
+
+
 class CorridorPage(Input):
     birthday: bool | None = None
     retirement: bool | None = None
@@ -1076,14 +1082,12 @@ class CorridorPlaylist(Input):
 
 
 @router.get("/admin/corridor-tv")
-def corridor_playlist(a: Access = Depends(access), db=Depends(get_db, scope="function")):
-    need_admin(a)
+def corridor_playlist(a: Access = Depends(display_access), db=Depends(get_db, scope="function")):
     return ok(settings_of(db, a.user.organization_id).corridor_pages or [])
 
 
 @router.put("/admin/corridor-tv")
-def save_corridor_playlist(body: CorridorPlaylist, request: Request, a: Access = Depends(access), db=Depends(get_db, scope="function")):
-    need_admin(a)
+def save_corridor_playlist(body: CorridorPlaylist, request: Request, a: Access = Depends(display_access), db=Depends(get_db, scope="function")):
     performance.lock(db, a.user)
     settings = settings_of(db, a.user.organization_id)
     previous = settings.corridor_pages or []

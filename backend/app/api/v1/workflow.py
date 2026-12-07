@@ -447,7 +447,7 @@ def security(user=Depends(require("admin.users", True)), db=Depends(get_db, scop
                 "employee_id": account.employee_id,
                 "email": account.email,
                 "active": account.is_active,
-                "show_dashboard": account.show_dashboard,
+                "display_unit": account.display_unit, "show_dashboard": account.show_dashboard,
                 "show_reports": account.show_reports,
                 # The built-in System Administrator grant (Company Admin, managed by the Super
                 # Admin) is shown as "Admin" and cannot be changed here.
@@ -490,6 +490,7 @@ def security(user=Depends(require("admin.users", True)), db=Depends(get_db, scop
 
 
 class PageVisibilityInput(Input):
+    display_unit: bool | None = None
     show_dashboard: bool
     show_reports: bool
 
@@ -506,12 +507,14 @@ def set_page_visibility(
 
     account = scoped(db, User, key, user)
     protect_super_admin(account, user)
-    old = {"show_dashboard": account.show_dashboard, "show_reports": account.show_reports}
+    old = {"display_unit": account.display_unit, "show_dashboard": account.show_dashboard, "show_reports": account.show_reports}
+    if data.display_unit is not None:
+        account.display_unit = data.display_unit
     account.show_dashboard = data.show_dashboard
     account.show_reports = data.show_reports
     db.flush()
     record(db, request, user, "security.page_visibility_updated", account, old=old, new=data.model_dump())
-    return ok({"show_dashboard": account.show_dashboard, "show_reports": account.show_reports})
+    return ok({"display_unit": account.display_unit, "show_dashboard": account.show_dashboard, "show_reports": account.show_reports})
 
 
 class PasswordResetInput(Input):

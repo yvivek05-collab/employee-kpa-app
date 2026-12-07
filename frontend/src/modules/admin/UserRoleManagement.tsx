@@ -44,7 +44,7 @@ function AuthorityLog() {
   </div>;
 }
 
-type VisibilityAccount = { id: string; name: string; email: string | null; employee_id: string | null; show_dashboard: boolean; show_reports: boolean; grants: { role: string }[] };
+type VisibilityAccount = { id: string; name: string; email: string | null; employee_id: string | null; display_unit: boolean; show_dashboard: boolean; show_reports: boolean; grants: { role: string }[] };
 function PageVisibility() {
   const cache = useQueryClient();
   const { data, isLoading, error: loadError } = useQuery({
@@ -53,11 +53,12 @@ function PageVisibility() {
   });
   const [saving, setSaving] = useState('');
   const [error, setError] = useState('');
-  const update = async (account: VisibilityAccount, field: 'show_dashboard' | 'show_reports', checked: boolean) => {
+  const update = async (account: VisibilityAccount, field: 'display_unit' | 'show_dashboard' | 'show_reports', checked: boolean) => {
     setSaving(account.id);
     setError('');
     try {
       await api.put(`/performance/workflow/security/accounts/${account.id}/page-visibility`, {
+        ...(field === 'display_unit' ? { display_unit: checked } : {}),
         show_dashboard: field === 'show_dashboard' ? checked : account.show_dashboard,
         show_reports: field === 'show_reports' ? checked : account.show_reports,
       });
@@ -70,12 +71,13 @@ function PageVisibility() {
     <p className="muted">Choose which sections each user can open. Changes take effect when the user refreshes or signs in again.</p>
     {(error || loadError) && <Alert severity="error">{error || errorMessage(loadError)}</Alert>}
     {isLoading && <CircularProgress size={24} />}
-    <div className="table-scroll"><table className="preview-table"><thead><tr><th>User</th><th>Role</th><th>Dashboard</th><th>Reports &amp; Analytics</th></tr></thead><tbody>
-      {data?.accounts.filter(account => account.employee_id).map(account => <tr key={account.id}>
+    <div className="table-scroll"><table className="preview-table"><thead><tr><th>User</th><th>Role</th><th>Dashboard</th><th>Reports &amp; Analytics</th><th>Display Unit</th></tr></thead><tbody>
+      {data?.accounts.map(account => <tr key={account.id}>
         <td><strong>{account.name}</strong><br/><small>{account.email || 'Employee account'}</small></td>
         <td>{account.grants.map(grant => grant.role).join(', ') || 'No role'}</td>
         <td><Switch checked={account.show_dashboard} disabled={saving === account.id} inputProps={{ 'aria-label': `Show Dashboard to ${account.name}` }} onChange={(_, checked) => void update(account, 'show_dashboard', checked)} /></td>
         <td><Switch checked={account.show_reports} disabled={saving === account.id} inputProps={{ 'aria-label': `Show Reports and Analytics to ${account.name}` }} onChange={(_, checked) => void update(account, 'show_reports', checked)} /></td>
+        <td><Switch checked={account.display_unit} disabled={saving === account.id} inputProps={{ 'aria-label': `Nominate ${account.name} for Display Unit` }} onChange={(_, checked) => void update(account, 'display_unit', checked)} /></td>
       </tr>)}
     </tbody></table></div>
   </div>;

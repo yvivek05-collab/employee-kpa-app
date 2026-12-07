@@ -18,6 +18,7 @@ export interface User {
   super_admin?: boolean;
   department_head?: boolean;
   /** May create / edit the Organisation Structure (Admin or an employee Admin nominated). */
+  display_unit?: boolean;
   structure_editor?: boolean;
   /** Menu pages (tabs) Admin restricted to other roles. */
   hidden_pages?: string[];

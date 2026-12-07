@@ -6,7 +6,7 @@ import { api, errorMessage, get } from "../../api/client";
 import { Card } from "./components";
 
 import { ActivityProgressTable, type ProgressData } from "./ActivityProgressTable";
-import { fmtDate, pct, usePmMe } from "./pm";
+import { fmtDate, pct } from "./pm";
 
 import "./corridorCountdown.css";
 
@@ -157,10 +157,8 @@ export function CorridorTv() {
   const query = useQuery({ queryKey: ["pm", "corridor-tv"], queryFn: () => get<DisplayPage[]>(endpoint),
     refetchInterval: playing ? 15000 : false });
   const saved = query.data ?? [];
-  const { me } = usePmMe();
-  const fy = me?.fy;
-  const progress = useQuery({ queryKey: ["pm", "progress", fy], enabled: !!fy,
-    queryFn: () => get<ProgressData>("/monitoring/progress/summary", { fy }),
+  const progress = useQuery({ queryKey: ["display-unit", "progress"], enabled: query.isSuccess,
+    queryFn: () => get<ProgressData>("/monitoring/display-unit/progress"),
     refetchInterval: playing ? 60000 : false });
   const projects = progress.data?.projects.filter(project => project.activities.length) ?? [];
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
@@ -225,8 +223,8 @@ export function CorridorTv() {
   }, [playing, index, slideKey]);
   if (query.isLoading) return <CircularProgress />;
   if (query.isError && !draft) return <Alert severity="error">{errorMessage(query.error)}</Alert>;
-  return <div className="pm-page" data-page-eyebrow="Admin Panel" data-page-title="Corridor TV">
-    <Card title="Corridor TV" sub="Each slide stays on screen for 15 seconds. Long project tables begin scrolling after 7 seconds. Saved announcements follow the project slides.">
+  return <div className="pm-page" data-page-eyebrow="Home" data-page-title="Display Unit">
+    <Card title="Display Unit" sub="Each slide stays on screen for 15 seconds. Long project tables begin scrolling after 7 seconds. Saved announcements follow the project slides.">
       <Stack spacing={2}>
         {progress.isError && <Alert severity="warning">{errorMessage(progress.error)}</Alert>}
         <fieldset>
@@ -321,7 +319,7 @@ export function CorridorTv() {
         </div>
       </Stack>}
     </Dialog>
-    <Dialog fullScreen open={playing} onClose={stop} aria-label="Corridor TV display">
+    <Dialog fullScreen open={playing} onClose={stop} aria-label="Display Unit display">
       <div style={{height:"100%",boxSizing:"border-box",background:"linear-gradient(110deg,rgba(7,25,47,.75),rgba(7,25,47,.46)), url(/branding/corridor-steel-plant.png) center / cover",color:"white",padding:"1vh 1.5vw",display:"flex",flexDirection:"column",overflow:"hidden",overflowWrap:"anywhere"}}>
         <div style={{display:"flex",justifyContent:"space-between",alignItems:"center"}}>
           <span>{count ? `Page ${position + 1} of ${count}` : ""}</span>
@@ -331,7 +329,7 @@ export function CorridorTv() {
         {project ? <section className="pm-page tv-project-slide" style={{background:"white",color:"#0f2a4a",padding:"1em"}}>
           <CommissioningCountdown name={project.name} date={project.expectedFinish || project.scheduledFinish} />
           <h2>Activity-group progress</h2>
-          <p>FY {fy}</p>
+          <p>FY {progress.data?.fy}</p>
           <Stack direction="row" useFlexGap flexWrap="wrap" spacing={3} sx={{mb:1}}>
             <div>Scheduled finish<br/><strong>{finishCountdown(project.scheduledFinish, project.scheduledDaysRemaining)}</strong></div>
             <div>Expected finish<br/><strong>{finishCountdown(project.expectedFinish, project.daysToFinish)}</strong></div>
