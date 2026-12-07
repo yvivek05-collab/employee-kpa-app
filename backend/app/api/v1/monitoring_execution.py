@@ -514,7 +514,7 @@ def corporate_master(a: Access = Depends(access), db=Depends(get_db, scope="func
 
 @router.put("/amr/corporate/{pid}")
 def save_corporate(pid: str, body: CorporateIn, request: Request, a: Access = Depends(access), db=Depends(get_db, scope="function")):
-    from app.api.v1.monitoring import corporate_for_certificate, require_completion_certificate, sync_project
+    from app.api.v1.monitoring import corporate_for_certificate, record_completion_date
     from app.services import project_kpa
     p, pm = get_pair(db, a, pid)
     a.need_on(pid, "corporate_amr", "edit")
@@ -522,13 +522,7 @@ def save_corporate(pid: str, body: CorporateIn, request: Request, a: Access = De
         raise HTTPException(422, "Select a Corporate AMR project")
     completed = body.actual_completion_date
     if completed and completed != (p.actual_completion_date or pm.completed_on):
-        if completed > a.today or (p.start_date and completed < p.start_date):
-            raise HTTPException(422, "Completion must be between the contract start and today")
-        require_completion_certificate(db, a.user, p, pm)
-        p.actual_completion_date = pm.completed_on = completed
-        pm.stage = max(pm.stage, R.COMPLETED)
-        pm.progress = Decimal(100)
-        sync_project(db, p, pm, completed)
+        record_completion_date(db, a, p, pm, completed)
         db.flush()
         project_kpa.safe_sync(db, request, a.user, [pid])
     elif "actual_completion_date" in body.model_fields_set and not completed and (p.actual_completion_date or pm.completed_on):

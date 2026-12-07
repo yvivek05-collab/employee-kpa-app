@@ -380,7 +380,7 @@ def serialize(a: Access, p: Project, pm: PmProject, ctx) -> dict:
         "progress": round(progress, 2), "planned": planned, "progressSource": psrc, "hasActivePlan": bool(plan),
         "status": status, "category": cat, "fyClass": R.fy_classification(start, today),
         "parentId": pm.parent_id, "parentCode": ctx["codes"].get(pm.parent_id), "children": ctx["children"].get(p.id, 0),
-        "registeredOn": iso(pm.registered_on), "completedOn": iso(pm.completed_on), "commissionedOn": iso(pm.commissioned_on),
+        "registeredOn": iso(pm.registered_on), "canRecordCompletion": stage == R.ONGOING and not dropped and can_advance(a, pm)[0], "completedOn": iso(p.actual_completion_date or pm.completed_on), "commissionedOn": iso(pm.commissioned_on),
         "approvalProgress": {"done": sum(1 for s in apl if R.step_done(s, values.get(s.key))), "total": len(apl)},
         "nextAction": next_action,
         "canEdit": not dropped and a.can_on(p.id, "projects", "edit"),
@@ -649,8 +649,22 @@ def create_project(body: ProjectIn, request: Request, a: Access = Depends(access
     return ok(detail(db, a, project.id), "Project registered")
 
 
+class ProjectEditIn(ProjectIn):
+    actual_completion_date: date | None = None
+
+
+def record_completion_date(db, a, p, pm, completed):
+    if completed > a.today or (p.start_date and completed < p.start_date):
+        raise HTTPException(422, "Completion must be between the contract start and today")
+    require_completion_certificate(db, a.user, p, pm)
+    p.actual_completion_date = pm.completed_on = completed
+    pm.stage = max(pm.stage, R.COMPLETED)
+    pm.progress = Decimal(100)
+    sync_project(db, p, pm, completed)
+
+
 @router.put("/projects/{pid}")
-def update_project(pid: str, body: ProjectIn, request: Request, a: Access = Depends(access), db=Depends(get_db, scope="function")):
+def update_project(pid: str, body: ProjectEditIn, request: Request, a: Access = Depends(access), db=Depends(get_db, scope="function")):
     p, pm = get_pair(db, a, pid)
     a.need_on(pid, "projects", "edit")
     if pm.dropped:
@@ -679,6 +693,15 @@ def update_project(pid: str, body: ProjectIn, request: Request, a: Access = Depe
     elif pm.expected_finish is None:
         pm.expected_finish = p.planned_completion_date
     pm.delay_reason = body.delay_reason.strip()
+    if body.actual_completion_date is not None:
+        if pm.stage != R.ONGOING:
+            raise HTTPException(422, "Only ongoing projects can be marked completed here")
+        allowed, reason = can_advance(a, pm)
+        if not allowed:
+            raise HTTPException(403, reason)
+        record_completion_date(db, a, p, pm, body.actual_completion_date)
+        add_history(db, a, pid, R.STAGES[R.ONGOING], R.STAGES[R.COMPLETED],
+                    "Project completed", f"Actual completion date: {body.actual_completion_date}")
     db.flush()
     seed_project_capex(db, pid, cost_cr(p), p.start_date, p.planned_completion_date)  # adds FYs the new schedule covers
     record(db, request, a.user, "monitoring.project_updated", p, new={"project_no": pm.project_no, "name": p.name})

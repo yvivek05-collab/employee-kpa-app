@@ -25,7 +25,7 @@ export type PmProject = {
   stage: number; stageName: string; dropped: boolean; route: Route; routeName: string; pm: string | null; pmName: string; description: string;
   progress: number; planned: number; progressSource: string; hasActivePlan: boolean; status: string; category: string;
   fyClass: { label: string; color: string }; parentId: string | null; parentCode: string | null; children: number;
-  registeredOn: string | null; completedOn: string | null; commissionedOn: string | null;
+  canRecordCompletion: boolean; registeredOn: string | null; completedOn: string | null; commissionedOn: string | null;
   approvalProgress: { done: number; total: number };
   nextAction: { label: string; approval: boolean; needs100: boolean; allowed: boolean; pending: number; reason: string } | null;
   canEdit: boolean; canSendBack: boolean; sendBackTargets: { stage: number; name: string }[]; canDrop: boolean; canUpdateProgress: boolean;

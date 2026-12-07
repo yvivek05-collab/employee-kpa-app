@@ -36,12 +36,14 @@ export function ProjectFormDialog({ project, open, onClose, onSaved }: { project
   const { data: lk } = useLookups();
   const { data: projects = [] } = useProjects();
   const mutate = usePmMutate();
+  const [completionDate, setCompletionDate] = useState("");
   const blank = { name: "", department_id: "", cost: "", start: "", finish: "", pm: "", route: "", expected_finish: "", parent_id: "", description: "", delay_reason: "" };
   const [f, setF] = useState(blank);
   const [error, setError] = useState(""), [busy, setBusy] = useState(false);
   useEffect(() => {
     if (!open) return;
     setError("");
+    setCompletionDate(project?.completedOn || "");
     setF(project ? {
       name: project.name, department_id: project.departmentId || "", cost: String(project.cost || ""), start: project.start || "", finish: project.finish || "",
       pm: project.pm || "", route: project.route, expected_finish: project.expectedFinish || project.finish || "", parent_id: project.parentId || "",
@@ -54,7 +56,7 @@ export function ProjectFormDialog({ project, open, onClose, onSaved }: { project
     setBusy(true); setError("");
     try {
       // Empty department / cost / dates stay "to follow" when editing (Admin-added Ongoing projects).
-      const body = { ...f, cost: f.cost ? Number(f.cost) : null, department_id: f.department_id || null, start: f.start || null, finish: f.finish || null, pm: f.pm || null, route: f.route || null, expected_finish: f.expected_finish || null,
+      const body = { ...f, ...(project?.canRecordCompletion && completionDate ? {actual_completion_date: completionDate} : {}), cost: f.cost ? Number(f.cost) : null, department_id: f.department_id || null, start: f.start || null, finish: f.finish || null, pm: f.pm || null, route: f.route || null, expected_finish: f.expected_finish || null,
         parent_id: f.parent_id || null, ...(project ? { version: project.version } : {}) };
       const r = project ? await mutate("put", `/projects/${project.id}`, body) : await mutate("post", "/projects", body);
       onSaved?.(r.data); onClose();
@@ -67,6 +69,11 @@ export function ProjectFormDialog({ project, open, onClose, onSaved }: { project
         {!project && <Alert severity="info" sx={{ mb: 2 }}>A unique Project ID is generated on save; the project starts at the Registration stage and is added to the company Project List.</Alert>}
         {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
         <ProjectFields f={f} set={set} lk={lk} parents={parents} admin={!!me?.admin} threshold={me?.settings.amr_threshold} project={project} />
+        {project && project.stage >= ST.ONGOING && <TextField fullWidth sx={{mt: 1.5}} type="date" label="Actual completion date"
+          value={completionDate} disabled={!project.canRecordCompletion} onChange={e => setCompletionDate(e.target.value)}
+          InputLabelProps={{shrink:true}} inputProps={{min:f.start || undefined,max:me?.today}}
+          helperText={project.canRecordCompletion ? "Saving this date marks the project completed across the application." : undefined} />}
+        {project && completionDate && project.category === "Corporate AMR" && <CompletionCertificate pid={project.id} />}
       </DialogContent>
       <DialogActions><Button onClick={onClose}>Cancel</Button><Button variant="contained" disabled={busy} onClick={save}>{project ? "Save changes" : "Register project"}</Button></DialogActions>
     </Dialog>

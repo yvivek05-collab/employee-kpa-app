@@ -122,3 +122,17 @@ def test_contract_type_and_capex_rules(admin, db):
     with pytest.raises(IntegrityError):
         db.commit()
     db.rollback()
+def test_monitoring_edit_records_shared_completion_date(admin, db):
+    path = "/api/v1/monitoring/projects"
+    manager = post(admin, "/api/v1/employees", employee("EDPM1"))
+    project = post(admin, path + "/quick", {"pm": manager["id"], "name": "Completion date test", "start": "2025-01-01"})
+    result = admin.put(path + "/" + project["id"], json={
+        "pm": manager["id"], "name": project["name"], "actual_completion_date": "2025-04-12", "version": project["version"],
+    })
+    assert result.status_code == 200, result.text
+    assert result.json()["data"]["completedOn"] == "2025-04-12"
+    assert result.json()["data"]["stageName"] == "Completed"
+    db.expire_all()
+    master = db.get(Project, project["id"])
+    assert master.actual_completion_date == date(2025, 4, 12)
+    assert status(master, date(2025, 4, 12)) == "Completed"
