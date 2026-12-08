@@ -7,34 +7,52 @@ import { usePmMutate, useLookups, useProjects, usePmMe, cr, fmtDate, type PmProj
 
 /** Admin: add a project straight to Project Monitoring as Ongoing. Only the name is required;
  *  department, Project Manager, cost and schedule can be filled in later when available. */
-export function QuickProjectDialog({ open, onClose, onSaved }: { open: boolean; onClose: () => void; onSaved: (p: PmProject, msg: string) => void }) {
+export function QuickProjectDialog({ open, onClose, onSaved, plantLevel = false }: { plantLevel?: boolean; open: boolean; onClose: () => void; onSaved: (p: PmProject, msg: string) => void }) {
   const { data: lk } = useLookups();
   const mutate = usePmMutate();
-  const empty = { name: "", department_id: "", pm: "", cost: "", start: "", finish: "", description: "", note: "" };
+  const empty = { name: "", department_id: "", pm: "", cost: "", start: "", finish: "", description: "", note: "", at_no: "", at_date: "", party: "", period: "", unit: "Month", anticipated: "", completed: "" };
   const [f, setF] = useState(empty), [error, setError] = useState(""), [busy, setBusy] = useState(false);
   const set = (k: keyof typeof empty) => (e: { target: { value: string } }) => setF((x) => ({ ...x, [k]: e.target.value }));
+  const scheduled = (() => {
+    if (!f.start || !f.period || Number(f.period) < 1) return "";
+    const [year, month, day] = f.start.split("-").map(Number);
+    const n = Number(f.period);
+    const d = f.unit === "Week" ? new Date(Date.UTC(year, month - 1, day + n * 7)) : new Date(Date.UTC(year, month - 1 + n, 1));
+    if (f.unit === "Month") d.setUTCDate(Math.min(day, new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate()));
+    return d.toISOString().slice(0, 10);
+  })();
   const save = async () => {
     setBusy(true); setError("");
     try {
       const r = await mutate("post", "/projects/quick", { name: f.name, department_id: f.department_id || null, pm: f.pm || null, cost: f.cost ? Number(f.cost) : null,
-        start: f.start || null, finish: f.finish || null, description: f.description, note: f.note });
+        start: f.start || null, finish: plantLevel ? scheduled || null : f.finish || null,
+        ...(plantLevel ? {plant_level:true, at_no:f.at_no, at_date:f.at_date || null, party:f.party, implementation_period:Number(f.period) || null, implementation_unit:f.unit, anticipated_finish:f.anticipated || scheduled || null, actual_completion_date:f.completed || null} : {}), description: f.description, note: f.note });
       setF(empty); onSaved(r.data, r.message);
     } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   };
   return (
     <Dialog open={open} onClose={() => !busy && onClose()} maxWidth="sm" fullWidth>
-      <DialogTitle>Add ongoing project<div className="pm-small pm-muted">Goes straight to Project Monitoring as Ongoing. Only the name is needed now; the rest can be filled in later.</div></DialogTitle>
+      <DialogTitle>{plantLevel ? "Add Plant Level AMR project" : "Add ongoing project"}<div className="pm-small pm-muted">Goes straight to Project Monitoring as Ongoing. Complete the available project details.</div></DialogTitle>
       <DialogContent sx={{ display: "grid", gap: 2, pt: "8px !important" }}>
         {error && <Alert severity="error">{error}</Alert>}
         <TextField required label="Project name" value={f.name} onChange={set("name")} inputProps={{ maxLength: 120 }} />
         <Autocomplete options={lk?.departments || []} getOptionLabel={(d) => d.name} value={lk?.departments.find((d) => d.id === f.department_id) || null}
           onChange={(_, d) => setF((x) => ({ ...x, department_id: d?.id || "" }))} renderInput={(p) => <TextField {...p} label="Department (optional)" />} />
+        {plantLevel && <>
+          <TextField label="A/T No." value={f.at_no} onChange={set("at_no")} />
+          <TextField type="date" label="A/T date" value={f.at_date} onChange={set("at_date")} InputLabelProps={{shrink:true}} />
+          <TextField label="Name of party" value={f.party} onChange={set("party")} />
+          <TextField type="number" label="Implementation period" value={f.period} onChange={set("period")} inputProps={{min:1,max:1200,step:1}} />
+          <TextField select label="Period unit" value={f.unit} onChange={set("unit")}><MenuItem value="Month">Months</MenuItem><MenuItem value="Week">Weeks</MenuItem></TextField>
+          <TextField type="date" label="Anticipated finish" value={f.anticipated || scheduled} onChange={set("anticipated")} InputLabelProps={{shrink:true}} />
+          <TextField type="date" label="Actual completion date" value={f.completed} onChange={set("completed")} InputLabelProps={{shrink:true}} />
+        </>}
         <Autocomplete options={lk?.employees || []} getOptionLabel={(e) => `${e.name} · ${e.number}`} value={lk?.employees.find((e) => e.id === f.pm) || null}
           onChange={(_, e) => setF((x) => ({ ...x, pm: e?.id || "" }))} renderInput={(p) => <TextField {...p} label="Project Manager (optional)" helperText="The Project Manager can create the project's S-Curve and CAPEX" />} />
         <TextField type="number" label="Estimated cost, ₹ crore (optional)" value={f.cost} onChange={set("cost")} inputProps={{ min: 0, step: "0.01" }} />
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
           <TextField type="date" label="Start (optional)" value={f.start} onChange={set("start")} InputLabelProps={{ shrink: true }} />
-          <TextField type="date" label="Scheduled completion (optional)" value={f.finish} onChange={set("finish")} InputLabelProps={{ shrink: true }} />
+          <TextField type="date" label="Scheduled completion (optional)" value={plantLevel ? scheduled : f.finish} onChange={set("finish")} InputProps={{readOnly:plantLevel}} InputLabelProps={{ shrink: true }} />
         </div>
         <TextField multiline minRows={2} label="Scope / description (optional)" value={f.description} onChange={set("description")} />
         <TextField label="Note (recorded in the project history)" value={f.note} onChange={set("note")} inputProps={{ maxLength: 1000 }} />

@@ -1124,6 +1124,14 @@ def save_corridor_playlist(body: CorridorPlaylist, request: Request, a: Access =
 
 class QuickProjectIn(Input):
     """Only the name is needed; department, manager, cost and schedule may follow when available."""
+    plant_level: bool = False
+    at_no: str = Field(default="", max_length=60)
+    at_date: date | None = None
+    party: str = Field(default="", max_length=160)
+    implementation_period: int | None = Field(default=None, ge=1, le=1200)
+    implementation_unit: str = "Month"
+    anticipated_finish: date | None = None
+    actual_completion_date: date | None = None
     name: str = Field(min_length=3, max_length=120)
     department_id: str | None = None
     pm: str | None = None
@@ -1162,6 +1170,13 @@ def quick_project(body: QuickProjectIn, request: Request, a: Access = Depends(ac
         if not e or e.organization_id != org or e.deleted_at or e.status not in ("Active", "Transferred"):
             raise HTTPException(422, "The project manager must be an active employee")
         pm_id = e.id
+    if body.plant_level:
+        from app.api.v1.project_contract import completion
+        if not body.department_id or not body.start or not body.implementation_period or body.implementation_unit not in ("Month", "Week"):
+            raise HTTPException(422, "Department, start date and implementation period are required")
+        body.finish = completion(body.start, body.implementation_period, body.implementation_unit)
+        if body.actual_completion_date and (body.actual_completion_date < body.start or body.actual_completion_date > a.today):
+            raise HTTPException(422, "Completion must be between the start date and today")
     if body.start and body.finish and body.finish <= body.start:
         raise HTTPException(422, "Scheduled completion must be after the start date")
     status = db.scalar(select(ProjectStatus).where(ProjectStatus.organization_id == org, ProjectStatus.is_active.is_(True),
@@ -1181,7 +1196,18 @@ def quick_project(body: QuickProjectIn, request: Request, a: Access = Depends(ac
     db.add(pm)
     db.flush()
     add_history(db, a, project.id, "", R.STAGES[R.REGISTRATION], "Project added by Admin")
+    if body.plant_level:
+        pm.route = "plant"
+        pm.po_no = body.at_no.strip() or None
+        pm.expected_finish = body.anticipated_finish or body.finish
+        project.loa_date = body.at_date
+        project.contractor = body.party.strip() or None
+        project.schedule_count = body.implementation_period
+        project.schedule_unit = body.implementation_unit
     mark_released(db, a, project, pm, body.note or "Added by Admin as Ongoing; details to follow")
+    if body.plant_level and body.actual_completion_date:
+        record_completion_date(db, a, project, pm, body.actual_completion_date)
+        add_history(db, a, project.id, R.STAGES[R.ONGOING], R.STAGES[R.COMPLETED], "Project completed", f"Actual completion date: {body.actual_completion_date}")
     db.flush()
     if body.cost:
         seed_project_capex(db, project.id, body.cost, body.start, body.finish)

@@ -84,7 +84,7 @@ export function OngoingProjects() {
   return (
     <div className="pm-page" {...page("Ongoing Projects", "Projects in execution · select a row, then open its window")}>
       {note && <Alert severity="success" onClose={() => setNote("")}>{note}</Alert>}
-      {me?.admin && <QuickProjectDialog open={adding} onClose={() => setAdding(false)} onSaved={(p, m) => { setAdding(false); setNote(m); setParams({ tab: p.category === "Plant Level AMR" ? "plant" : "corporate", id: p.id }); }} />}
+      {me?.admin && <QuickProjectDialog plantLevel={tab === "plant"} open={adding} onClose={() => setAdding(false)} onSaved={(p, m) => { setAdding(false); setNote(m); setParams({ tab: p.category === "Plant Level AMR" ? "plant" : "corporate", id: p.id }); }} />}
       <Card>
         {me?.admin && <div className="pm-actions" style={{ marginBottom: 8 }}><Button variant="contained" size="small" onClick={() => setAdding(true)}>＋ Add ongoing project</Button>
           <span className="pm-small pm-muted">Admin: add a project directly as Ongoing; other details can be filled in later.</span></div>}
