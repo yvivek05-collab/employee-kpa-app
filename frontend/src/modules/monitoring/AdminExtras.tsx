@@ -42,7 +42,7 @@ export function QuickProjectDialog({ open, onClose, onSaved, plantLevel = false 
           <TextField label="A/T No." value={f.at_no} onChange={set("at_no")} />
           <TextField type="date" label="A/T date" value={f.at_date} onChange={set("at_date")} InputLabelProps={{shrink:true}} />
           <TextField label="Name of party" value={f.party} onChange={set("party")} />
-          <TextField type="number" label="Implementation period" value={f.period} onChange={set("period")} inputProps={{min:1,max:1200,step:1}} />
+          <TextField required type="number" label="Implementation period" value={f.period} onChange={set("period")} inputProps={{min:1,max:1200,step:1}} />
           <TextField select label="Period unit" value={f.unit} onChange={set("unit")}><MenuItem value="Month">Months</MenuItem><MenuItem value="Week">Weeks</MenuItem></TextField>
           <TextField type="date" label="Anticipated finish" value={f.anticipated || scheduled} onChange={set("anticipated")} InputLabelProps={{shrink:true}} />
           <TextField type="date" label="Actual completion date" value={f.completed} onChange={set("completed")} InputLabelProps={{shrink:true}} />
@@ -51,13 +51,13 @@ export function QuickProjectDialog({ open, onClose, onSaved, plantLevel = false 
           onChange={(_, e) => setF((x) => ({ ...x, pm: e?.id || "" }))} renderInput={(p) => <TextField {...p} label="Project Manager (optional)" helperText="The Project Manager can create the project's S-Curve and CAPEX" />} />
         <TextField type="number" label="Estimated cost, ₹ crore (optional)" value={f.cost} onChange={set("cost")} inputProps={{ min: 0, step: "0.01" }} />
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
-          <TextField type="date" label="Start (optional)" value={f.start} onChange={set("start")} InputLabelProps={{ shrink: true }} />
-          <TextField type="date" label="Scheduled completion (optional)" value={plantLevel ? scheduled : f.finish} onChange={set("finish")} InputProps={{readOnly:plantLevel}} InputLabelProps={{ shrink: true }} />
+          <TextField required={plantLevel} type="date" label={plantLevel ? "Schedule start" : "Start (optional)"} value={f.start} onChange={set("start")} InputLabelProps={{ shrink: true }} />
+          <TextField required={plantLevel} type="date" label={plantLevel ? "Scheduled completion" : "Scheduled completion (optional)"} value={plantLevel ? scheduled : f.finish} onChange={set("finish")} InputProps={{readOnly:plantLevel}} InputLabelProps={{ shrink: true }} />
         </div>
         <TextField multiline minRows={2} label="Scope / description (optional)" value={f.description} onChange={set("description")} />
         <TextField label="Note (recorded in the project history)" value={f.note} onChange={set("note")} inputProps={{ maxLength: 1000 }} />
       </DialogContent>
-      <DialogActions><Button onClick={onClose} disabled={busy}>Cancel</Button><Button variant="contained" onClick={save} disabled={busy || f.name.trim().length < 3}>Add as Ongoing</Button></DialogActions>
+      <DialogActions><Button onClick={onClose} disabled={busy}>Cancel</Button><Button variant="contained" onClick={save} disabled={busy || f.name.trim().length < 3 || (plantLevel && (!f.department_id || !f.start || !scheduled))}>Add as Ongoing</Button></DialogActions>
     </Dialog>
   );
 }
