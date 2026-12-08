@@ -1,0 +1,20 @@
+from datetime import date
+from test_foundation import employee
+from test_performance import post
+from app.models import Project, PmProject
+
+def test_plant_amr_quick_project_persists_all_fields(admin, db):
+    plant = post(admin, "/api/v1/organization-nodes", {"kind":"plant","code":"QA", "name":"Plant QA"})
+    dept = post(admin, "/api/v1/organization-nodes", {"kind":"department","code":"QD","name":"Dept QA","parent_id":plant["id"]})
+    payload = {"plant_level":True,"name":"Plant AMR persistence","department_id":dept["id"],"at_no":"AT-45",
+               "at_date":"2025-01-03","party":"Example Agency","start":"2025-01-31",
+               "implementation_period":2,"implementation_unit":"Month","anticipated_finish":"2025-05-01",
+               "actual_completion_date":"2025-05-02"}
+    created = post(admin, "/api/v1/monitoring/projects/quick", payload)
+    db.expire_all()
+    p, m = db.get(Project,created["id"]), db.get(PmProject,created["id"])
+    assert (p.department_id,p.loa_date,p.contractor,p.start_date,p.planned_completion_date)==(dept["id"],date(2025,1,3),"Example Agency",date(2025,1,31),date(2025,3,31))
+    assert (p.schedule_count,p.schedule_unit,m.po_no,m.expected_finish,p.actual_completion_date)==(2,"Month","AT-45",date(2025,5,1),date(2025,5,2))
+    loaded = admin.get("/api/v1/monitoring/projects/" + p.id).json()["data"]
+    assert loaded["stageName"] == "Completed"
+    assert loaded["completedOn"] == "2025-05-02"
