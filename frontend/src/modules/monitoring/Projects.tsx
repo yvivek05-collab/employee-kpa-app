@@ -647,7 +647,7 @@ export function PlantAmrScheme() {
       {!id ? <Card><Empty>Select a Plant Level AMR project.</Empty></Card> : !data ? <CircularProgress size={24} /> : (
         <Card title={`${data.project.code} · ${data.project.name}`} sub={`Schedule ${fmtDate(data.project.start)} → ${fmtDate(data.project.finish)}`}>
           <div className="pm-table-wrap"><table className="pm-table pm-approval">
-            <thead><tr><th>Month</th><th className="num">Physical %</th><th className="num">Actual CAPEX (₹ Cr)</th><th>Remarks</th><th>Status (as on month end)</th></tr></thead>
+            <thead><tr><th>Month</th><th>Physical %</th><th>Actual CAPEX (₹ Cr)</th><th>Remarks</th><th>Status (as on month end)</th></tr></thead>
             <tbody>{rows.map((r, i) => {
               const ro = !data.canEdit || !!r.locked;
               return (
