@@ -47,7 +47,7 @@ def plan_json(p: PmCapexPlan) -> dict:
             "approved_by": p.approved_by, "approved_at": p.approved_at.isoformat() if p.approved_at else None, "remarks": p.remarks}
 
 
-def load_rows(db, plan_id, amr_categories=None) -> list[dict]:
+def load_rows(db, plan_id, amr_categories=None, completed_plants=None) -> list[dict]:
     rows = [{"id": r.id, "parent_id": r.parent_id, "sort": r.sort, "label": r.label, "project_id": r.project_id,
              "months": ([float(x or 0) for x in (r.months or [])] + [0.0] * 12)[:12]}
             for r in db.scalars(select(PmCapexRow).where(PmCapexRow.plan_id == plan_id).order_by(PmCapexRow.sort))]
@@ -61,16 +61,23 @@ def load_rows(db, plan_id, amr_categories=None) -> list[dict]:
             r["parent_id"] = parents[r["parent_id"]]
     if amr_categories:
         groups = {(r["parent_id"], r["label"].partition(".")[0]): r for r in rows
-                  if not r["project_id"] and r["label"].startswith(("B2.", "B3."))}
+                  if not r["project_id"] and r["label"].startswith(("B1.", "B2.", "B3."))}
         by_id = {r["id"]: r for r in groups.values()}
         for row in rows:
             parent = by_id.get(row["parent_id"])
             category = amr_categories.get(row["project_id"])
             if parent and category:
-                key = "B2" if category == "Corporate AMR" else "B3"
+                key = "B1" if row["project_id"] in (completed_plants or {}) else "B2" if category == "Corporate AMR" else "B3"
                 target = groups.get((parent["parent_id"], key))
                 if target:
                     row["parent_id"] = target["id"]
+        completed_group = next((r for r in rows if not r["project_id"] and r["label"].startswith("B1.")), None)
+        existing = {r["project_id"] for r in rows if r["project_id"]}
+        if completed_group:
+            for pid, name in (completed_plants or {}).items():
+                if pid not in existing:
+                    rows.append({"id": f"completed-{pid}", "parent_id": completed_group["id"], "sort": len(rows),
+                                 "label": name, "project_id": pid, "months": [0.0] * 12})
         siblings = {}
         for row in rows:
             siblings.setdefault(row["parent_id"], []).append(row)
@@ -111,7 +118,9 @@ def categories(db, a: Access) -> dict[str, str]:
 def plan_payload(db, a: Access, plan: PmCapexPlan) -> dict:
     from app.api.v1.finance import opening_derived, opening_locked
     port = [item for item in portfolio(db, a) if item[0].contract_type != "COM"]
-    rows = load_rows(db, plan.id, {p.id: s["category"] for p, _, s in port})
+    completed_plants = {p.id: p.name for p, m, summary in port
+                        if summary["category"] == "Plant Level AMR" and scheme_group(p, m, summary) == "B1"}
+    rows = load_rows(db, plan.id, {p.id: s["category"] for p, _, s in port}, completed_plants)
     ids = [p.id for p, _, _ in port]
     opening = opening_derived(db, ids, plan.fy)
     for pid, amount in db.execute(select(PmCapex.project_id, PmCapex.opening).where(
