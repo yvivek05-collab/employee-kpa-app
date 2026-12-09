@@ -15,6 +15,10 @@ def test_plant_amr_quick_project_persists_all_fields(admin, db):
     p, m = db.get(Project,created["id"]), db.get(PmProject,created["id"])
     assert (p.department_id,p.loa_date,p.contractor,p.start_date,p.planned_completion_date)==(dept["id"],date(2025,1,3),"Example Agency",date(2025,1,31),date(2025,3,31))
     assert (p.schedule_count,p.schedule_unit,m.po_no,m.expected_finish,p.actual_completion_date)==(2,"Month","AT-45",date(2025,5,1),date(2025,5,2))
+    duplicate_name = admin.post("/api/v1/monitoring/projects/quick", json={**payload, "name":"  PLANT AMR PERSISTENCE  ", "at_no":"OTHER"})
+    assert duplicate_name.status_code == 409
+    duplicate_at = admin.post("/api/v1/monitoring/projects/quick", json={**payload, "name":"Another project", "at_no":" at-45 "})
+    assert duplicate_at.status_code == 409
     loaded = admin.get("/api/v1/monitoring/projects/" + p.id).json()["data"]
     assert loaded["stageName"] == "Completed"
     assert loaded["completedOn"] == "2025-05-02"

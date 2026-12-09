@@ -1162,6 +1162,27 @@ def quick_project(body: QuickProjectIn, request: Request, a: Access = Depends(ac
     need_admin(a)
     org = a.user.organization_id
     performance.lock(db, a.user)
+    if body.plant_level:
+        name = body.name.strip()
+        duplicate_name = db.scalar(select(Project.id).where(
+            Project.organization_id == org,
+            func.lower(func.trim(Project.name)) == name.lower(),
+        ).limit(1))
+        if duplicate_name:
+            raise HTTPException(409, "A project with this name already exists.")
+        at_no = body.at_no.strip()
+        if at_no:
+            from app.models import MmAtRecord
+            duplicate_po = db.scalar(select(PmProject.project_id).where(
+                PmProject.organization_id == org,
+                func.lower(func.trim(PmProject.po_no)) == at_no.lower(),
+            ).limit(1))
+            duplicate_at = db.scalar(select(MmAtRecord.id).where(
+                MmAtRecord.organization_id == org,
+                func.lower(func.trim(MmAtRecord.at_no)) == at_no.lower(),
+            ).limit(1))
+            if duplicate_po or duplicate_at:
+                raise HTTPException(409, "A project with this A/T number already exists.")
     st = settings_of(db, org)
     dept = department(db, org, body.department_id) if body.department_id else None
     pm_id = None
