@@ -1,10 +1,10 @@
 import { CompletionCertificate } from "./CompletionCertificate";
 import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Alert, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, TextField } from "@mui/material";
 import { ArrowLeft } from "lucide-react";
-import { get } from "../../api/client";
+import { api, errorMessage, get } from "../../api/client";
 import { download } from "../../api/download";
 import { Card, CatBadge, Empty, FyBadge, Kpi, Pill, Progress, StageBadge, StatusBadge } from "./components";
 import { ST, cr, fmtDate, num, pct, usePmMe, usePmMutate, useProjects, type PmProject } from "./pm";
@@ -68,6 +68,11 @@ export function UnderTendering() {
 export function OngoingProjects() {
   const { can, me } = usePmMe();
   const [adding, setAdding] = useState(false), [note, setNote] = useState("");
+  const [deleting, setDeleting] = useState<PmProject | null>(null);
+  const [deleteReason, setDeleteReason] = useState("");
+  const [deleteError, setDeleteError] = useState("");
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  const cache = useQueryClient();
   const { data: projects = [], isLoading, isError } = useProjects();
   const [params, setParams] = useSearchParams();
   const nav = useNavigate();
@@ -108,10 +113,30 @@ export function OngoingProjects() {
           </span>
         </div>
       </Card>
+      <Dialog open={!!deleting} onClose={() => !deleteBusy && setDeleting(null)} fullWidth maxWidth="sm">
+        <DialogTitle>Delete project</DialogTitle>
+        <DialogContent>
+          {deleteError && <Alert severity="error">{deleteError}</Alert>}
+          <p>Remove {deleting?.name} from active project lists?</p>
+          <TextField fullWidth label="Reason" value={deleteReason} onChange={e => setDeleteReason(e.target.value)} inputProps={{maxLength:2000}} />
+        </DialogContent>
+        <DialogActions><Button disabled={deleteBusy} onClick={() => setDeleting(null)}>Cancel</Button>
+          <Button color="error" disabled={deleteBusy || deleteReason.trim().length < 3} onClick={async () => {
+            if (!deleting) return;
+            setDeleteBusy(true); setDeleteError("");
+            try {
+              await api.delete(`/performance/project-contracts/${deleting.id}`, {data:{version:deleting.version, reason:deleteReason.trim()}});
+              await cache.invalidateQueries();
+              setDeleting(null); setDeleteReason(""); setParams({tab}); setNote("Project removed.");
+            } catch (error) { setDeleteError(errorMessage(error)); }
+            finally { setDeleteBusy(false); }
+          }}>Delete project</Button>
+        </DialogActions>
+      </Dialog>
       <Card title={`${cat} – ongoing and completed projects`} sub={tab === "corporate" ? "Click to select · double-click to open Contract Details" : "Click to select"}>
         {isError ? <Alert severity="error">Could not load your projects. Refresh the page or ask your administrator to check Project Monitoring access.</Alert> : isLoading ? <CircularProgress size={24} /> : (
           <div className="pm-table-wrap"><table className="pm-table">
-            <thead><tr><th>Project</th><th>Sch. / Expected</th><th>Progress</th><th>Status</th><th>FY Status</th><th>S-Curve</th></tr></thead>
+            <thead><tr><th>Project</th><th>Sch. / Expected</th><th>Progress</th><th>Status</th><th>FY Status</th><th>S-Curve</th>{me?.admin && <th>Action</th>}</tr></thead>
             <tbody>{list.map((p) => (
               <tr key={p.id} className={`click ${sel?.id === p.id ? "selected" : ""}`} aria-selected={sel?.id === p.id} onClick={() => select(p)}
                 onDoubleClick={() => tab === "corporate" && can("contracts:view") && nav(`/monitoring/contract?id=${p.id}`)}>
@@ -121,6 +146,7 @@ export function OngoingProjects() {
                 <td title={p.progressSource}><Progress v={p.progress} /><small className="pm-muted">plan {pct(p.planned)}</small></td>
                 <td><StatusBadge s={p.status} /></td><td><FyBadge fy={p.fyClass} /></td>
                 <td>{p.hasActivePlan ? <Pill tone="green">Active plan</Pill> : <Pill tone="amber">No active plan</Pill>}</td>
+                {me?.admin && <td><Button color="error" size="small" onClick={e => {e.stopPropagation(); setDeleting(p); setDeleteReason(""); setDeleteError("");}}>Delete</Button></td>}
               </tr>))}</tbody>
           </table>{!list.length && <Empty>{projects.length ? `No visible ${cat} project is ongoing or completed and released for monitoring.` : "No projects are visible to this login. Ask your administrator to check the linked employee and assignment effective dates."}</Empty>}</div>
         )}

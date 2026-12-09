@@ -1165,7 +1165,7 @@ def quick_project(body: QuickProjectIn, request: Request, a: Access = Depends(ac
     if body.plant_level:
         name = body.name.strip()
         duplicate_name = db.scalar(select(Project.id).where(
-            Project.organization_id == org,
+            Project.organization_id == org, Project.is_active.is_(True),
             func.lower(func.trim(Project.name)) == name.lower(),
         ).limit(1))
         if duplicate_name:
@@ -1173,12 +1173,12 @@ def quick_project(body: QuickProjectIn, request: Request, a: Access = Depends(ac
         at_no = body.at_no.strip()
         if at_no:
             from app.models import MmAtRecord
-            duplicate_po = db.scalar(select(PmProject.project_id).where(
-                PmProject.organization_id == org,
+            duplicate_po = db.scalar(select(PmProject.project_id).join(Project, Project.id == PmProject.project_id).where(
+                PmProject.organization_id == org, Project.is_active.is_(True),
                 func.lower(func.trim(PmProject.po_no)) == at_no.lower(),
             ).limit(1))
-            duplicate_at = db.scalar(select(MmAtRecord.id).where(
-                MmAtRecord.organization_id == org,
+            duplicate_at = db.scalar(select(MmAtRecord.id).join(Project, Project.id == MmAtRecord.project_id).where(
+                MmAtRecord.organization_id == org, Project.is_active.is_(True),
                 func.lower(func.trim(MmAtRecord.at_no)) == at_no.lower(),
             ).limit(1))
             if duplicate_po or duplicate_at:
