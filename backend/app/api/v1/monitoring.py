@@ -1156,6 +1156,84 @@ def mark_released(db, a: Access, p: Project, pm: PmProject, note: str):
     sync_project(db, p, pm, a.today)
 
 
+PLANT_IMPORT_HEADERS = ["Project name", "Department code", "A/T number", "A/T date", "Name of party",
+                        "Start date", "Implementation period", "Period unit", "Anticipated finish", "Actual completion date"]
+
+
+@router.get("/admin/plant-upload-template")
+def plant_upload_template(a: Access = Depends(access)):
+    from io import BytesIO
+    from openpyxl import Workbook
+    from fastapi.responses import Response
+    need_admin(a)
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.title = "Plant AMR projects"
+    sheet.append(PLANT_IMPORT_HEADERS)
+    sheet.freeze_panes = "A2"
+    for column in sheet.columns:
+        sheet.column_dimensions[column[0].column_letter].width = 24
+    output = BytesIO()
+    workbook.save(output)
+    return Response(output.getvalue(), media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition": 'attachment; filename="plant_amr_template.xlsx"'})
+
+
+@router.post("/admin/plant-upload")
+async def plant_upload(request: Request, a: Access = Depends(access), db=Depends(get_db, scope="function")):
+    from io import BytesIO
+    from openpyxl import load_workbook
+    from pydantic import ValidationError
+    need_admin(a)
+    content = await request.body()
+    if len(content) > 5 * 1024 * 1024:
+        raise HTTPException(413, "File exceeds 5 MB")
+    try:
+        workbook = load_workbook(BytesIO(content), read_only=True, data_only=True)
+        sheet = workbook.worksheets[0]
+        rows = sheet.iter_rows(values_only=True)
+        headers = next(rows)
+        if list(headers[:len(PLANT_IMPORT_HEADERS)]) != PLANT_IMPORT_HEADERS:
+            raise ValueError("Use the supplied template without changing its column headings")
+        imported = 0
+        for row_number, values in enumerate(rows, start=2):
+            if row_number > 1002:
+                raise ValueError("The file may contain at most 1,000 projects")
+            if not any(value is not None and str(value).strip() for value in values):
+                continue
+            values = list(values[:len(PLANT_IMPORT_HEADERS)])
+            values += [None] * (len(PLANT_IMPORT_HEADERS) - len(values))
+            name, dept_code, at_no, at_date, party, start, period, unit, anticipated, completed = values
+            dept = db.scalar(select(OrganizationNode).where(
+                OrganizationNode.organization_id == a.user.organization_id, OrganizationNode.kind == "department",
+                OrganizationNode.is_active.is_(True), func.lower(func.trim(OrganizationNode.code)) == str(dept_code or "").strip().lower()))
+            if not dept:
+                raise ValueError(f"Row {row_number}: department code is missing or invalid")
+            def day(value):
+                if hasattr(value, "hour") and hasattr(value, "date"):
+                    return value.date()
+                if isinstance(value, date):
+                    return value
+                if not value:
+                    return None
+                return date.fromisoformat(str(value).strip())
+            try:
+                body = QuickProjectIn(plant_level=True, name=str(name or "").strip(), department_id=dept.id,
+                    at_no=str(at_no or "").strip(), at_date=day(at_date), party=str(party or "").strip(),
+                    start=day(start), implementation_period=period,
+                    implementation_unit={"months":"Month", "month":"Month", "weeks":"Week", "week":"Week"}.get(str(unit or "").strip().lower(), str(unit or "")),
+                    anticipated_finish=day(anticipated), actual_completion_date=day(completed))
+                quick_project(body, request, a, db)
+                imported += 1
+            except (HTTPException, ValidationError, ValueError, TypeError) as exc:
+                detail = exc.detail if isinstance(exc, HTTPException) else str(exc)
+                raise ValueError(f"Row {row_number}: {detail}") from exc
+        workbook.close()
+    except Exception as exc:
+        raise HTTPException(422, str(exc) or "Could not read the Excel file") from exc
+    return ok({"imported": imported}, "Projects uploaded")
+
+
 @router.post("/projects/quick", status_code=201)
 def quick_project(body: QuickProjectIn, request: Request, a: Access = Depends(access), db=Depends(get_db, scope="function")):
     """Admin adds a project straight to Project Monitoring as Ongoing; the rest is filled in later."""

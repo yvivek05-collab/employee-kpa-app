@@ -72,6 +72,8 @@ export function OngoingProjects() {
   const [deleteReason, setDeleteReason] = useState("");
   const [deleteError, setDeleteError] = useState("");
   const [deleteBusy, setDeleteBusy] = useState(false);
+  const [uploadBusy, setUploadBusy] = useState(false);
+  const [uploadError, setUploadError] = useState("");
   const cache = useQueryClient();
   const { data: projects = [], isLoading, isError } = useProjects();
   const [params, setParams] = useSearchParams();
@@ -90,7 +92,21 @@ export function OngoingProjects() {
     <div className="pm-page" {...page("Ongoing Projects", "Ongoing and completed projects · select a row, then open its window")}>
       {note && <Alert severity="success" onClose={() => setNote("")}>{note}</Alert>}
       {me?.admin && <QuickProjectDialog plantLevel={tab === "plant"} open={adding} onClose={() => setAdding(false)} onSaved={(p, m) => { setAdding(false); setNote(m); setParams({ tab: p.category === "Plant Level AMR" ? "plant" : "corporate", id: p.id }); }} />}
+      {uploadError && <Alert severity="error" onClose={() => setUploadError("")}>{uploadError}</Alert>}
       <Card>
+        {me?.admin && tab === "plant" && <div className="pm-actions" style={{marginBottom:8}}>
+          <Button disabled={uploadBusy} onClick={() => download("/monitoring/admin/plant-upload-template", "plant_amr_template.xlsx").catch(e => setUploadError(errorMessage(e)))}>Download template</Button>
+          <Button component="label" disabled={uploadBusy}>Upload projects<input hidden type="file" accept=".xlsx" onChange={async e => {
+            const file = e.target.files?.[0]; e.target.value = "";
+            if (!file) return;
+            setUploadBusy(true); setUploadError("");
+            try {
+              const response = await api.post("/monitoring/admin/plant-upload", file, {headers:{"Content-Type":"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}});
+              await cache.invalidateQueries(); setNote(`${response.data.data.imported} projects uploaded.`);
+            } catch (error) { setUploadError(errorMessage(error)); }
+            finally { setUploadBusy(false); }
+          }} /></Button>
+        </div>}
         {me?.admin && <div className="pm-actions" style={{ marginBottom: 8 }}><Button variant="contained" size="small" onClick={() => setAdding(true)}>＋ Add ongoing project</Button>
           <span className="pm-small pm-muted">Admin: add a project directly as Ongoing; other details can be filled in later.</span></div>}
         <div className="pm-tabs">
