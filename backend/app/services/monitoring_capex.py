@@ -43,8 +43,8 @@ def actual_months(db, project_ids, fy) -> dict[str, list[float]]:
 # Initial plan structure. Once seeded, each plan owns its editable rows.
 DEFAULT_SCHEMES = (
     ("A", None, "MEP Schemes"), ("B", None, "AMR Schemes"),
-    ("B1", "B", "Completed AMR Schemes"), ("B2", "B", "Ongoing Corporate AMR Schemes"),
-    ("B3", "B", "Ongoing Plant Level AMR Schemes"), ("C", None, "Capital Repairs / Spares"),
+    ("B1", "B", "Completed Corporate AMR Schemes"), ("B2", "B", "Completed Plant Level AMR Schemes"),
+    ("B3", "B", "Ongoing Corporate AMR Schemes"), ("B4", "B", "Ongoing Plant Level AMR Schemes"), ("C", None, "Capital Repairs / Spares"),
     ("D", None, "Allocation for New / Upcoming Schemes"), ("D1", "D", "Order Placed"),
     ("D2", "D", "Stage-I Approved Schemes"), ("D3", "D", "Under Stage-I"),
     ("D4", "D", "Under Formulation"),
@@ -53,9 +53,9 @@ DEFAULT_SCHEMES = (
 
 def scheme_group(project, monitoring, summary):
     if project.actual_completion_date or monitoring.stage >= R.COMPLETED:
-        return "B1"
+        return "B1" if summary["category"] == "Corporate AMR" else "B2"
     if monitoring.stage == R.ONGOING:
-        return "B2" if summary["category"] == "Corporate AMR" else "B3"
+        return "B3" if summary["category"] == "Corporate AMR" else "B4"
     if monitoring.po_no:
         return "D1"
     if monitoring.stage > R.STAGE1:
