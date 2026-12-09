@@ -84,6 +84,10 @@ def listing(user=Depends(administrator),db=Depends(get_db, scope="function")):
     day = performance.today(db, user)
     progress = project_progress(db, fy_of(day), ids, day)
     monitoring = {m.project_id: m for m in db.scalars(select(PmProject).where(PmProject.project_id.in_(ids)))}
+    from types import SimpleNamespace
+    from app.api.v1.monitoring import approval_map, project_amr_category, settings_of
+    approvals = approval_map(db, ids)
+    threshold = float(settings_of(db, user.organization_id).amr_threshold)
     agencies = defaultdict(list)
     finishes = defaultdict(list)
     for c in db.scalars(select(PmContract).where(PmContract.project_id.in_(ids)).order_by(PmContract.contract_no, PmContract.id)):
@@ -100,6 +104,8 @@ def listing(user=Depends(administrator),db=Depends(get_db, scope="function")):
     for row in rows:
         item = present(db, user, row)
         pm = monitoring.get(row.id)
+        category_source = pm or SimpleNamespace(route="plant")
+        item["amr_category"] = project_amr_category(row, category_source, approvals.get(row.id, {}), threshold)
         item['display_contractor'] = row.contractor or ', '.join(dict.fromkeys(agencies[row.id]))
         item['display_finish'] = row.planned_completion_date or max(finishes[row.id], default=None)
         item['display_completion'] = row.actual_completion_date or (pm.completed_on if pm else None)
