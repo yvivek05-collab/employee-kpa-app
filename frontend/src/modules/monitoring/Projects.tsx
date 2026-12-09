@@ -74,7 +74,7 @@ export function OngoingProjects() {
   const tab = params.get("tab") === "plant" ? "plant" : "corporate";
   const cat = tab === "corporate" ? "Corporate AMR" : "Plant Level AMR";
   // Only projects released by Project MM (Stage-II approval, LOA, contract effective date saved).
-  const all = projects.filter((p) => !p.dropped && p.stage === ST.ONGOING && p.monitorable);
+  const all = projects.filter((p) => !p.dropped && (p.stage === ST.ONGOING || p.stage === ST.COMPLETED || p.stage === ST.COMMISSIONED) && p.monitorable);
   const list = all.filter((p) => p.category === cat);
   const sel = list.find((p) => p.id === params.get("id")) || null;
   const select = (p: PmProject) => setParams({ tab, id: p.id });
@@ -82,7 +82,7 @@ export function OngoingProjects() {
   const btn = (label: string, path: string, perm: string, primary = false) => can(perm) && (
     <span title={sel ? "" : "Select a project first"}><Button variant={primary ? "contained" : "outlined"} size="small" disabled={!sel} onClick={() => open(path)}>{label}</Button></span>);
   return (
-    <div className="pm-page" {...page("Ongoing Projects", "Projects in execution · select a row, then open its window")}>
+    <div className="pm-page" {...page("Ongoing Projects", "Ongoing and completed projects · select a row, then open its window")}>
       {note && <Alert severity="success" onClose={() => setNote("")}>{note}</Alert>}
       {me?.admin && <QuickProjectDialog plantLevel={tab === "plant"} open={adding} onClose={() => setAdding(false)} onSaved={(p, m) => { setAdding(false); setNote(m); setParams({ tab: p.category === "Plant Level AMR" ? "plant" : "corporate", id: p.id }); }} />}
       <Card>
@@ -97,7 +97,7 @@ export function OngoingProjects() {
           <span className="pm-actions">
             {btn("Contract Details & Appendix-2", "/monitoring/contract", "contracts:view", true)}
               {can("dpr:view") && <span title={!sel ? "Select a project first" : !sel.hasActivePlan ? "No active published S-Curve plan for this financial year – publish the plan first" : ""}>
-                <Button size="small" variant="contained" color="secondary" disabled={!sel || !sel.hasActivePlan} onClick={() => sel && nav(`/monitoring/dpr?id=${sel.id}`)}>DPR</Button></span>}
+                <Button size="small" variant="contained" color="secondary" disabled={!sel || sel.stage !== ST.ONGOING || !sel.hasActivePlan} onClick={() => sel && nav(`/monitoring/dpr?id=${sel.id}`)}>DPR</Button></span>}
             {tab === "corporate" ? <>
               {btn("S-Curve Planning", "/monitoring/scurve", "scurve:view")}
               {btn("Corporate AMR Master", "/monitoring/corporate-amr", "corporate_amr:view")}
@@ -108,7 +108,7 @@ export function OngoingProjects() {
           </span>
         </div>
       </Card>
-      <Card title={`${cat} – ongoing projects`} sub={tab === "corporate" ? "Click to select · double-click to open Contract Details" : "Click to select"}>
+      <Card title={`${cat} – ongoing and completed projects`} sub={tab === "corporate" ? "Click to select · double-click to open Contract Details" : "Click to select"}>
         {isError ? <Alert severity="error">Could not load your projects. Refresh the page or ask your administrator to check Project Monitoring access.</Alert> : isLoading ? <CircularProgress size={24} /> : (
           <div className="pm-table-wrap"><table className="pm-table">
             <thead><tr><th>Project</th><th>Sch. / Expected</th><th>Progress</th><th>Status</th><th>FY Status</th><th>S-Curve</th></tr></thead>
@@ -122,7 +122,7 @@ export function OngoingProjects() {
                 <td><StatusBadge s={p.status} /></td><td><FyBadge fy={p.fyClass} /></td>
                 <td>{p.hasActivePlan ? <Pill tone="green">Active plan</Pill> : <Pill tone="amber">No active plan</Pill>}</td>
               </tr>))}</tbody>
-          </table>{!list.length && <Empty>{projects.length ? `No visible ${cat} project is both ongoing and released for monitoring.` : "No projects are visible to this login. Ask your administrator to check the linked employee and assignment effective dates."}</Empty>}</div>
+          </table>{!list.length && <Empty>{projects.length ? `No visible ${cat} project is ongoing or completed and released for monitoring.` : "No projects are visible to this login. Ask your administrator to check the linked employee and assignment effective dates."}</Empty>}</div>
         )}
       </Card>
     </div>
