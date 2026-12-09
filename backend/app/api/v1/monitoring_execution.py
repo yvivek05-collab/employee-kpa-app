@@ -13,7 +13,7 @@ from app.api.v1.auth import ok
 from app.api.v1.monitoring import Access, access, build_ctx, get_pair, pairs_for, serialize, settings_of, iso
 from app.db.session import get_db
 from app.models import (
-    PmAppendixActivity, PmBillingMilestone, PmContract, PmCorporateAmr, PmPlantAmr, PmPlantAmrMonthly, PmProgressLog,
+    PmAppendixActivity, PmBillingMilestone, PmContract, PmCorporateAmr, PmPlantAmr, PmPlantAmrMonthly, PmProgressLog, PmCapexActual,
 )
 from app.schemas.foundation import Input
 from app.services.audit import record
@@ -589,6 +589,7 @@ def save_plant_master(pid: str, body: PlantMasterIn, request: Request, a: Access
 class MonthlyRow(Input):
     month: str = Field(pattern=r"^\d{4}-\d{2}$")
     physical_progress: float | None = Field(default=None, ge=0, le=100)
+    actual_capex: float | None = Field(default=None, ge=0)
     expected_finish: date | None = None
     edc: float | None = Field(default=None, ge=0)
     idc: float | None = Field(default=None, ge=0)
@@ -620,11 +621,18 @@ def monthly_view(db, a: Access, pid, fy) -> dict:
     p, pm = get_pair(db, a, pid)
     recs = {r.month: r for r in db.scalars(select(PmPlantAmrMonthly).where(PmPlantAmrMonthly.project_id == pid))}
     locks = scheme_locks(db, a, fy)
+    capex = {r.m: r for r in db.scalars(select(PmCapexActual).where(PmCapexActual.project_id == pid, PmCapexActual.fy == fy))}
+    from app.api.v1.finance import FinAccess, blocked_months
+    from app.models import Organization
+    finance = FinAccess(db, a.user)
+    org = db.get(Organization, a.user.organization_id)
+    finance_enabled = not org or (org.modules or {}).get("project_finance", True) is not False or a.user.is_super_admin
+    finance_locks = blocked_months(finance, fy)
     cur = a.today.strftime("%Y-%m")
     rows = []
-    for mm in R.months_of(fy):
+    for index, mm in enumerate(R.months_of(fy)):
         r = recs.get(mm)
-        rows.append({"month": mm, "label": R.month_label(mm), "physical_progress": F(r.physical_progress) if r else None,
+        rows.append({"month": mm, "label": R.month_label(mm), "actual_capex": F(capex[index].amount) if index in capex else None, "capex_locked": index in finance_locks, "physical_progress": F(r.physical_progress) if r else None,
                      "expected_finish": iso(r.expected_finish) if r else None, "edc": F(r.edc) if r else None, "idc": F(r.idc) if r else None,
                      "remarks": r.remarks if r else "",
                      "updated": f"{r.updated_by} · {r.updated_at:%d-%b-%Y %H:%M}" if r and r.updated_by else "",
@@ -632,7 +640,7 @@ def monthly_view(db, a: Access, pid, fy) -> dict:
                      if (r or mm <= cur) else "",
                      "locked": locks.get(mm, "")})
     return {"project": {"id": pid, "code": pm.business_no, "name": p.name, "start": iso(p.start_date), "finish": iso(p.planned_completion_date)},
-            "fy": fy, "rows": rows, "canEdit": can_scheme(a, pid),
+            "fy": fy, "rows": rows, "canEdit": can_scheme(a, pid), "canEditCapex": finance_enabled and finance.can_edit and can_scheme(a, pid) and pm.stage == R.ONGOING,
             "cumEdc": round(sum(float(r.edc or 0) for r in recs.values()), 2), "cumIdc": round(sum(float(r.idc or 0) for r in recs.values()), 2)}
 
 
@@ -650,6 +658,22 @@ def save_plant_monthly(pid: str, body: MonthlyIn, request: Request, a: Access = 
     allowed = set(R.months_of(body.fy))
     locks = scheme_locks(db, a, body.fy)
     old = {r.month: r for r in db.scalars(select(PmPlantAmrMonthly).where(PmPlantAmrMonthly.project_id == pid))}
+    from app.api.v1.finance import FinAccess, CapexIn, save_capex
+    capex_rows = {r.m: r for r in db.scalars(select(PmCapexActual).where(PmCapexActual.project_id == pid, PmCapexActual.fy == body.fy))}
+    capex_values = [float(capex_rows[i].amount) if i in capex_rows else 0.0 for i in range(12)]
+    updated_capex = capex_values.copy()
+    for row in body.rows:
+        if row.month not in allowed:
+            raise HTTPException(422, f"{row.month} is not in FY {body.fy}")
+        index = R.months_of(body.fy).index(row.month)
+        if "actual_capex" in row.model_fields_set:
+            updated_capex[index] = row.actual_capex or 0.0
+    if updated_capex != capex_values:
+        from app.models import Organization
+        org = db.get(Organization, a.user.organization_id)
+        if org and (org.modules or {}).get("project_finance", True) is False and not a.user.is_super_admin:
+            raise HTTPException(403, "Project Finance is not enabled")
+        save_capex(CapexIn(key=pid, fy=body.fy, months=updated_capex), request, FinAccess(db, a.user), db)
     changed = []
     for r in body.rows:
         if r.month not in allowed:

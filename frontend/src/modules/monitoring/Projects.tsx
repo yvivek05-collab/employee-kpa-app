@@ -605,8 +605,8 @@ export function PlantAmrMaster() {
   );
 }
 
-type MonthRow = { month: string; label: string; physical_progress: number | string | null; expected_finish: string | null; edc: number | string | null; idc: number | string | null; remarks: string; updated: string; status: string; locked: string };
-type SchemeData = { project: { id: string; code: string; name: string; start: string | null; finish: string | null }; fy: string; rows: MonthRow[]; canEdit: boolean; cumEdc: number; cumIdc: number };
+type MonthRow = { actual_capex: number | string | null; capex_locked: boolean; month: string; label: string; physical_progress: number | string | null; expected_finish: string | null; edc: number | string | null; idc: number | string | null; remarks: string; updated: string; status: string; locked: string };
+type SchemeData = { project: { id: string; code: string; name: string; start: string | null; finish: string | null }; fy: string; rows: MonthRow[]; canEdit: boolean; canEditCapex: boolean; cumEdc: number; cumIdc: number };
 
 /** Projects → Ongoing → Plant Level AMR Scheme (monthly physical %, expected finish, EDC, IDC). */
 export function PlantAmrScheme() {
@@ -624,7 +624,7 @@ export function PlantAmrScheme() {
   const set = (i: number, k: keyof MonthRow, v: string) => { setDirty(true); setRows((r) => r.map((x, j) => (j === i ? { ...x, [k]: v } : x))); };
   const nul = (v: unknown) => (v === "" || v == null ? null : Number(v));
   const save = () => run(async () => {
-    const r = await mutate("put", `/amr/plant/${id}/monthly`, { fy, rows: rows.map((r) => ({ month: r.month, physical_progress: nul(r.physical_progress), expected_finish: r.expected_finish || null, edc: nul(r.edc), idc: nul(r.idc), remarks: r.remarks || "" })) });
+    const r = await mutate("put", `/amr/plant/${id}/monthly`, { fy, rows: rows.map((r) => ({ month: r.month, physical_progress: nul(r.physical_progress), ...(data?.canEditCapex ? {actual_capex:nul(r.actual_capex)} : {}), expected_finish: r.expected_finish || null, edc: nul(r.edc), idc: nul(r.idc), remarks: r.remarks || "" })) });
     setDirty(false); return r;
   });
   const fyOptions = me ? [-2, -1, 0, 1].map((d) => { const y = Number(me.fy.slice(0, 4)) + d; return `${y}-${String((y + 1) % 100).padStart(2, "0")}`; }) : [];
@@ -640,29 +640,27 @@ export function PlantAmrScheme() {
           <TextField select size="small" label="FY" value={fy} onChange={(e) => { setDirty(false); setParams({ id, fy: e.target.value }); }}>
             {fyOptions.map((f) => <MenuItem key={f} value={f}>{f}</MenuItem>)}
           </TextField>
-          {data?.canEdit && <Button variant="contained" onClick={save} disabled={!dirty}>Save monthly data</Button>}
+          {(data?.canEdit || data?.canEditCapex) && <Button variant="contained" onClick={save} disabled={!dirty}>Save monthly data</Button>}
         </div>
       </Card>
       <Msg m={msg} onClose={() => setMsg(null)} />
       {!id ? <Card><Empty>Select a Plant Level AMR project.</Empty></Card> : !data ? <CircularProgress size={24} /> : (
-        <Card title={`${data.project.code} · ${data.project.name}`} sub={`Schedule ${fmtDate(data.project.start)} → ${fmtDate(data.project.finish)} · cumulative EDC ₹${num(data.cumEdc)} Cr · IDC ₹${num(data.cumIdc)} Cr`}>
+        <Card title={`${data.project.code} · ${data.project.name}`} sub={`Schedule ${fmtDate(data.project.start)} → ${fmtDate(data.project.finish)}`}>
           <div className="pm-table-wrap"><table className="pm-table pm-approval">
-            <thead><tr><th>Month</th><th className="num">Physical %</th><th>Expected finish</th><th className="num">EDC (₹ Cr)</th><th className="num">IDC (₹ Cr)</th><th>Remarks</th><th>Status (as on month end)</th></tr></thead>
+            <thead><tr><th>Month</th><th className="num">Physical %</th><th className="num">Actual CAPEX (₹ Cr)</th><th>Remarks</th><th>Status (as on month end)</th></tr></thead>
             <tbody>{rows.map((r, i) => {
               const ro = !data.canEdit || !!r.locked;
               return (
                 <tr key={r.month} className={r.locked ? "na" : ""}>
                   <td className="nowrap"><b>{r.label}</b>{r.locked && <div className="pm-small pm-muted">🔒 {r.locked}</div>}</td>
                   <td><input type="number" min="0" max="100" step="0.1" value={r.physical_progress ?? ""} disabled={ro} onChange={(e) => set(i, "physical_progress", e.target.value)} style={{ width: 90 }} /></td>
-                  <td><input type="date" value={r.expected_finish || ""} disabled={ro} onChange={(e) => set(i, "expected_finish", e.target.value)} /></td>
-                  <td><input type="number" min="0" step="0.01" value={r.edc ?? ""} disabled={ro} onChange={(e) => set(i, "edc", e.target.value)} style={{ width: 90 }} /></td>
-                  <td><input type="number" min="0" step="0.01" value={r.idc ?? ""} disabled={ro} onChange={(e) => set(i, "idc", e.target.value)} style={{ width: 90 }} /></td>
+                  <td><input type="number" min="0" step="0.0001" value={r.actual_capex ?? ""} disabled={!data.canEditCapex || r.capex_locked} onChange={(e) => set(i, "actual_capex", e.target.value)} style={{ width: 110 }} /></td>
                   <td><input value={r.remarks || ""} disabled={ro} onChange={(e) => set(i, "remarks", e.target.value)} /></td>
                   <td>{r.status && <StatusBadge s={r.status} />}{r.updated && <div className="pm-small pm-muted">{r.updated}</div>}</td>
                 </tr>);
             })}</tbody>
           </table></div>
-          <p className="pm-small pm-muted">Status follows Sutradhar: expected finish vs scheduled finish at each month end (On Time / Delay &lt; 1 Yr. / Delay &gt; 1 Yr.; “Expected Finish Missing” when not entered). The latest month updates the project's expected completion.</p>
+          <p className="pm-small pm-muted">CAPEX actuals are shared with Project Finance and follow its access and month-lock rules.</p>
         </Card>
       )}
     </div>
