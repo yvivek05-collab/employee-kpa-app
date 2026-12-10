@@ -215,7 +215,7 @@ export function CorridorTv() {
     copies.set(content, copy + 1);
     return {key: `saved:${content}:${copy}`, label: page.title, page};
   });
-  const templateSlides: Slide[] = announcementTemplates.map(template => ({
+  const templateSlides: Slide[] = announcementTemplates.filter(template => template.name !== "Birthday" || !saved.some(page => page.birthday && page.title.trim().toLowerCase() === "happy birthday!")).map(template => ({
     key: `template:${template.name}`, label: `${template.name} slide`, page: {...template, birthday: template.name === "Birthday", retirement: template.name === "Retirement"},
   }));
   const slides = [...projectSlides, ...savedSlides, ...templateSlides, ...extraGreetings];
