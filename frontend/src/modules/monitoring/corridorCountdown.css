@@ -109,3 +109,12 @@
 .tv-activity-table th { background:#d2e3f3; }
 .tv-activity-table td:first-child { text-align:left; }
 .tv-activity-table tbody tr:nth-child(even) { background:#f2f7fc; }
+
+.tv-negative { color: #b3261e; }
+.tv-positive { color: #167040; }
+.tv-curve { position: sticky; top: 0; }
+.tv-curve-item h4 { margin: 5px; font-size: 14px; }
+.tv-curve-item .tv-chart { height: min(23vh, 210px); }
+.tv-curve-legend { display: flex; justify-content: center; gap: 20px; font-size: 12px; }
+.tv-curve-legend span:first-child { color:#687b91; }
+.tv-curve-legend span:last-child { color:#064581; }

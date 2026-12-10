@@ -111,7 +111,23 @@ function CommissioningCountdown({ name, date }: { name: string; date: string | n
   </header>;
 }
 
+function Curve({ points, title }: {points: NonNullable<ProgressData["projects"][number]["monthly"]>; title: string}) {
+  return <div className="tv-curve-item"><h4>{title}</h4><div className="tv-chart"><ResponsiveContainer width="100%" height="100%">
+    <LineChart data={points} margin={{top:8,right:12,left:0,bottom:5}}><CartesianGrid stroke="#dce5ed"/>
+      <XAxis dataKey="label" tick={{fontSize:10}}/><YAxis domain={[0,100]} tickFormatter={v => `${v}%`} tick={{fontSize:10}}/>
+      <Tooltip formatter={v => `${v}%`}/><Line type="monotone" dataKey="plan" name="Plan" stroke="#8493a5" strokeWidth={2} isAnimationActive={false}/>
+      <Line type="monotone" dataKey="actual" name="Actual" stroke="#064581" strokeWidth={3} isAnimationActive={false}/>
+    </LineChart></ResponsiveContainer></div><div className="tv-curve-legend"><span>● Plan</span><span>● Actual</span></div></div>;
+}
+
 function ProjectDashboard({project, data}: {project: ProgressData["projects"][number]; data: ProgressData}) {
+  const [curveIndex, setCurveIndex] = useState(-1);
+  const groupSize = project.activities.length > 8 ? 2 : 1;
+  useEffect(() => {
+    setCurveIndex(-1);
+    const timer = window.setInterval(() => setCurveIndex(i => i + 1), 3000);
+    return () => window.clearInterval(timer);
+  }, [project.id, groupSize]);
   const percent = (value: number | null, scope: number) => value == null || !scope ? "—" : `${(value * 100 / scope).toFixed(2)}%`;
   const variance = project.planned == null ? "—" : `${(project.actual - project.planned).toFixed(2)} pp`;
   return <section className="tv-dashboard">
@@ -120,17 +136,21 @@ function ProjectDashboard({project, data}: {project: ProgressData["projects"][nu
       <div>Scheduled finish<strong>{fmtDate(project.scheduledFinish)}</strong></div>
       <div>Expected finish<strong>{fmtDate(project.expectedFinish)}</strong><small>{finishCountdown(project.expectedFinish, project.daysToFinish)}</small></div>
     </div><CommissioningCountdown name={project.name} date={project.expectedFinish || project.scheduledFinish}/></div>
-    <div className="tv-progress-strip"><strong>Overall physical progress</strong><span>Plan <b>{pct(project.planned)}</b></span><span>Actual <b>{pct(project.actual)}</b></span><span>Variance <b>{variance}</b></span><small>Through {progressPeriod(data)}</small></div>
+    <div className="tv-progress-strip"><strong>Overall physical progress</strong><span>Plan <b>{pct(project.planned)}</b></span><span>Actual <b>{pct(project.actual)}</b></span><span>Variance <b className={project.planned == null ? "" : project.actual < project.planned ? "tv-negative" : project.actual > project.planned ? "tv-positive" : ""}>{variance}</b></span><small>Through {progressPeriod(data)}</small></div>
     <div className="tv-dashboard-body"><section><h3>Activity-wise progress</h3>
       <table className="tv-activity-table"><thead><tr><th rowSpan={2}>Activity / Scope</th><th rowSpan={2}>Scope</th><th rowSpan={2}>UOM</th><th colSpan={2}>Month · {data.reportMonth || "—"}</th><th colSpan={2}>Current FY</th><th rowSpan={2}>Cumulative actual</th></tr><tr><th>Plan</th><th>Actual</th><th>Plan</th><th>Actual</th></tr></thead><tbody>
       {project.activities.map(a => <tr key={a.id}><td><strong>{a.group}</strong><br/>{a.name}</td><td>{num(a.scope)}</td><td>{a.uom || "—"}</td><td>{percent(a.monthPlan,a.scope)}</td><td>{percent(a.monthActual,a.scope)}</td><td>{percent(a.fyPlan,a.scope)}</td><td>{percent(a.fyActual,a.scope)}</td><td>{percent(a.cumulativeActual,a.scope)}</td></tr>)}
       </tbody></table></section>
-      <section className="tv-curve"><h3>Physical progress · Cumulative S-Curve</h3>{project.monthly ? <div className="tv-chart"><ResponsiveContainer width="100%" height="100%"><LineChart data={project.monthly} margin={{top:12,right:12,left:0,bottom:5}}><CartesianGrid stroke="#dce5ed"/><XAxis dataKey="label" tick={{fontSize:11}}/><YAxis domain={[0,100]} tickFormatter={v=>`${v}%`} tick={{fontSize:11}}/><Tooltip formatter={v=>`${v}%`}/><Line type="monotone" dataKey="plan" name="Plan" stroke="#8493a5" strokeWidth={2} connectNulls={false}/><Line type="monotone" dataKey="actual" name="Actual" stroke="#064581" strokeWidth={3} connectNulls={false}/></LineChart></ResponsiveContainer></div> : <p>No S-Curve plan available</p>}</section>
+      <section className="tv-curve"><h3>{curveIndex < 0 ? "Physical progress · Cumulative S-Curve" : "Activity S-Curves"}</h3>
+        {curveIndex < 0 ? (project.monthly ? <Curve points={project.monthly} title="Overall project"/> : <p>No S-Curve plan available</p>)
+          : project.activities.slice(curveIndex * groupSize, (curveIndex + 1) * groupSize).map(activity =>
+            <Curve key={activity.id} points={activity.monthly} title={`${activity.group} · ${activity.name}`} />)}
+      </section>
     </div>
   </section>;
 }
 
-function FittedSlide({ children, isProject }: { children: ReactNode; isProject: boolean }) {
+function FittedSlide({ children, isProject, duration }: { children: ReactNode; isProject: boolean; duration: number }) {
   const frame = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -139,14 +159,14 @@ function FittedSlide({ children, isProject }: { children: ReactNode; isProject: 
     if (!area || !slide) return;
     if (isProject) {
       area.scrollTop = 0;
-      const start = performance.now() + 7000;
+      const start = performance.now() + 3000;
       let frameId = 0;
       const scroll = (now: number) => {
-        const fraction = Math.min(1, Math.max(0, (now - start) / 7000));
+        const fraction = Math.min(1, Math.max(0, (now - start) / Math.max(1000, duration - 4000)));
         area.scrollTop = (area.scrollHeight - area.clientHeight) * fraction;
         if (fraction < 1) frameId = window.requestAnimationFrame(scroll);
       };
-      const delay = window.setTimeout(() => { frameId = window.requestAnimationFrame(scroll); }, 7000);
+      const delay = window.setTimeout(() => { frameId = window.requestAnimationFrame(scroll); }, 3000);
       return () => {
         window.clearTimeout(delay);
         window.cancelAnimationFrame(frameId);
@@ -163,7 +183,7 @@ function FittedSlide({ children, isProject }: { children: ReactNode; isProject: 
     observer.observe(area);
     observer.observe(slide);
     return () => observer.disconnect();
-  }, [isProject]);
+  }, [isProject, duration]);
   return <div className="tv-fit-frame" ref={frame}><div className="tv-fit-content" ref={content}>{children}</div></div>;
 }
 
@@ -236,15 +256,17 @@ export function CorridorTv() {
   const project = playlist[position]?.project;
   const active = playlist[position]?.page;
   const slideKey = playlist[position]?.key;
+  const batchSize = project && project.activities.length > 8 ? 2 : 1;
+  const duration = project ? Math.max(6000, (1 + Math.ceil(project.activities.length / batchSize)) * 3000) : 15000;
   useEffect(() => {
     if (!playing || !slideKey) return;
-    const nextSlide = window.setTimeout(() => setIndex(i => i + 1), 15000);
+    const nextSlide = window.setTimeout(() => setIndex(i => i + 1), duration);
     return () => window.clearTimeout(nextSlide);
-  }, [playing, index, slideKey]);
+  }, [playing, index, slideKey, duration]);
   if (query.isLoading) return <CircularProgress />;
   if (query.isError && !draft) return <Alert severity="error">{errorMessage(query.error)}</Alert>;
   return <div className="pm-page" data-page-eyebrow="Home" data-page-title="Display Unit">
-    <Card title="Display Unit" sub="Each slide stays on screen for 15 seconds. Long project tables begin scrolling after 7 seconds. Saved announcements follow the project slides.">
+    <Card title="Display Unit" sub="Project slides show the overall curve and each activity curve for 3 seconds. Long tables scroll automatically.">
       <Stack spacing={2}>
         {progress.isError && <Alert severity="warning">{errorMessage(progress.error)}</Alert>}
         <fieldset>
@@ -345,7 +367,7 @@ export function CorridorTv() {
           <span>{count ? `Page ${position + 1} of ${count}` : ""}</span>
           <Button sx={{color:"white"}} onClick={stop}>Exit display</Button>
         </div>
-        <FittedSlide key={JSON.stringify([slideKey, index])} isProject={!!project}>
+        <FittedSlide key={JSON.stringify([slideKey, index])} isProject={!!project} duration={duration}>
         {project && progress.data ? <ProjectDashboard project={project} data={progress.data} /> : active?.slideImage ? <img className="tv-uploaded-slide" src={active.slideImage} alt={active.title} /> : (active?.birthday || active?.retirement) ? <CelebrationCard page={active} /> : <>
         <h1 style={{fontSize:"clamp(28px, 4vw, 80px)",marginBottom:"1vh"}}>{active?.title ?? "No display pages"}</h1>
         <div style={{whiteSpace:"pre-wrap",fontSize:active && active.text.length > 500 ? "clamp(16px, 2.6vmin, 40px)" : "clamp(20px, 3.6vmin, 60px)"}}>{active?.text}</div></>}
