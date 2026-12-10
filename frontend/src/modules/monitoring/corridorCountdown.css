@@ -118,3 +118,17 @@
 .tv-curve-legend { display: flex; justify-content: center; gap: 20px; font-size: 12px; }
 .tv-curve-legend span:first-child { color:#687b91; }
 .tv-curve-legend span:last-child { color:#064581; }
+
+.tv-template-choices { display:flex; gap:8px; flex-wrap:wrap; margin-top:8px; }
+.tv-template-choices button { width:140px; border:2px solid transparent; border-radius:6px; padding:2px; background:white; cursor:pointer; }
+.tv-template-choices button[aria-pressed="true"] { border-color:#1453a2; }
+.tv-template-choices img { display:block; width:100%; height:76px; object-fit:contain; }
+.tv-birthday-1 { aspect-ratio:472/482; background-image:url("/branding/birthday-1.png"); }
+.tv-birthday-1 .tv-birthday-photo { left:5%; top:17%; width:32%; height:31%; border-radius:50%; transform:none; }
+.tv-birthday-1 .tv-birthday-message { left:34%; top:42%; width:57%; height:19%; background:#f8f4f2; color:#171717; }
+.tv-birthday-2 { aspect-ratio:1222/687; background-image:url("/branding/birthday-2.png"); }
+.tv-birthday-2 .tv-birthday-photo { left:4%; top:14%; width:30%; height:51%; border-radius:50%; transform:none; }
+.tv-birthday-2 .tv-birthday-message { left:35%; top:49%; width:54%; height:30%; background:#f5f7fd; color:#08204f; }
+.tv-birthday-3 { aspect-ratio:1236/697; background-image:url("/branding/birthday-3.png"); }
+.tv-birthday-3 .tv-birthday-photo { left:7%; top:19%; width:29%; height:48%; border-radius:50%; transform:none; }
+.tv-birthday-3 .tv-birthday-message { left:42%; top:55%; width:40%; height:19%; background:#06336c; color:white; }

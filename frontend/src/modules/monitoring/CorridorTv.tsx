@@ -11,7 +11,7 @@ import { fmtDate, pct, num } from "./pm";
 
 import "./corridorCountdown.css";
 
-type DisplayPage = { title: string; text: string; birthday?: boolean; retirement?: boolean; slideImage?: string; portrait?: string };
+type DisplayPage = { title: string; text: string; birthday?: boolean; template?: number; retirement?: boolean; slideImage?: string; portrait?: string };
 
 async function readPortrait(file: File) {
   const bitmap = await createImageBitmap(file);
@@ -56,7 +56,7 @@ function CelebrationCard({page}: {page: DisplayPage}) {
     fit();
     return () => observer.disconnect();
   }, [page.title, page.text]);
-  return <article className={page.retirement ? "tv-birthday tv-retirement" : "tv-birthday"} aria-label={page.retirement ? "Happy retirement" : "Happy birthday"}>
+  return <article className={page.retirement ? "tv-birthday tv-retirement" : `tv-birthday ${page.template ? `tv-birthday-${page.template}` : ""}`} aria-label={page.retirement ? "Happy retirement" : "Happy birthday"}>
     {page.portrait && <img className="tv-birthday-photo" src={page.portrait} alt="Honoree portrait" />}
     <div ref={area} className="tv-birthday-message">
       {page.title !== (page.retirement ? "Happy retirement!" : "Happy birthday!") && <strong>{page.title}</strong>}
@@ -203,6 +203,7 @@ export function CorridorTv() {
   const projects = progress.data?.projects.filter(project => project.activities.length) ?? [];
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
   const [personalized, setPersonalized] = useState<Record<string, DisplayPage>>({});
+  const [extraGreetings, setExtraGreetings] = useState<Slide[]>([]);
   const [greeting, setGreeting] = useState<{key:string; page:DisplayPage} | null>(null);
   const projectSlides: Slide[] = projects.map(project => ({
     key: `project:${project.id}`, label: project.name, project,
@@ -217,7 +218,7 @@ export function CorridorTv() {
   const templateSlides: Slide[] = announcementTemplates.map(template => ({
     key: `template:${template.name}`, label: `${template.name} slide`, page: {...template, birthday: template.name === "Birthday", retirement: template.name === "Retirement"},
   }));
-  const slides = [...projectSlides, ...savedSlides, ...templateSlides];
+  const slides = [...projectSlides, ...savedSlides, ...templateSlides, ...extraGreetings];
   const playlist = slides.filter(slide => selected.has(slide.key)).map(slide => personalized[slide.key] ? {...slide,page:personalized[slide.key]} : slide);
   const count = playlist.length;
   const choose = (keys: string[], checked: boolean) => setSelected(current => {
@@ -353,6 +354,15 @@ export function CorridorTv() {
         {greeting.page.portrait && <Button disabled={busy} onClick={() => setGreeting(current =>
           current ? {...current, page:{...current.page, portrait:undefined}} : current)}>Remove photo</Button>}
         </div>
+        {greeting.page.birthday && <div>
+          <strong>Birthday template</strong>
+          <div className="tv-template-choices">{[1,2,3].map(template => <button type="button" key={template}
+            aria-label={`Birthday template ${template}`} aria-pressed={greeting.page.template === template}
+            onClick={() => setGreeting({...greeting,page:{...greeting.page,template,slideImage:undefined}})}>
+            <img src={`/branding/birthday-${template}.png`} alt={`Birthday template ${template}`} /></button>)}</div>
+        </div>}
+        <TextField label="Person's name" value={greeting.page.title === "Happy birthday!" || greeting.page.title === "Happy retirement!" ? "" : greeting.page.title}
+          onChange={e => setGreeting({...greeting,page:{...greeting.page,title:e.target.value}})} />
         <TextField label="Message" multiline minRows={3} inputProps={{maxLength:1200}} value={greeting.page.text}
           onChange={e => setGreeting({...greeting,page:{...greeting.page,text:e.target.value,slideImage:undefined}})} />
         <div aria-label="Slide preview">{greeting.page.slideImage
@@ -361,8 +371,9 @@ export function CorridorTv() {
         <div className="pm-actions">
           <Button disabled={busy} onClick={() => setGreeting(null)}>Cancel</Button>
           <Button variant="contained" disabled={busy || !greeting.page.text.trim()} onClick={() => {
-            setPersonalized(current => ({...current,[greeting.key]:greeting.page}));
-            choose([greeting.key],true);
+            const key = `greeting:${crypto.randomUUID()}`;
+            setExtraGreetings(current => [...current, {key, label:greeting.page.title || (greeting.page.birthday ? "Birthday greeting" : "Retirement greeting"), page:greeting.page}]);
+            choose([key],true);
             setGreeting(null);
           }}>Use in slideshow</Button>
         </div>
