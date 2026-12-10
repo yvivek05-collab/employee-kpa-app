@@ -56,7 +56,7 @@ function CelebrationCard({page}: {page: DisplayPage}) {
     fit();
     return () => observer.disconnect();
   }, [page.title, page.text]);
-  return <article className={page.retirement ? "tv-birthday tv-retirement" : `tv-birthday ${page.template ? `tv-birthday-${page.template}` : ""}`} aria-label={page.retirement ? "Happy retirement" : "Happy birthday"}>
+  return <article className={page.retirement ? `tv-birthday tv-retirement ${page.template === 1 ? "tv-retirement-1" : ""}` : `tv-birthday ${page.template ? `tv-birthday-${page.template}` : ""}`} aria-label={page.retirement ? "Happy retirement" : "Happy birthday"}>
     {page.portrait && <img className="tv-birthday-photo" src={page.portrait} alt="Honoree portrait" />}
     <div ref={area} className="tv-birthday-message">
       {page.title !== (page.retirement ? "Happy retirement!" : "Happy birthday!") && <strong>{page.title}</strong>}
@@ -360,6 +360,15 @@ export function CorridorTv() {
             aria-label={`Birthday template ${template}`} aria-pressed={greeting.page.template === template}
             onClick={() => setGreeting({...greeting,page:{...greeting.page,template,slideImage:undefined}})}>
             <img src={`/branding/birthday-${template}.png`} alt={`Birthday template ${template}`} /></button>)}</div>
+        </div>}
+        {greeting.page.retirement && <div>
+          <strong>Retirement template</strong>
+          <div className="tv-template-choices">{[0,1].map(template => <button type="button" key={template}
+            aria-label={template ? "Superannuation template" : "Retirement template"}
+            aria-pressed={(greeting.page.template || 0) === template}
+            onClick={() => setGreeting({...greeting,page:{...greeting.page,template,slideImage:undefined}})}>
+            <img src={template ? "/branding/retirement-1.png" : "/branding/corridor-retirement.png"} alt={template ? "Superannuation template" : "Retirement template"} />
+          </button>)}</div>
         </div>}
         <TextField label="Person's name" value={greeting.page.title === "Happy birthday!" || greeting.page.title === "Happy retirement!" ? "" : greeting.page.title}
           onChange={e => setGreeting({...greeting,page:{...greeting.page,title:e.target.value}})} />
