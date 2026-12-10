@@ -5,8 +5,9 @@ import { Alert, Button, CircularProgress, Dialog, Stack, TextField } from "@mui/
 import { api, errorMessage, get } from "../../api/client";
 import { Card } from "./components";
 
-import { ActivityProgressTable, type ProgressData } from "./ActivityProgressTable";
-import { fmtDate, pct } from "./pm";
+import { type ProgressData } from "./ActivityProgressTable";
+import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { fmtDate, pct, num } from "./pm";
 
 import "./corridorCountdown.css";
 
@@ -108,6 +109,25 @@ function CommissioningCountdown({ name, date }: { name: string; date: string | n
     <div className="tv-target">{date ? `Target commissioning date · ${fmtDate(date)}` : "Target commissioning date unavailable"}
       {target <= now && " · Target date passed"}</div>
   </header>;
+}
+
+function ProjectDashboard({project, data}: {project: ProgressData["projects"][number]; data: ProgressData}) {
+  const percent = (value: number | null, scope: number) => value == null || !scope ? "—" : `${(value * 100 / scope).toFixed(2)}%`;
+  const variance = project.planned == null ? "—" : `${(project.actual - project.planned).toFixed(2)} pp`;
+  return <section className="tv-dashboard">
+    <header className="tv-dashboard-header"><div className="tv-brand"><img src="/branding/sail-logo.jpg" alt="SAIL" /><strong>Steel Authority of India Limited<br/>Rourkela Steel Plant</strong></div><div className="tv-project-title"><strong>{project.name}</strong><span>PROJECT PROGRESS DASHBOARD</span></div></header>
+    <div className="tv-summary-row"><div className="tv-finish-box">
+      <div>Scheduled finish<strong>{fmtDate(project.scheduledFinish)}</strong></div>
+      <div>Expected finish<strong>{fmtDate(project.expectedFinish)}</strong><small>{finishCountdown(project.expectedFinish, project.daysToFinish)}</small></div>
+    </div><CommissioningCountdown name={project.name} date={project.expectedFinish || project.scheduledFinish}/></div>
+    <div className="tv-progress-strip"><strong>Overall physical progress</strong><span>Plan <b>{pct(project.planned)}</b></span><span>Actual <b>{pct(project.actual)}</b></span><span>Variance <b>{variance}</b></span><small>Through {progressPeriod(data)}</small></div>
+    <div className="tv-dashboard-body"><section><h3>Activity-wise progress</h3>
+      <table className="tv-activity-table"><thead><tr><th rowSpan={2}>Activity / Scope</th><th rowSpan={2}>Scope</th><th rowSpan={2}>UOM</th><th colSpan={2}>Month · {data.reportMonth || "—"}</th><th colSpan={2}>Current FY</th><th rowSpan={2}>Cumulative actual</th></tr><tr><th>Plan</th><th>Actual</th><th>Plan</th><th>Actual</th></tr></thead><tbody>
+      {project.activities.map(a => <tr key={a.id}><td><strong>{a.group}</strong><br/>{a.name}</td><td>{num(a.scope)}</td><td>{a.uom || "—"}</td><td>{percent(a.monthPlan,a.scope)}</td><td>{percent(a.monthActual,a.scope)}</td><td>{percent(a.fyPlan,a.scope)}</td><td>{percent(a.fyActual,a.scope)}</td><td>{percent(a.cumulativeActual,a.scope)}</td></tr>)}
+      </tbody></table></section>
+      <section className="tv-curve"><h3>Physical progress · Cumulative S-Curve</h3>{project.monthly ? <div className="tv-chart"><ResponsiveContainer width="100%" height="100%"><LineChart data={project.monthly} margin={{top:12,right:12,left:0,bottom:5}}><CartesianGrid stroke="#dce5ed"/><XAxis dataKey="label" tick={{fontSize:11}}/><YAxis domain={[0,100]} tickFormatter={v=>`${v}%`} tick={{fontSize:11}}/><Tooltip formatter={v=>`${v}%`}/><Line type="monotone" dataKey="plan" name="Plan" stroke="#8493a5" strokeWidth={2} connectNulls={false}/><Line type="monotone" dataKey="actual" name="Actual" stroke="#064581" strokeWidth={3} connectNulls={false}/></LineChart></ResponsiveContainer></div> : <p>No S-Curve plan available</p>}</section>
+    </div>
+  </section>;
 }
 
 function FittedSlide({ children, isProject }: { children: ReactNode; isProject: boolean }) {
@@ -326,21 +346,7 @@ export function CorridorTv() {
           <Button sx={{color:"white"}} onClick={stop}>Exit display</Button>
         </div>
         <FittedSlide key={JSON.stringify([slideKey, index])} isProject={!!project}>
-        {project ? <section className="pm-page tv-project-slide" style={{background:"white",color:"#0f2a4a",padding:"1em"}}>
-          <CommissioningCountdown name={project.name} date={project.expectedFinish || project.scheduledFinish} />
-          <h2>Activity-group progress</h2>
-          <p>FY {progress.data?.fy}</p>
-          <Stack direction="row" useFlexGap flexWrap="wrap" spacing={3} sx={{mb:1}}>
-            <div>Scheduled finish<br/><strong>{finishCountdown(project.scheduledFinish, project.scheduledDaysRemaining)}</strong></div>
-            <div>Expected finish<br/><strong>{finishCountdown(project.expectedFinish, project.daysToFinish)}</strong></div>
-            <aside className="tv-overall-progress" aria-label="Overall project progress">
-              <strong>Overall progress · {progress.data?.reportMonth ? "Through " : ""}{progressPeriod(progress.data)}</strong>
-              <span>Plan <b>{pct(project.planned)}</b></span>
-              <span>Actual <b>{pct(project.actual)}</b></span>
-            </aside>
-          </Stack>
-          <ActivityProgressTable projects={[project]} visibleId={project.id} />
-        </section> : active?.slideImage ? <img className="tv-uploaded-slide" src={active.slideImage} alt={active.title} /> : (active?.birthday || active?.retirement) ? <CelebrationCard page={active} /> : <>
+        {project && progress.data ? <ProjectDashboard project={project} data={progress.data} /> : active?.slideImage ? <img className="tv-uploaded-slide" src={active.slideImage} alt={active.title} /> : (active?.birthday || active?.retirement) ? <CelebrationCard page={active} /> : <>
         <h1 style={{fontSize:"clamp(28px, 4vw, 80px)",marginBottom:"1vh"}}>{active?.title ?? "No display pages"}</h1>
         <div style={{whiteSpace:"pre-wrap",fontSize:active && active.text.length > 500 ? "clamp(16px, 2.6vmin, 40px)" : "clamp(20px, 3.6vmin, 60px)"}}>{active?.text}</div></>}
         </FittedSlide>
