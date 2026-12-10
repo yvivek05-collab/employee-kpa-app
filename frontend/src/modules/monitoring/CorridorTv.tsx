@@ -337,8 +337,9 @@ export function CorridorTv() {
       {greeting && <Stack spacing={2} sx={{p:3}}>
         <h2>{greeting.page.birthday ? "Birthday greeting" : "Retirement greeting"}</h2>
         {greeting.page.slideImage && <p>A complete slide image is selected. Upload a portrait or edit the message to use the greeting template.</p>}
-        {greeting.page.portrait && <img src={greeting.page.portrait} width={80} alt="Selected portrait" />}
-        <Button component="label" disabled={busy}>Upload portrait<input hidden type="file" accept="image/jpeg,image/png,image/webp" onChange={async e => {
+        <p>Upload a person's photo and edit the message. The preview updates automatically.</p>
+        <div className="pm-actions">
+        <Button component="label" disabled={busy}>{greeting.page.portrait ? "Change photo" : "Upload photo"}<input hidden type="file" accept="image/jpeg,image/png,image/webp" onChange={async e => {
           const file = e.target.files?.[0];
           e.target.value = "";
           if (!file) return;
@@ -349,8 +350,14 @@ export function CorridorTv() {
           } catch { setMessage("Could not read the portrait. Choose a JPEG, PNG or WebP image."); }
           finally { setBusy(false); }
         }} /></Button>
+        {greeting.page.portrait && <Button disabled={busy} onClick={() => setGreeting(current =>
+          current ? {...current, page:{...current.page, portrait:undefined}} : current)}>Remove photo</Button>}
+        </div>
         <TextField label="Message" multiline minRows={3} inputProps={{maxLength:1200}} value={greeting.page.text}
           onChange={e => setGreeting({...greeting,page:{...greeting.page,text:e.target.value,slideImage:undefined}})} />
+        <div aria-label="Slide preview">{greeting.page.slideImage
+          ? <img className="tv-uploaded-slide" src={greeting.page.slideImage} alt="Complete slide preview" />
+          : <CelebrationCard page={greeting.page} />}</div>
         <div className="pm-actions">
           <Button disabled={busy} onClick={() => setGreeting(null)}>Cancel</Button>
           <Button variant="contained" disabled={busy || !greeting.page.text.trim()} onClick={() => {
