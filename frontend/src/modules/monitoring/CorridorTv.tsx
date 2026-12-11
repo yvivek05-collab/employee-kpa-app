@@ -202,8 +202,7 @@ export function CorridorTv() {
     refetchInterval: playing ? 60000 : false });
   const projects = progress.data?.projects.filter(project => project.activities.length) ?? [];
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
-  const [personalized, setPersonalized] = useState<Record<string, DisplayPage>>({});
-  const [extraGreetings, setExtraGreetings] = useState<Slide[]>([]);
+
   const [greeting, setGreeting] = useState<{key:string; page:DisplayPage} | null>(null);
   const projectSlides: Slide[] = projects.map(project => ({
     key: `project:${project.id}`, label: project.name, project,
@@ -215,11 +214,7 @@ export function CorridorTv() {
     copies.set(content, copy + 1);
     return {key: `saved:${content}:${copy}`, label: page.title, page};
   });
-  const templateSlides: Slide[] = announcementTemplates.filter(template => template.name !== "Birthday" || !saved.some(page => page.birthday && page.title.trim().toLowerCase() === "happy birthday!")).map(template => ({
-    key: `template:${template.name}`, label: `${template.name} slide`, page: {...template, birthday: template.name === "Birthday", retirement: template.name === "Retirement"},
-  }));
-  const slides = [...projectSlides, ...savedSlides, ...templateSlides, ...extraGreetings];
-  const playlist = slides.filter(slide => selected.has(slide.key)).map(slide => personalized[slide.key] ? {...slide,page:personalized[slide.key]} : slide);
+  const playlist = [...projectSlides.filter(slide => selected.has(slide.key)), ...savedSlides];
   const count = playlist.length;
   const choose = (keys: string[], checked: boolean) => setSelected(current => {
     const next = new Set(current);
@@ -271,27 +266,33 @@ export function CorridorTv() {
       <Stack spacing={2}>
         {progress.isError && <Alert severity="warning">{errorMessage(progress.error)}</Alert>}
         <fieldset>
-          <legend>Slides to show ({count} selected)</legend>
+          <legend>Projects to show ({selected.size} selected)</legend>
           {projectSlides.length > 0 && <label style={{display:"block",fontWeight:600}}>
             <input type="checkbox" checked={projectSlides.every(slide => selected.has(slide.key))}
               onChange={e => choose(projectSlides.map(slide => slide.key), e.target.checked)} />
             All projects’ physical progress
           </label>}
-          {slides.map(slide => <label key={slide.key} style={{display:"block",marginLeft:slide.project ? 20 : 0}}>
+          {projectSlides.map(slide => <label key={slide.key} style={{display:"block",marginLeft:slide.project ? 20 : 0}}>
             <input type="checkbox" checked={selected.has(slide.key)} onChange={e => {
-              if (e.target.checked && (slide.page?.birthday || slide.page?.retirement)) {
-                setGreeting({key:slide.key, page:personalized[slide.key] ?? slide.page});
-              } else choose([slide.key], e.target.checked);
+              choose([slide.key], e.target.checked);
             }} />
             {slide.label}
           </label>)}
         </fieldset>
+        <div className="pm-actions">
+          {announcementTemplates.filter(t => t.name === "Birthday" || t.name === "Retirement").map(t =>
+            <Button key={t.name} disabled={draft !== null} onClick={() => setGreeting({key:t.name,page:{title:t.title,text:t.text,birthday:t.name === "Birthday",retirement:t.name === "Retirement"}})}>
+              Add {t.name.toLowerCase()} to slideshow
+            </Button>)}
+          <Button onClick={() => edit([...pages,{title:"Announcement",text:"Announcement"}])}>Add announcement</Button>
+        </div>
+        <h3>Saved slides shown on TV</h3>
         {message && <div role="status">{message}</div>}
         <fieldset disabled={busy} style={{border:0, padding:0, margin:0}}>
           {pages.map((p,i) => <Stack key={i} spacing={1} sx={{mb:2}}>
             <TextField label={`Page ${i+1} title`} value={p.title} inputProps={{maxLength:100}}
               onChange={e => edit(pages.map((item,j) => j === i ? {...item,title:e.target.value} : item))} />
-            {(p.birthday || p.retirement) && <div className="pm-actions">
+            {<div className="pm-actions">
               {(["portrait", "slideImage"] as const).map(field => <span key={field}>
                 {p[field] && <img src={p[field]} width={64} alt={field === "portrait" ? "Selected portrait" : "Complete slide preview"} />}
                 <Button component="label">{field === "portrait" ? "Upload portrait" : "Upload complete slide (up to 2 MB)"}
@@ -321,9 +322,7 @@ export function CorridorTv() {
             </div>
           </Stack>)}
           <div className="pm-actions">
-            <Button disabled={pages.length >= 100} onClick={() => edit([...pages,{title:"",text:""}])}>Add custom slide</Button>
-            {announcementTemplates.map(({name,title,text}) => <Button key={name} disabled={pages.length >= 100}
-              onClick={() => edit([...pages, {title,text,...(name === "Birthday" ? {birthday:true} : name === "Retirement" ? {retirement:true} : {})}])}>Customize {name.toLowerCase()} slide</Button>)}
+
             <Button variant="contained" disabled={!draft || pages.some(p => !p.title.trim() || !p.text.trim())} onClick={save}>Save pages</Button>
             {draft && <Button onClick={async () => {await query.refetch(); setDraft(null); setMessage("");}}>Reload saved pages</Button>}
             <Button variant="outlined" disabled={!count || draft !== null} onClick={() => {
@@ -379,12 +378,16 @@ export function CorridorTv() {
           : <CelebrationCard page={greeting.page} />}</div>
         <div className="pm-actions">
           <Button disabled={busy} onClick={() => setGreeting(null)}>Cancel</Button>
-          <Button variant="contained" disabled={busy || !greeting.page.text.trim()} onClick={() => {
-            const key = `greeting:${crypto.randomUUID()}`;
-            setExtraGreetings(current => [...current, {key, label:greeting.page.title || (greeting.page.birthday ? "Birthday greeting" : "Retirement greeting"), page:greeting.page}]);
-            choose([key],true);
-            setGreeting(null);
-          }}>Use in slideshow</Button>
+          <Button variant="contained" disabled={busy || !greeting.page.text.trim() || !greeting.page.portrait} onClick={async () => {
+            setBusy(true); setMessage("");
+            try {
+              const page = {...greeting.page, title:greeting.page.title.trim() || (greeting.page.birthday ? "Happy birthday!" : "Happy retirement!")};
+              await api.put(endpoint, {pages:[...saved,page], previous:saved});
+              await query.refetch({throwOnError:true});
+              setGreeting(null); setMessage("Slide saved and added to the slideshow.");
+            } catch (error) { setMessage(errorMessage(error)); }
+            finally { setBusy(false); }
+          }}>Save and add to slideshow</Button>
         </div>
       </Stack>}
     </Dialog>

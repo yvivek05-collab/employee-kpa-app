@@ -1091,6 +1091,7 @@ def display_access(user=Depends(current_user), db=Depends(get_db, scope="functio
 
 
 class CorridorPage(Input):
+    template: int | None = Field(default=None, ge=0, le=3)
     birthday: bool | None = None
     retirement: bool | None = None
     slideImage: str | None = Field(default=None, max_length=2800000, pattern=r"^data:image/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$")
