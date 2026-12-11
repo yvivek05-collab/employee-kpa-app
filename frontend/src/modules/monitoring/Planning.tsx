@@ -123,7 +123,7 @@ export function SCurvePlanning() {
   const run = async (fn: () => Promise<{ message: string; data: unknown }>) => {
     setBusy(true); setMsg(null);
     try { const r = await fn(); setMsg({ ok: true, text: r.message }); return r; }
-    catch (e) { const text = (e as Error).message; const [head, rest] = text.split(": "); setMsg({ ok: false, text: rest ? head : text, list: rest ? rest.split("; ") : undefined }); return null; }
+    catch (e) { const text = (e as Error).message; const separator = text.indexOf(": "); const head = separator >= 0 ? text.slice(0, separator) : text; const rest = separator >= 0 ? text.slice(separator + 2) : ""; setMsg({ ok: false, text: head, list: rest ? rest.split("; ") : undefined }); return null; }
     finally { setBusy(false); }
   };
   const payload = () => ({ activities: acts.map((a) => ({ id: a.id || null, grp: a.grp, name: a.name, uom: a.uom, scope_qty: Number(a.scope_qty) || 0, weight: Number(a.weight) || 0,
