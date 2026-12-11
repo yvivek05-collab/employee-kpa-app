@@ -153,7 +153,9 @@ function ProjectDashboard({project, data}: {project: ProgressData["projects"][nu
       <div>Scheduled finish<strong>{fmtDate(project.scheduledFinish)}</strong></div>
       <div>Expected finish<strong>{fmtDate(project.expectedFinish)}</strong></div>
     </div><CommissioningCountdown name={project.name} date={project.expectedFinish || project.scheduledFinish}/>
-      <div className="tv-manpower-summary"><strong>Project manpower (overall)</strong><div><span>Today deployed<b>{project.manpowerToday == null ? "—" : num(project.manpowerToday)}</b></span><span>Monthly average<b>{manpowerAverage == null ? "—" : num(manpowerAverage)}</b><small>{manpowerTrend == null ? "" : `${manpowerTrend >= 0 ? "+" : ""}${manpowerTrend.toFixed(1)}%`}</small></span></div></div></div>
+      <div className="tv-manpower-summary"><strong>Contractor manpower (DPR)</strong><div><span>Today deployed<b>{project.manpowerToday == null ? "—" : num(project.manpowerToday)}</b></span><span>Monthly average<b>{manpowerAverage == null ? "—" : num(manpowerAverage)}</b><small>{manpowerTrend == null ? "" : `${manpowerTrend >= 0 ? "+" : ""}${manpowerTrend.toFixed(1)}%`}</small></span></div>
+        <small>Average across days with DPR manpower entries</small>
+        {Object.entries(project.contractorManpowerDaily || {}).map(([name, days]) => <small key={name}>{name || "Contractor"} · today {days[String(today.getDate())] == null ? "—" : num(days[String(today.getDate())])}</small>)}</div></div>
     <div className="tv-progress-strip"><strong>Overall physical progress</strong><span>Plan <b>{pct(project.planned)}</b></span><span>Actual <b>{pct(project.actual)}</b></span><span>Variance <b className={project.planned == null ? "" : project.actual < project.planned ? "tv-negative" : project.actual > project.planned ? "tv-positive" : ""}>{variance}</b></span><small>Through {progressPeriod(data)}</small></div>
     <div className="tv-dashboard-body tv-activity-layout">
       <section className="tv-activity-list"><h3>Activity-wise progress</h3><div className="tv-table-viewport" ref={activityList}>
@@ -173,17 +175,17 @@ function ProjectDashboard({project, data}: {project: ProgressData["projects"][nu
           <div>{data.reportMonth} plan<strong>{percent(activity.monthPlan,activity.scope)}</strong></div>
           <div>{data.reportMonth} actual<strong>{percent(activity.monthActual,activity.scope)}</strong></div>
         </div>
-        <h3>Daily physical progress & overall project manpower · {progressPeriod(data)} <small className={balance === 0 ? "tv-risk-good" : "tv-risk"}>{balance === 0 ? "Completed" : late == null ? "Forecast unavailable" : late > 0 ? `At risk · ${late} days late at current rate` : "On time at current rate"}</small></h3>
+        <h3>Daily physical progress & contractor manpower · {progressPeriod(data)} <small className={balance === 0 ? "tv-risk-good" : "tv-risk"}>{balance === 0 ? "Completed" : late == null ? "Forecast unavailable" : late > 0 ? `At risk · ${late} days late at current rate` : "On time at current rate"}</small></h3>
         <div className="tv-recovery-metrics">
           <div>Days left<strong>{daysLeft ?? "—"}</strong><small>Target · {fmtDate(project.expectedFinish)}</small></div>
           <div>Balance quantity<strong>{num(balance)} {activity.uom}</strong><small>{activity.scope ? `${(balance*100/activity.scope).toFixed(2)}%` : "—"}</small></div>
           <div>Required / current<strong>{daysLeft == null ? "—" : num(required)} / {num(rate)}</strong><small>{activity.uom || "Units"}/day</small></div>
-          <div>Project manpower<strong>{project.manpowerToday == null ? "—" : num(project.manpowerToday)}</strong><small>Monthly average · {manpowerAverage == null ? "—" : num(manpowerAverage)} {manpowerTrend == null ? "" : `· ${manpowerTrend >= 0 ? "+" : ""}${manpowerTrend.toFixed(1)}%`}</small></div>
+          <div>Contractor manpower<strong>{project.manpowerToday == null ? "—" : num(project.manpowerToday)}</strong><small>Monthly average · {manpowerAverage == null ? "—" : num(manpowerAverage)} {manpowerTrend == null ? "" : `· ${manpowerTrend >= 0 ? "+" : ""}${manpowerTrend.toFixed(1)}%`}</small></div>
         </div>
         <div className="tv-recovery-main">
           <div className="tv-recovery-chart"><h4>Actual, required and forecast ({activity.uom || "units"})</h4><ResponsiveContainer width="100%" height="100%"><ComposedChart data={chartPoints} margin={{top:10,right:15,left:0,bottom:25}}>
           <CartesianGrid stroke="#d3e0ec"/><XAxis dataKey="label" tick={{fontSize:10}}/><YAxis yAxisId="quantity" domain={["auto","auto"]} tick={{fontSize:10}}/><YAxis yAxisId="manpower" orientation="right" domain={[0,"auto"]} tick={{fontSize:10,fill:"#780db0"}}/>
-          <Tooltip/><Legend wrapperStyle={{fontSize:10}}/><Bar yAxisId="quantity" dataKey="dailyQuantity" name="Daily physical progress" fill="#37b454"/><Line yAxisId="manpower" dataKey="manpower" name="Project manpower" stroke="#8007ae" strokeWidth={2} connectNulls={false} isAnimationActive={false}/><Line yAxisId="quantity" dataKey="actual" name="Cumulative actual" stroke="#0756ac" strokeWidth={3} isAnimationActive={false}/>
+          <Tooltip/><Legend wrapperStyle={{fontSize:10}}/><Bar yAxisId="quantity" dataKey="dailyQuantity" name="Daily physical progress" fill="#37b454"/><Line yAxisId="manpower" dataKey="manpower" name="Contractor manpower" stroke="#8007ae" strokeWidth={2} connectNulls={false} isAnimationActive={false}/><Line yAxisId="quantity" dataKey="actual" name="Cumulative actual" stroke="#0756ac" strokeWidth={3} isAnimationActive={false}/>
           <Line yAxisId="quantity" dataKey="required" name="Required" stroke="#f28a00" strokeDasharray="5 3" isAnimationActive={false}/>
           <Line yAxisId="quantity" dataKey="forecast" name="Forecast at current rate" stroke="#e21d1d" strokeDasharray="3 3" isAnimationActive={false}/></ComposedChart></ResponsiveContainer></div>
 

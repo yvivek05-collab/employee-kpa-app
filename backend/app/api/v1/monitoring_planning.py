@@ -777,6 +777,7 @@ def _progress_summary(fy, a, db):
     rows, groups = [], []
     daily_actuals = {}
     manpower_daily = {}
+    contractor_daily = {}
     if reporting_month is not None and ap:
         month_start = R.fy_month_start(fy, reporting_month)
         month_end = min(R.fy_month_end(fy, reporting_month), a.today)
@@ -791,13 +792,16 @@ def _progress_summary(fy, a, db):
     if reporting_month is not None and pairs:
         first = R.fy_month_start(fy, reporting_month)
         last = min(R.fy_month_end(fy, reporting_month), a.today)
-        manpower_query = (select(PmDprEntry.project_id, PmDprEntry.on_date, func.sum(PmDprManpower.count))
+        manpower_query = (select(PmDprEntry.project_id, PmDprEntry.on_date, PmDprManpower.contractor, func.sum(PmDprManpower.count))
             .join(PmDprManpower, PmDprManpower.entry_id == PmDprEntry.id)
             .where(PmDprEntry.project_id.in_([p.id for p, _ in pairs]),
-                   PmDprEntry.on_date.between(first, last))
-            .group_by(PmDprEntry.project_id, PmDprEntry.on_date))
-        for project_id, day, count in db.execute(manpower_query):
-            manpower_daily.setdefault(project_id, {})[day.day] = int(count or 0)
+                   PmDprEntry.on_date.between(first, last), ~PmDprManpower.category.in_(["RSP - Executive", "RSP - Non Executive"]))
+            .group_by(PmDprEntry.project_id, PmDprEntry.on_date, PmDprManpower.contractor))
+        for project_id, day, contractor, count in db.execute(manpower_query):
+            value = int(count or 0)
+            daily = manpower_daily.setdefault(project_id, {})
+            daily[day.day] = daily.get(day.day, 0) + value
+            contractor_daily.setdefault(project_id, {}).setdefault(contractor, {})[day.day] = value
     for p, m in pairs:
         st = stats.get(ap.get(p.id, ""))
         is_released = m.admin_released or not gate_missing(p, approval_values.get(p.id, {}), m, threshold)
@@ -807,7 +811,7 @@ def _progress_summary(fy, a, db):
                      "scheduledFinish": p.planned_completion_date, "expectedFinish": finish,
                      "scheduledDaysRemaining": (p.planned_completion_date - a.today).days if p.planned_completion_date else None,
                      "daysToFinish": (finish - a.today).days if finish else None,
-                     "manpowerDaily": manpower_daily.get(p.id, {}),
+                     "manpowerDaily": manpower_daily.get(p.id, {}), "contractorManpowerDaily": contractor_daily.get(p.id, {}),
                      "manpowerToday": manpower_daily.get(p.id, {}).get(a.today.day) if reporting_month is not None and R.fy_month_start(fy, reporting_month).month == a.today.month and R.fy_month_start(fy, reporting_month).year == a.today.year else None,
                      "source": "S-Curve plan" if st else "Manual", "plan": st["plan"].name if st else None,
                      "planned": st["planned"] if st else None, "actual": st["actual"] if st else f(m.progress),
