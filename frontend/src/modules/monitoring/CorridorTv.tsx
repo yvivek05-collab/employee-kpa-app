@@ -113,7 +113,10 @@ function ProjectDashboard({project, data}: {project: ProgressData["projects"][nu
     const start = performance.now() + 7000;
     const scroll = (now: number) => {
       const fraction = Math.min(1, Math.max(0, (now - start) / 7000));
-      area.scrollTop = Math.max(0, area.scrollHeight - area.clientHeight) * fraction;
+      const lastRow = area.querySelector("tbody tr:last-child") as HTMLElement | null;
+      const end = lastRow ? Math.min(area.scrollHeight - area.clientHeight,
+        Math.max(0, area.scrollTop + lastRow.getBoundingClientRect().bottom - area.getBoundingClientRect().bottom)) : 0;
+      area.scrollTop = end * fraction;
       if (fraction < 1) frame = window.requestAnimationFrame(scroll);
     };
     const timer = window.setTimeout(() => {frame = window.requestAnimationFrame(scroll);}, 7000);
@@ -125,7 +128,7 @@ function ProjectDashboard({project, data}: {project: ProgressData["projects"][nu
     <header className="tv-dashboard-header"><div className="tv-brand"><img src="/branding/sail-logo.jpg" alt="SAIL" /><strong>Steel Authority of India Limited<br/>Rourkela Steel Plant</strong></div><div className="tv-project-title"><strong>{project.name}</strong><span>PROJECT PROGRESS DASHBOARD</span></div></header>
     <div className="tv-summary-row"><div className="tv-finish-box">
       <div>Scheduled finish<strong>{fmtDate(project.scheduledFinish)}</strong></div>
-      <div>Expected finish<strong>{fmtDate(project.expectedFinish)}</strong><small>{project.daysToFinish == null ? "" : project.daysToFinish === 0 ? "Due today" : project.daysToFinish > 0 ? `${project.daysToFinish} days left` : `${-project.daysToFinish} days past finish`}</small></div>
+      <div>Expected finish<strong>{fmtDate(project.expectedFinish)}</strong></div>
     </div><CommissioningCountdown name={project.name} date={project.expectedFinish || project.scheduledFinish}/></div>
     <div className="tv-progress-strip"><strong>Overall physical progress</strong><span>Plan <b>{pct(project.planned)}</b></span><span>Actual <b>{pct(project.actual)}</b></span><span>Variance <b className={project.planned == null ? "" : project.actual < project.planned ? "tv-negative" : project.actual > project.planned ? "tv-positive" : ""}>{variance}</b></span><small>Through {progressPeriod(data)}</small></div>
     <div className="tv-dashboard-body"><section><h3>Activity-wise progress</h3><div ref={tableViewport} className="tv-table-viewport">
