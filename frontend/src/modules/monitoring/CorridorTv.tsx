@@ -6,6 +6,7 @@ import { api, errorMessage, get } from "../../api/client";
 import { Card } from "./components";
 
 import { type ProgressData } from "./ActivityProgressTable";
+import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { fmtDate, pct, num } from "./pm";
 
 import "./corridorCountdown.css";
@@ -104,24 +105,23 @@ function CommissioningCountdown({ name, date }: { name: string; date: string | n
 }
 
 function ProjectDashboard({project, data}: {project: ProgressData["projects"][number]; data: ProgressData}) {
-  const tableViewport = useRef<HTMLDivElement>(null);
+  const [activityIndex, setActivityIndex] = useState(0);
+  const activityList = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const area = tableViewport.current;
-    if (!area) return;
-    area.scrollTop = 0;
-    let frame = 0;
-    const start = performance.now() + 7000;
-    const scroll = (now: number) => {
-      const fraction = Math.min(1, Math.max(0, (now - start) / 7000));
-      const lastRow = area.querySelector("tbody tr:last-child") as HTMLElement | null;
-      const end = lastRow ? Math.min(area.scrollHeight - area.clientHeight,
-        Math.max(0, area.scrollTop + lastRow.getBoundingClientRect().bottom - area.getBoundingClientRect().bottom)) : 0;
-      area.scrollTop = end * fraction;
-      if (fraction < 1) frame = window.requestAnimationFrame(scroll);
-    };
-    const timer = window.setTimeout(() => {frame = window.requestAnimationFrame(scroll);}, 7000);
-    return () => {window.clearTimeout(timer); window.cancelAnimationFrame(frame);};
-  }, [project.id]);
+    setActivityIndex(0);
+    const timer = window.setInterval(() => setActivityIndex(i => Math.min(i + 1, project.activities.length - 1)), 3000);
+    return () => window.clearInterval(timer);
+  }, [project.id, project.activities.length]);
+  useEffect(() => {
+    const area = activityList.current;
+    const current = area?.querySelector<HTMLElement>('[aria-current="true"]');
+    if (area && current) {
+      const top = current.offsetTop - area.offsetTop;
+      if (top + current.offsetHeight > area.scrollTop + area.clientHeight || top < area.scrollTop)
+        area.scrollTo({top:Math.max(0,top), behavior:"smooth"});
+    }
+  }, [activityIndex]);
+  const activity = project.activities[activityIndex];
   const percent = (value: number | null, scope: number) => value == null || !scope ? "—" : `${(value * 100 / scope).toFixed(2)}%`;
   const variance = project.planned == null ? "—" : `${(project.actual - project.planned).toFixed(2)} pp`;
   return <section className="tv-dashboard">
@@ -131,10 +131,31 @@ function ProjectDashboard({project, data}: {project: ProgressData["projects"][nu
       <div>Expected finish<strong>{fmtDate(project.expectedFinish)}</strong></div>
     </div><CommissioningCountdown name={project.name} date={project.expectedFinish || project.scheduledFinish}/></div>
     <div className="tv-progress-strip"><strong>Overall physical progress</strong><span>Plan <b>{pct(project.planned)}</b></span><span>Actual <b>{pct(project.actual)}</b></span><span>Variance <b className={project.planned == null ? "" : project.actual < project.planned ? "tv-negative" : project.actual > project.planned ? "tv-positive" : ""}>{variance}</b></span><small>Through {progressPeriod(data)}</small></div>
-    <div className="tv-dashboard-body"><section><h3>Activity-wise progress</h3><div ref={tableViewport} className="tv-table-viewport">
-      <table className="tv-activity-table"><thead><tr><th rowSpan={2}>Activity / Scope</th><th rowSpan={2}>Scope</th><th rowSpan={2}>UOM</th><th colSpan={2}>Month · {data.reportMonth || "—"}</th><th colSpan={2}>Current FY</th><th rowSpan={2}>Cumulative actual</th></tr><tr><th>Plan</th><th>Actual</th><th>Plan</th><th>Actual</th></tr></thead><tbody>
-      {project.activities.map(a => <tr key={a.id}><td><strong>{a.group}</strong><br/>{a.name}</td><td>{num(a.scope)}</td><td>{a.uom || "—"}</td><td>{percent(a.monthPlan,a.scope)}</td><td>{percent(a.monthActual,a.scope)}</td><td>{percent(a.fyPlan,a.scope)}</td><td>{percent(a.fyActual,a.scope)}</td><td>{percent(a.cumulativeActual,a.scope)}</td></tr>)}
-      </tbody></table></div></section>
+    <div className="tv-dashboard-body tv-activity-layout">
+      <section className="tv-activity-list"><h3>Activity-wise progress</h3><div className="tv-table-viewport" ref={activityList}>
+        {project.activities.map((item, i) => {
+          const actual = item.scope ? Math.min(100, Math.max(0, 100 * item.cumulativeActual / item.scope)) : 0;
+          return <div key={item.id} className="tv-activity-item" aria-current={i === activityIndex}>
+            <div><strong>{item.group}</strong><br/>{item.name}<small>Scope · {num(item.scope)} {item.uom}</small></div>
+            <div className="tv-bar"><span style={{width:`${actual}%`}} /></div><b>{percent(item.cumulativeActual,item.scope)}</b>
+          </div>;
+        })}
+      </div></section>
+      {activity && <section className="tv-activity-detail"><h3>{activity.group} · {activity.name} <small>Scope · {num(activity.scope)} {activity.uom}</small></h3>
+        <div className="tv-activity-metrics">
+          <div>Cumulative plan<strong>{percent(activity.cumulativePlan,activity.scope)}</strong></div>
+          <div>Cumulative actual<strong>{percent(activity.cumulativeActual,activity.scope)}</strong></div>
+          <div>Variance<strong className={activity.cumulativeActual < activity.cumulativePlan ? "tv-negative" : activity.cumulativeActual > activity.cumulativePlan ? "tv-positive" : ""}>{activity.scope ? `${((activity.cumulativeActual-activity.cumulativePlan)*100/activity.scope).toFixed(2)} pp` : "—"}</strong></div>
+          <div>{data.reportMonth} plan<strong>{percent(activity.monthPlan,activity.scope)}</strong></div>
+          <div>{data.reportMonth} actual<strong>{percent(activity.monthActual,activity.scope)}</strong></div>
+        </div>
+        <h3>Cumulative physical progress · FY {data.fy}</h3>
+        <div className="tv-activity-chart"><ResponsiveContainer width="100%" height="100%"><LineChart data={activity.monthly} margin={{top:10,right:20,left:0,bottom:5}}>
+          <CartesianGrid stroke="#d3e0ec"/><XAxis dataKey="label" tick={{fontSize:11}}/><YAxis domain={[0,100]} tickFormatter={v=>`${v}%`} tick={{fontSize:11}}/>
+          <Tooltip formatter={v=>`${v}%`}/><Line type="monotone" dataKey="plan" name="Plan" stroke="#397bb1" strokeDasharray="5 3" isAnimationActive={false}/>
+          <Line type="monotone" dataKey="actual" name="Actual" stroke="#078735" strokeWidth={3} isAnimationActive={false}/></LineChart></ResponsiveContainer></div>
+        <div className="tv-chart-legend"><span>● Plan</span><span>● Actual</span></div>
+      </section>}
     </div>
   </section>;
 }
@@ -227,7 +248,7 @@ export function CorridorTv() {
   const project = playlist[position]?.project;
   const active = playlist[position]?.page;
   const slideKey = playlist[position]?.key;
-  const duration = 15000;
+  const duration = project ? Math.max(3000, project.activities.length * 3000) : 15000;
   useEffect(() => {
     if (!playing || !slideKey) return;
     const nextSlide = window.setTimeout(() => setIndex(i => i + 1), duration);
