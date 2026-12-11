@@ -144,3 +144,20 @@
 .tv-dashboard-body > section:first-child { display:flex; flex-direction:column; min-height:0; width:100%; }
 .tv-table-viewport { overflow:auto; min-height:0; flex:1; }
 .tv-activity-table thead { position:sticky; top:0; z-index:1; }
+
+.tv-summary-row .tv-clock span { color:#09264b; line-height:1.25; font-size:clamp(11px,1vw,16px); }
+.tv-display-viewport { width:100%; min-width:0; min-height:0; }
+.tv-dashboard-header, .tv-summary-row, .tv-progress-strip { min-width:0; }
+.tv-project-title { min-width:0; overflow-wrap:anywhere; }
+.tv-finish-box { flex-wrap:wrap; }
+.tv-summary-row .tv-countdown { min-width:0; }
+.tv-clock > div { min-width:0; }
+@media (max-width: 800px) {
+  .tv-dashboard { padding:6px; font-size:12px; }
+  .tv-dashboard-header,.tv-summary-row,.tv-progress-strip,.tv-dashboard-body { gap:4px; margin-bottom:4px; }
+  .tv-brand { min-width:0; font-size:10px; }
+  .tv-brand img { width:32px; height:32px; }
+  .tv-finish-box { gap:6px; padding:4px; }
+  .tv-progress-strip { flex-wrap:wrap; }
+  .tv-activity-table { font-size:12px; }
+}

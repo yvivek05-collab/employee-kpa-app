@@ -79,13 +79,6 @@ function progressPeriod(data: ProgressData | undefined) {
   return reportDate.toLocaleDateString("en-IN", {month:"long", year:"numeric", timeZone:"UTC"});
 }
 
-function finishCountdown(date: string | null, days: number | null) {
-  if (!date || days == null) return "Date unavailable";
-  const unit = Math.abs(days) === 1 ? "day" : "days";
-  const remaining = days === 0 ? "Due today" : days > 0 ? `${days} ${unit} left` : `${-days} ${unit} past finish`;
-  return `${fmtDate(date)} · ${remaining}`;
-}
-
 function CommissioningCountdown({ name, date }: { name: string; date: string | null }) {
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
@@ -132,7 +125,7 @@ function ProjectDashboard({project, data}: {project: ProgressData["projects"][nu
     <header className="tv-dashboard-header"><div className="tv-brand"><img src="/branding/sail-logo.jpg" alt="SAIL" /><strong>Steel Authority of India Limited<br/>Rourkela Steel Plant</strong></div><div className="tv-project-title"><strong>{project.name}</strong><span>PROJECT PROGRESS DASHBOARD</span></div></header>
     <div className="tv-summary-row"><div className="tv-finish-box">
       <div>Scheduled finish<strong>{fmtDate(project.scheduledFinish)}</strong></div>
-      <div>Expected finish<strong>{fmtDate(project.expectedFinish)}</strong><small>{finishCountdown(project.expectedFinish, project.daysToFinish)}</small></div>
+      <div>Expected finish<strong>{fmtDate(project.expectedFinish)}</strong><small>{project.daysToFinish == null ? "" : project.daysToFinish === 0 ? "Due today" : project.daysToFinish > 0 ? `${project.daysToFinish} days left` : `${-project.daysToFinish} days past finish`}</small></div>
     </div><CommissioningCountdown name={project.name} date={project.expectedFinish || project.scheduledFinish}/></div>
     <div className="tv-progress-strip"><strong>Overall physical progress</strong><span>Plan <b>{pct(project.planned)}</b></span><span>Actual <b>{pct(project.actual)}</b></span><span>Variance <b className={project.planned == null ? "" : project.actual < project.planned ? "tv-negative" : project.actual > project.planned ? "tv-positive" : ""}>{variance}</b></span><small>Through {progressPeriod(data)}</small></div>
     <div className="tv-dashboard-body"><section><h3>Activity-wise progress</h3><div ref={tableViewport} className="tv-table-viewport">
@@ -370,7 +363,7 @@ export function CorridorTv() {
       </Stack>}
     </Dialog>
     <Dialog fullScreen open={playing} onClose={stop} aria-label="Display Unit display">
-      <div style={{height:"100%",boxSizing:"border-box",background:"linear-gradient(110deg,rgba(7,25,47,.75),rgba(7,25,47,.46)), url(/branding/corridor-steel-plant.png) center / cover",color:"white",padding:"1vh 1.5vw",display:"flex",flexDirection:"column",overflow:"hidden",overflowWrap:"anywhere"}}>
+      <div className="tv-display-viewport" style={{height:"100%",boxSizing:"border-box",background:"linear-gradient(110deg,rgba(7,25,47,.75),rgba(7,25,47,.46)), url(/branding/corridor-steel-plant.png) center / cover",color:"white",padding:"1vh 1.5vw",display:"flex",flexDirection:"column",overflow:"hidden",overflowWrap:"anywhere"}}>
         <div style={{display:"flex",justifyContent:"space-between",alignItems:"center"}}>
           <span>{count ? `Page ${position + 1} of ${count}` : ""}</span>
           <Button sx={{color:"white"}} onClick={stop}>Exit display</Button>
