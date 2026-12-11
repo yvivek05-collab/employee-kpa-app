@@ -151,7 +151,9 @@ function ProjectDashboard({project, data}: {project: ProgressData["projects"][nu
     <header className="tv-dashboard-header"><div className="tv-brand"><img src="/branding/sail-logo.jpg" alt="SAIL" /><strong>Steel Authority of India Limited<br/>Rourkela Steel Plant</strong></div><div className="tv-project-title"><strong>{project.name}</strong><span>PROJECT PROGRESS DASHBOARD</span></div></header>
     <div className="tv-summary-row"><div className="tv-finish-box">
       <div>Scheduled finish<strong>{fmtDate(project.scheduledFinish)}</strong></div>
-      <div>Expected finish<strong>{fmtDate(project.expectedFinish)}</strong></div>
+      <div>Expected finish<strong className={project.expectedFinish && project.scheduledFinish
+        ? project.expectedFinish > project.scheduledFinish ? "tv-negative" : project.expectedFinish === project.scheduledFinish ? "tv-positive" : ""
+        : ""}>{fmtDate(project.expectedFinish)}</strong></div>
     </div><CommissioningCountdown name={project.name} date={project.expectedFinish || project.scheduledFinish}/>
       <div className="tv-manpower-summary"><strong>Contractor manpower (DPR)</strong><div><span>Today deployed<b>{project.manpowerToday == null ? "—" : num(project.manpowerToday)}</b></span><span>Monthly average<b>{manpowerAverage == null ? "—" : num(manpowerAverage)}</b><small>{manpowerTrend == null ? "" : `${manpowerTrend >= 0 ? "+" : ""}${manpowerTrend.toFixed(1)}%`}</small></span></div>
         <small>Average across days with DPR manpower entries</small>
