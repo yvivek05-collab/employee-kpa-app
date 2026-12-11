@@ -775,6 +775,18 @@ def _progress_summary(fy, a, db):
     threshold = float(settings_of(db, a.user.organization_id).amr_threshold)
     reporting_month = None if a.today < R.fy_start(fy) else R.month_index(min(a.today, R.fy_end(fy)))
     rows, groups = [], []
+    daily_actuals = {}
+    if reporting_month is not None and ap:
+        month_start = R.fy_month_start(fy, reporting_month)
+        month_end = min(R.fy_month_end(fy, reporting_month), a.today)
+        lineage = func.coalesce(PmPlanActivity.lineage, PmPlanActivity.id)
+        daily_query = (select(PmDprEntry.project_id, lineage, PmDprEntry.on_date, func.sum(PmDprActual.qty))
+            .join(PmDprActual, PmDprActual.entry_id == PmDprEntry.id)
+            .join(PmPlanActivity, PmPlanActivity.id == PmDprActual.activity_id)
+            .where(PmDprEntry.project_id.in_(list(ap)), PmDprEntry.on_date.between(month_start, month_end))
+            .group_by(PmDprEntry.project_id, lineage, PmDprEntry.on_date))
+        for project_id, activity_lineage, day, quantity in db.execute(daily_query):
+            daily_actuals[(project_id, activity_lineage, day.day)] = float(quantity or 0)
     for p, m in pairs:
         st = stats.get(ap.get(p.id, ""))
         is_released = m.admin_released or not gate_missing(p, approval_values.get(p.id, {}), m, threshold)
@@ -799,7 +811,21 @@ def _progress_summary(fy, a, db):
                     curve.append({"label": st["monthly"][i]["label"],
                                   "plan": round(min(planned / scope, 1) * 100, 2) if scope else 0,
                                   "actual": (round(min(actual / scope, 1) * 100, 2) if scope else 0) if st["monthly"][i]["actual"] is not None else None})
-                activity_curves.append({"id": x["id"], "group": x["grp"], "name": x["name"], "monthly": curve,
+                daily_curve = []
+                if reporting_month is not None:
+                    import calendar
+                    first = R.fy_month_start(fy, reporting_month)
+                    days = calendar.monthrange(first.year, first.month)[1]
+                    line = x.get("lineage") or x["id"]
+                    cumulative = 0.0
+                    scope = x["scope_qty"]
+                    for day_number in range(1, days + 1):
+                        cumulative += daily_actuals.get((p.id, line, day_number), 0)
+                        actual_date = date(first.year, first.month, day_number)
+                        daily_curve.append({"label": str(day_number),
+                            "plan": round(x["months"][reporting_month] * day_number / days / scope * 100, 2) if scope else None,
+                            "actual": round(cumulative / scope * 100, 2) if scope and actual_date <= a.today else None})
+                activity_curves.append({"id": x["id"], "daily": daily_curve, "group": x["grp"], "name": x["name"], "monthly": curve,
                                         "scope": x["scope_qty"], "uom": x["uom"], "opening": x["actual_till_last_fy"],
                                         "monthPlan": x["months"][reporting_month] if reporting_month is not None else None,
                                         "monthActual": x["actual_months"][reporting_month] if reporting_month is not None else None,
