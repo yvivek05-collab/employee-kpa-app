@@ -136,3 +136,11 @@
 .tv-retirement-1 { aspect-ratio:550/317; background-image:url("/branding/retirement-1.png"); }
 .tv-retirement-1 .tv-birthday-photo { left:4.5%; top:19%; width:29%; height:51%; border-radius:50%; transform:none; }
 .tv-retirement-1 .tv-birthday-message { left:40%; top:46%; width:43%; height:30%; background:#f9f1ea; color:#08214a; }
+
+.tv-project-content { height:100%; }
+.tv-dashboard { height:100%; box-sizing:border-box; display:flex; flex-direction:column; overflow:hidden; }
+.tv-dashboard-header,.tv-summary-row,.tv-progress-strip { flex:none; }
+.tv-dashboard-body { flex:1; min-height:0; display:flex; margin-bottom:0; }
+.tv-dashboard-body > section:first-child { display:flex; flex-direction:column; min-height:0; width:100%; }
+.tv-table-viewport { overflow:auto; min-height:0; flex:1; }
+.tv-activity-table thead { position:sticky; top:0; z-index:1; }
