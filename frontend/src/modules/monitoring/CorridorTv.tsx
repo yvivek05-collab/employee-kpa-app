@@ -151,9 +151,9 @@ function ProjectDashboard({project, data}: {project: ProgressData["projects"][nu
         </div>
         <h3>Daily progress · {progressPeriod(data)}</h3>
         <div className="tv-activity-chart"><ResponsiveContainer width="100%" height="100%"><LineChart data={activity.daily || []} margin={{top:10,right:20,left:0,bottom:5}}>
-          <CartesianGrid stroke="#d3e0ec"/><XAxis dataKey="label" interval="preserveStartEnd" tick={{fontSize:11}}/><YAxis domain={[0,100]} tickFormatter={v=>`${v}%`} tick={{fontSize:11}}/>
+          <CartesianGrid stroke="#d3e0ec"/><XAxis dataKey="label" interval="preserveStartEnd" tick={{fontSize:11}}/><YAxis domain={[0, (maximum: number) => Math.max(1, Math.min(100, Math.ceil(maximum * 1.15)))]} tickFormatter={v=>`${v}%`} tick={{fontSize:11}}/>
           <Tooltip formatter={v=>`${v}%`}/><Line type="monotone" dataKey="plan" name="Plan" stroke="#397bb1" strokeDasharray="5 3" isAnimationActive={false}/>
-          <Line type="monotone" dataKey="actual" name="Actual" stroke="#078735" strokeWidth={3} isAnimationActive={false}/></LineChart></ResponsiveContainer></div>
+          <Line key={activity.id} type="monotone" dataKey="actual" name="Actual" stroke="#078735" strokeWidth={3} dot={{r:3}} isAnimationActive animationDuration={2200}/></LineChart></ResponsiveContainer></div>
         <div className="tv-chart-legend"><span>● Plan</span><span>● Actual</span></div>
       </section>}
     </div>
