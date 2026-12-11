@@ -178,3 +178,19 @@
 .tv-activity-chart { flex:1; min-height:160px; }
 .tv-chart-legend { display:flex; justify-content:center; gap:25px; padding:6px; color:#14588b; }
 .tv-chart-legend span:last-child { color:#078735; }
+
+.tv-recovery-metrics { display:flex; gap:6px; padding:5px; }
+.tv-recovery-metrics > div { flex:1; background:#f6faff; border:1px solid #cbdded; border-radius:6px; padding:6px; font-size:clamp(9px,.75vw,14px); }
+.tv-recovery-metrics strong,.tv-recovery-metrics small { display:block; }
+.tv-recovery-metrics strong { font-size:1.6em; }
+.tv-risk,.tv-risk-good { float:right; border-radius:5px; padding:2px 8px; background:#b40000; color:white; font-size:.65em; }
+.tv-risk-good { background:#0c8038; }
+.tv-recovery-main { display:flex; flex:1; min-height:160px; gap:6px; padding:5px; }
+.tv-recovery-chart { flex:2; min-width:0; }
+.tv-recovery-chart h4,.tv-rate-table h4 { margin:2px; font-size:clamp(10px,.8vw,15px); }
+.tv-rate-table { flex:1; border:1px solid #d5e1ed; background:#f5f9ff; padding:5px; }
+.tv-rate-table > div { display:flex; justify-content:space-between; gap:5px; border-top:1px solid #d7e3ee; padding:4px; font-size:clamp(10px,.8vw,15px); }
+.tv-checkpoints { display:flex; gap:5px; padding:5px; font-size:clamp(9px,.72vw,14px); }
+.tv-checkpoints > strong { padding:6px; background:#d0e6f7; }
+.tv-checkpoints > div { flex:1; border:1px solid #e2ae6e; background:#fff3e6; padding:4px; border-radius:5px; }
+.tv-checkpoints b,.tv-checkpoints small { display:block; }
