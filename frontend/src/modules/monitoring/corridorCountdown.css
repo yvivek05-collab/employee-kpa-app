@@ -194,3 +194,11 @@
 .tv-checkpoints > strong { padding:6px; background:#d0e6f7; }
 .tv-checkpoints > div { flex:1; border:1px solid #e2ae6e; background:#fff3e6; padding:4px; border-radius:5px; }
 .tv-checkpoints b,.tv-checkpoints small { display:block; }
+
+.tv-manpower-summary { flex:0 1 23%; min-width:150px; background:white; border:1px solid #a8c5df; border-radius:6px; overflow:hidden; text-align:center; }
+.tv-manpower-summary > strong { display:block; background:#06477e; color:white; font-size:clamp(10px,.9vw,16px); padding:4px; }
+.tv-manpower-summary > div { display:flex; }
+.tv-manpower-summary span { flex:1; padding:4px; font-size:clamp(10px,.8vw,14px); }
+.tv-manpower-summary b,.tv-manpower-summary small { display:block; color:#07833b; }
+.tv-manpower-summary b { font-size:1.6em; }
+.tv-recovery-chart { height:100%; }

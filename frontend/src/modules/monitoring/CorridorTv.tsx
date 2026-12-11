@@ -6,7 +6,7 @@ import { api, errorMessage, get } from "../../api/client";
 import { Card } from "./components";
 
 import { type ProgressData } from "./ActivityProgressTable";
-import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { Bar, CartesianGrid, ComposedChart, Legend, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { fmtDate, pct, num } from "./pm";
 
 import "./corridorCountdown.css";
@@ -134,11 +134,16 @@ function ProjectDashboard({project, data}: {project: ProgressData["projects"][nu
   const rate = todayIndex ? monthActual / todayIndex : 0;
   const projectedDays = rate > 0 ? Math.ceil(balance / rate) : null;
   const late = daysLeft != null && projectedDays != null ? Math.max(0, projectedDays - daysLeft) : null;
+  const manpowerEntries = Object.values(project.manpowerDaily || {});
+  const manpowerAverage = manpowerEntries.length ? manpowerEntries.reduce((sum, value) => sum + value, 0) / manpowerEntries.length : null;
+  const manpowerTrend = manpowerAverage && project.manpowerToday != null ? (project.manpowerToday / manpowerAverage - 1) * 100 : null;
   const chartPoints = activity?.daily?.map((point, index) => {
     const day = index + 1;
     const actual = point.actual == null || !activity.scope ? null : baseline + point.actual * activity.scope / 100;
     const remaining = day - todayIndex;
-    return {label:point.label, actual, required:day < todayIndex || daysLeft == null ? null : Math.min(activity.scope, activity.cumulativeActual + remaining * required),
+    const previous = index ? activity.daily[index - 1]?.actual : 0;
+    const dailyQuantity = point.actual == null || !activity.scope ? null : Math.max(0, (point.actual - (previous || 0)) * activity.scope / 100);
+    return {label:point.label, actual, dailyQuantity, manpower:project.manpowerDaily?.[point.label] ?? null, required:day < todayIndex || daysLeft == null ? null : Math.min(activity.scope, activity.cumulativeActual + remaining * required),
       forecast:day < todayIndex || !rate ? null : Math.min(activity.scope, activity.cumulativeActual + remaining * rate)};
   }) || [];
   const variance = project.planned == null ? "—" : `${(project.actual - project.planned).toFixed(2)} pp`;
@@ -147,7 +152,8 @@ function ProjectDashboard({project, data}: {project: ProgressData["projects"][nu
     <div className="tv-summary-row"><div className="tv-finish-box">
       <div>Scheduled finish<strong>{fmtDate(project.scheduledFinish)}</strong></div>
       <div>Expected finish<strong>{fmtDate(project.expectedFinish)}</strong></div>
-    </div><CommissioningCountdown name={project.name} date={project.expectedFinish || project.scheduledFinish}/></div>
+    </div><CommissioningCountdown name={project.name} date={project.expectedFinish || project.scheduledFinish}/>
+      <div className="tv-manpower-summary"><strong>Project manpower (overall)</strong><div><span>Today deployed<b>{project.manpowerToday == null ? "—" : num(project.manpowerToday)}</b></span><span>Monthly average<b>{manpowerAverage == null ? "—" : num(manpowerAverage)}</b><small>{manpowerTrend == null ? "" : `${manpowerTrend >= 0 ? "+" : ""}${manpowerTrend.toFixed(1)}%`}</small></span></div></div></div>
     <div className="tv-progress-strip"><strong>Overall physical progress</strong><span>Plan <b>{pct(project.planned)}</b></span><span>Actual <b>{pct(project.actual)}</b></span><span>Variance <b className={project.planned == null ? "" : project.actual < project.planned ? "tv-negative" : project.actual > project.planned ? "tv-positive" : ""}>{variance}</b></span><small>Through {progressPeriod(data)}</small></div>
     <div className="tv-dashboard-body tv-activity-layout">
       <section className="tv-activity-list"><h3>Activity-wise progress</h3><div className="tv-table-viewport" ref={activityList}>
@@ -167,28 +173,22 @@ function ProjectDashboard({project, data}: {project: ProgressData["projects"][nu
           <div>{data.reportMonth} plan<strong>{percent(activity.monthPlan,activity.scope)}</strong></div>
           <div>{data.reportMonth} actual<strong>{percent(activity.monthActual,activity.scope)}</strong></div>
         </div>
-        <h3>Daily physical progress · {progressPeriod(data)} <small className={balance === 0 ? "tv-risk-good" : "tv-risk"}>{balance === 0 ? "Completed" : late == null ? "Forecast unavailable" : late > 0 ? `At risk · ${late} days late at current rate` : "On time at current rate"}</small></h3>
+        <h3>Daily physical progress & overall project manpower · {progressPeriod(data)} <small className={balance === 0 ? "tv-risk-good" : "tv-risk"}>{balance === 0 ? "Completed" : late == null ? "Forecast unavailable" : late > 0 ? `At risk · ${late} days late at current rate` : "On time at current rate"}</small></h3>
         <div className="tv-recovery-metrics">
           <div>Days left<strong>{daysLeft ?? "—"}</strong><small>Target · {fmtDate(project.expectedFinish)}</small></div>
           <div>Balance quantity<strong>{num(balance)} {activity.uom}</strong><small>{activity.scope ? `${(balance*100/activity.scope).toFixed(2)}%` : "—"}</small></div>
           <div>Required / current<strong>{daysLeft == null ? "—" : num(required)} / {num(rate)}</strong><small>{activity.uom || "Units"}/day</small></div>
-          <div>Overall progress<strong>{percent(activity.cumulativeActual,activity.scope)}</strong><small>Plan · {percent(activity.cumulativePlan,activity.scope)}</small></div>
+          <div>Project manpower<strong>{project.manpowerToday == null ? "—" : num(project.manpowerToday)}</strong><small>Monthly average · {manpowerAverage == null ? "—" : num(manpowerAverage)} {manpowerTrend == null ? "" : `· ${manpowerTrend >= 0 ? "+" : ""}${manpowerTrend.toFixed(1)}%`}</small></div>
         </div>
         <div className="tv-recovery-main">
-          <div className="tv-recovery-chart"><h4>Actual, required and forecast ({activity.uom || "units"})</h4><ResponsiveContainer width="100%" height="100%"><LineChart data={chartPoints} margin={{top:10,right:15,left:0,bottom:25}}>
-          <CartesianGrid stroke="#d3e0ec"/><XAxis dataKey="label" tick={{fontSize:10}}/><YAxis domain={["auto","auto"]} tick={{fontSize:10}}/>
-          <Tooltip/><Line dataKey="actual" name="Cumulative actual" stroke="#0756ac" strokeWidth={3} isAnimationActive={false}/>
-          <Line dataKey="required" name="Required" stroke="#f28a00" strokeDasharray="5 3" isAnimationActive={false}/>
-          <Line dataKey="forecast" name="Forecast at current rate" stroke="#e21d1d" strokeDasharray="3 3" isAnimationActive={false}/></LineChart></ResponsiveContainer></div>
-          <div className="tv-rate-table"><h4>Daily rate requirement</h4>{[0.5,0.75,1,1.25,1.5].map(factor => {
-            const candidate = required * factor;
-            const n = candidate > 0 ? Math.ceil(balance / candidate) : null;
-            const finish = n == null ? null : new Date(today.getTime() + n * 86400000);
-            const offset = n != null && daysLeft != null ? n - daysLeft : null;
-            return <div key={factor}><b>{num(candidate)} {activity.uom || "units"}/day</b><span className={offset != null && offset <= 0 ? "tv-positive" : "tv-negative"}>{finish ? finish.toLocaleDateString("en-GB",{day:"2-digit",month:"short"}) : "—"} {offset == null ? "" : offset <= 0 ? "On time" : `+${offset} d`}</span></div>;
-          })}</div>
+          <div className="tv-recovery-chart"><h4>Actual, required and forecast ({activity.uom || "units"})</h4><ResponsiveContainer width="100%" height="100%"><ComposedChart data={chartPoints} margin={{top:10,right:15,left:0,bottom:25}}>
+          <CartesianGrid stroke="#d3e0ec"/><XAxis dataKey="label" tick={{fontSize:10}}/><YAxis yAxisId="quantity" domain={["auto","auto"]} tick={{fontSize:10}}/><YAxis yAxisId="manpower" orientation="right" domain={[0,"auto"]} tick={{fontSize:10,fill:"#780db0"}}/>
+          <Tooltip/><Legend wrapperStyle={{fontSize:10}}/><Bar yAxisId="quantity" dataKey="dailyQuantity" name="Daily physical progress" fill="#37b454"/><Line yAxisId="manpower" dataKey="manpower" name="Project manpower" stroke="#8007ae" strokeWidth={2} connectNulls={false} isAnimationActive={false}/><Line yAxisId="quantity" dataKey="actual" name="Cumulative actual" stroke="#0756ac" strokeWidth={3} isAnimationActive={false}/>
+          <Line yAxisId="quantity" dataKey="required" name="Required" stroke="#f28a00" strokeDasharray="5 3" isAnimationActive={false}/>
+          <Line yAxisId="quantity" dataKey="forecast" name="Forecast at current rate" stroke="#e21d1d" strokeDasharray="3 3" isAnimationActive={false}/></ComposedChart></ResponsiveContainer></div>
+
         </div>
-        <div className="tv-checkpoints"><strong>Recovery checkpoints</strong>{[5,10,15,20].filter(d => daysLeft != null && d < daysLeft).slice(0,3).concat(daysLeft == null ? [] : [daysLeft]).map((day,i) => {
+        <div className="tv-checkpoints"><strong>FY plan vs actual<br/>{percent(activity.fyPlan,activity.scope)} / {percent(activity.fyActual,activity.scope)}</strong><strong>Recovery checkpoints</strong>{[5,10,15,20].filter(d => daysLeft != null && d < daysLeft).slice(0,3).concat(daysLeft == null ? [] : [daysLeft]).map((day,i) => {
           const amount = Math.min(activity.scope, activity.cumulativeActual + required * day);
           const targetDate = new Date(today.getTime() + day * 86400000);
           return <div key={i}>By {targetDate.toLocaleDateString("en-GB",{day:"2-digit",month:"short"})}<b>{num(amount)} {activity.uom}</b><small>+{num(amount-activity.cumulativeActual)} in {day} days</small></div>;
