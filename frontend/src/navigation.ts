@@ -354,12 +354,13 @@ export function canOpenPage(
   _grants: unknown[],
   user?: User | null,
 ) {
+  if (user?.tv_only) return item.to === "/display-unit";
   if (item.custom) return true;
   if (item.to.startsWith("/platform")) return !!user?.super_admin;
   const companyAdminUser = !!user?.super_admin || can("admin.users", true);
   // Admin decides which roles see each page (Administration → Module Access → Page visibility).
   if (!companyAdminUser && user?.hidden_pages?.includes(item.to)) return false;
-  if (item.to === "/display-unit") return !!user?.display_unit;
+  if (item.to === "/display-unit") return !!user?.display_unit || !!user?.super_admin || can("admin.users", true);
   if (isFinancePath(item.to)) {
     if (user && !user.super_admin && user.company?.modules.project_finance === false) return false;
     return companyAdminUser || !!user?.grants.some((g) => g.permissions.some((p) => p.startsWith("finance.capex.")));

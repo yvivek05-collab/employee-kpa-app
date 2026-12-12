@@ -1085,7 +1085,7 @@ def need_admin(a: Access):
 
 
 def display_access(user=Depends(current_user), db=Depends(get_db, scope="function")):
-    if not user.display_unit:
+    if not user.display_unit and not user.is_super_admin and 'organization' not in scopes(user, 'admin.users'):
         raise HTTPException(403, "Display Unit nomination required")
     return Access(db, user)
 

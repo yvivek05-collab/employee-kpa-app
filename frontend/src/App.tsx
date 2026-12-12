@@ -106,6 +106,7 @@ const loadingPage = (
 function Protected() {
   const { user, loading } = useAuth();
   const { pathname } = useLocation();
+  if (user?.tv_only && pathname !== '/display-unit') return <Navigate to="/display-unit" replace />;
   // Accounts created with the default password can only open Change password.
   if (user?.must_change_password && pathname !== "/account/change-password")
     return <Navigate to="/account/change-password" replace />;

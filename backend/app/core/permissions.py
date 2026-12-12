@@ -59,6 +59,13 @@ def current_user(
         raise HTTPException(403, "Not allowed during support access")
     # Company status, subscription, module switches and Company Admin controls.
     path = request.url.path
+    from app.services.auth import tv_only
+    if tv_only(user):
+        allowed = (path in ('/api/v1/auth/me', '/api/v1/auth/logout', '/api/v1/auth/logout-all',
+                            '/api/v1/monitoring/admin/corridor-tv', '/api/v1/monitoring/display-unit/progress')
+                   and (not path.startswith('/api/v1/monitoring/') or request.method == 'GET'))
+        if not allowed:
+            raise HTTPException(403, 'This account is limited to Display Unit')
     if not user.is_super_admin and path != "/api/v1/auth/logout":
         from app.services.tenancy import company_block_reason, check_request
         reason = company_block_reason(db.get(Organization, user.organization_id))
@@ -70,11 +77,13 @@ def current_user(
         raise HTTPException(403, "Change your initial password to continue")
     # Self-scoped accounts use only the employee workspace. Enforce this at
     # the API boundary as well as on every performance record lookup.
-    if not user.is_super_admin and all(g.scope == "self" or g.role.name == "Employee" for g in user.grants) and not derived_scopes(user):
+    if not user.is_super_admin and not tv_only(user) and all(g.scope == "self" or g.role.name == "Employee" for g in user.grants) and not derived_scopes(user):
         path = request.url.path
         # Project Monitoring permissions may be granted on a self-scoped role.
         monitoring = path.startswith("/api/v1/monitoring/") and any(
             p.permission.code.startswith("pm.") for g in user.grants for p in g.role.permissions)
+        monitoring = monitoring or (user.display_unit and path in (
+            "/api/v1/monitoring/admin/corridor-tv", "/api/v1/monitoring/display-unit/progress"))
         # Project MM decides its own access (PROJECTS-COMML staff and roles with A/T Register rights).
         mm = path.startswith("/api/v1/mm/") or path.startswith("/api/v1/home/")
         # Custom tables decide access per table (Custom Table Builder permission grid).

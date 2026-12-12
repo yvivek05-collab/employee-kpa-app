@@ -42,7 +42,7 @@ export function AppLayout() {
   // Published custom tables join the menu of the module they were published to.
   const { data: customMenu } = useQuery({
     queryKey: ["custom-menu"],
-    enabled: !!auth.user && !auth.user.must_change_password,
+    enabled: !!auth.user && !auth.user.must_change_password && !auth.user.tv_only,
     staleTime: 60_000,
     queryFn: () => get<CustomMenuItem[]>("/custom-tables/menu"),
   });

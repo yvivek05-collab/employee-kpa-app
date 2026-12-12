@@ -16,6 +16,7 @@ const status = (e: unknown) => (e as { response?: { status?: number } })?.respon
 export function LoginPage() {
   const auth = useAuth(), navigate = useNavigate(), brand = useBranding();
   const [identifier, setIdentifier] = useState(recall), [password, setPassword] = useState(""), [show, setShow] = useState(false);
+  const tvLogin = identifier.trim().toLowerCase() === "tv";
   const [remember, setRemember] = useState(!!recall()), [error, setError] = useState(""), [busy, setBusy] = useState(false);
   const [company, setCompany] = useState(rememberedCompany), [needCompany, setNeedCompany] = useState(false);
   const [captcha, setCaptcha] = useState<{ token: string; image: string } | null>(null), [answer, setAnswer] = useState("");
@@ -56,7 +57,7 @@ export function LoginPage() {
     try {
       const r = await api.post("/auth/login", {
         identifier: identifier.trim(), password, company: companyCode,
-        ...(captcha ? { captcha_token: captcha.token, captcha_answer: answer.trim() } : {}),
+        ...(!tvLogin && captcha ? { captcha_token: captcha.token, captcha_answer: answer.trim() } : {}),
       });
       setCaptcha(null);
       await finish(r.data.data.access_token);
@@ -78,7 +79,7 @@ export function LoginPage() {
     "--login-image": `url("${brand.login_image_url || "/branding/appraisal-login-industrial.webp"}")`,
   } as CSSProperties;
   const statement = "Monitor projects from formulation to commissioning, and manage performance and appraisals, in one secure platform.";
-  const canSubmit = identifier.trim() && (mode === "password" ? password && captcha && answer.trim().length >= 4 : otpSent ? /^\d{6}$/.test(code.trim()) : true) && (!needCompany || company.trim());
+  const canSubmit = identifier.trim() && (mode === "password" ? password && (tvLogin || (captcha && answer.trim().length >= 4)) : otpSent ? /^\d{6}$/.test(code.trim()) : true) && (!needCompany || company.trim());
   return (
     <div className="signin">
       <aside className="signin-brand" style={panelStyle}>
@@ -121,7 +122,7 @@ export function LoginPage() {
             ) : otpSent ? (
               <TextField label="6-digit code from your email" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))} inputMode="numeric" autoComplete="one-time-code" required />
             ) : null}
-            {mode === "password" && <div className="signin-captcha">
+            {mode === "password" && !tvLogin && <div className="signin-captcha">
               {captcha ? <img src={captcha.image} alt="Security check: type the characters shown" /> : <span className="signin-captcha-status">{captchaLoading ? "Loading security check…" : "Security check unavailable"}</span>}
               <Tooltip title="New image"><span><IconButton aria-label="Load a new security image" disabled={captchaLoading} onClick={() => void loadCaptcha()}><RefreshCw size={18} /></IconButton></span></Tooltip>
               <TextField label="Security code" value={answer} onChange={(e) => setAnswer(e.target.value.toUpperCase())} slotProps={{ htmlInput: { maxLength: 8, autoCapitalize: "characters" } }} disabled={!captcha} required />

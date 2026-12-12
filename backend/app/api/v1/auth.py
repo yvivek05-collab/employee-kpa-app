@@ -112,6 +112,7 @@ def me(request: Request, user=Depends(current_user)):
             "employee_id": user.employee_id,
             "show_dashboard": user.show_dashboard,
             "display_unit": user.display_unit,
+            "tv_only": __import__('app.services.auth', fromlist=['tv_only']).tv_only(user),
             "show_reports": user.show_reports,
             "must_change_password": user.must_change_password,
             # Chosen by an administrator to inaugurate the portal, not yet done.

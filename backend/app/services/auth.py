@@ -51,6 +51,12 @@ def new_refresh(db, session):
 CAPTCHA_AFTER = 3  # failed attempts for one login ID before the security check is required
 
 
+def tv_only(user):
+    """The dedicated, unprivileged display account; never exempt a privileged user."""
+    return bool(user and (user.email or '').casefold() == 'tv' and user.display_unit
+                and not user.is_super_admin and not user.grants and not user.employee_id)
+
+
 def failures(db, key):
     cutoff = utcnow() - timedelta(minutes=settings().lock_minutes)
     return db.scalar(select(func.count()).select_from(LoginAttempt).where(
@@ -127,10 +133,10 @@ def login(db, request, data):
     # until the normal failed-attempt threshold requires the security check.
     token = getattr(data, "captcha_token", None)
     answer = getattr(data, "captcha_answer", None)
-    if earlier >= CAPTCHA_AFTER or token or answer:
+    user = resolve_user(db, data, identifier, admin_alias)
+    if not tv_only(user) and (earlier >= CAPTCHA_AFTER or token or answer):
         from app.services import captcha
         captcha.verify(db, token, answer)
-    user = resolve_user(db, data, identifier, admin_alias)
     valid = check_password(data.password, user.password_hash if user else DUMMY_HASH)
     employee = db.get(Employee, user.employee_id) if user and user.employee_id else None
     if (
