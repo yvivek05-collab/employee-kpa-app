@@ -159,14 +159,12 @@ export function OngoingProjects() {
         </DialogActions>
       </Dialog>
       <Card title={`${cat} – ongoing and completed projects`} sub={tab === "corporate" ? "Click to select · double-click to open Contract Details" : "Click to select"}>
-        <div className="pm-actions" style={{display:"flex", flexWrap:"wrap", gap:8, marginBottom:12}}>
-          <TextField size="small" label="Search project name" value={projectSearch} onChange={e => setProjectSearch(e.target.value)} />
-          <TextField select size="small" label="Status" value={statusFilter} onChange={e => setStatusFilter(e.target.value)} sx={{minWidth:160}}><MenuItem value="">All statuses</MenuItem>{statuses.map(s => <MenuItem key={s} value={s}>{s}</MenuItem>)}</TextField>
-          <TextField select size="small" label="FY Status" value={fyStatusFilter} onChange={e => setFyStatusFilter(e.target.value)} sx={{minWidth:180}}><MenuItem value="">All FY statuses</MenuItem>{fyStatuses.map(s => <MenuItem key={s} value={s}>{s}</MenuItem>)}</TextField>
-        </div>
         {isError ? <Alert severity="error">Could not load your projects. Refresh the page or ask your administrator to check Project Monitoring access.</Alert> : isLoading ? <CircularProgress size={24} /> : (
           <div className="pm-table-wrap"><table className="pm-table">
-            <thead><tr><th>Project</th><th>Sch. / Expected</th><th>Progress</th><th>Status</th><th>FY Status</th>{me?.admin && <th>Action</th>}</tr></thead>
+            <thead><tr><th scope="col">Project</th><th scope="col">Sch. / Expected</th><th scope="col">Progress</th><th scope="col">Status</th><th scope="col">FY Status</th>{me?.admin && <th scope="col">Action</th>}</tr>
+              <tr><th><TextField fullWidth size="small" placeholder="Search project name" value={projectSearch} onChange={e => setProjectSearch(e.target.value)} inputProps={{"aria-label":"Search project name"}} /></th><th></th><th></th>
+                <th><TextField select fullWidth size="small" value={statusFilter} onChange={e => setStatusFilter(e.target.value)} SelectProps={{displayEmpty:true, inputProps:{"aria-label":"Filter by status"}}} sx={{minWidth:140}}><MenuItem value="">All statuses</MenuItem>{statuses.map(s => <MenuItem key={s} value={s}>{s}</MenuItem>)}</TextField></th>
+                <th><TextField select fullWidth size="small" value={fyStatusFilter} onChange={e => setFyStatusFilter(e.target.value)} SelectProps={{displayEmpty:true, inputProps:{"aria-label":"Filter by FY status"}}} sx={{minWidth:160}}><MenuItem value="">All FY statuses</MenuItem>{fyStatuses.map(s => <MenuItem key={s} value={s}>{s}</MenuItem>)}</TextField></th>{me?.admin && <th></th>}</tr></thead>
             <tbody>{list.map((p) => (
               <tr key={p.id} className={`click ${sel?.id === p.id ? "selected" : ""}`} aria-selected={sel?.id === p.id} onClick={() => select(p)}
                 onDoubleClick={() => tab === "corporate" && can("contracts:view") && nav(`/monitoring/contract?id=${p.id}`)}>
