@@ -155,7 +155,7 @@ function ProjectDashboard({project, data}: {project: ProgressData["projects"][nu
         ? project.expectedFinish > project.scheduledFinish ? "tv-negative" : project.expectedFinish === project.scheduledFinish ? "tv-positive" : ""
         : ""}>{fmtDate(project.expectedFinish)}</strong></div>
     </div><CommissioningCountdown name={project.name} date={project.expectedFinish || project.scheduledFinish}/>
-      <div className="tv-manpower-summary"><strong>Contractor manpower (DPR)</strong><div><span>Today deployed<b>{project.manpowerToday == null ? "—" : num(project.manpowerToday)}</b></span><span>Monthly average<b>{manpowerAverage == null ? "—" : num(manpowerAverage)}</b><small>{manpowerTrend == null ? "" : `${manpowerTrend >= 0 ? "+" : ""}${manpowerTrend.toFixed(1)}%`}</small></span></div>
+      <div className="tv-manpower-summary"><strong>Contractor manpower (DPR)</strong><div><span>Today deployed<b>{project.manpowerToday == null ? "—" : num(project.manpowerToday)}</b></span><span>Monthly average<b>{manpowerAverage == null ? "—" : num(manpowerAverage)}</b></span></div>
         </div></div>
     <div className="tv-progress-strip"><strong>Overall physical progress</strong><span>Plan <b>{pct(project.planned)}</b></span><span>Actual <b>{pct(project.actual)}</b></span><span>Variance <b className={project.planned == null ? "" : project.actual < project.planned ? "tv-negative" : project.actual > project.planned ? "tv-positive" : ""}>{variance}</b></span><small>Through {progressPeriod(data)}</small></div>
     <div className="tv-dashboard-body tv-activity-layout">
@@ -186,7 +186,7 @@ function ProjectDashboard({project, data}: {project: ProgressData["projects"][nu
         <div className="tv-recovery-main">
           <div className="tv-recovery-chart"><h4>Actual, required and forecast ({activity.uom || "units"})</h4><ResponsiveContainer width="100%" height="100%"><ComposedChart data={chartPoints} margin={{top:10,right:15,left:0,bottom:25}}>
           <CartesianGrid stroke="#d3e0ec"/><XAxis dataKey="label" tick={{fontSize:10}}/><YAxis yAxisId="quantity" domain={["auto","auto"]} tick={{fontSize:10}}/><YAxis yAxisId="manpower" orientation="right" domain={[0,"auto"]} tick={{fontSize:10,fill:"#780db0"}}/>
-          <Tooltip/><Legend wrapperStyle={{fontSize:10}}/><Bar yAxisId="quantity" dataKey="dailyQuantity" name="Daily physical progress" fill="#37b454"/><Line yAxisId="manpower" dataKey="manpower" name="Contractor manpower" stroke="#8007ae" strokeWidth={2} connectNulls={false} isAnimationActive={false}/><Line yAxisId="quantity" dataKey="actual" name="Cumulative actual" stroke="#0756ac" strokeWidth={3} isAnimationActive={false}/>
+          <Tooltip/><Legend wrapperStyle={{fontSize:10}}/><Bar yAxisId="quantity" dataKey="dailyQuantity" name="Daily physical progress" fill="#37b454"/><Bar yAxisId="manpower" dataKey="manpower" name="Daily contractor manpower" fill="#8007ae" isAnimationActive={false}/><Line yAxisId="quantity" dataKey="actual" name="Cumulative actual" stroke="#0756ac" strokeWidth={3} isAnimationActive={false}/>
           <Line yAxisId="quantity" dataKey="required" name="Required" stroke="#f28a00" strokeDasharray="5 3" isAnimationActive={false}/>
           <Line yAxisId="quantity" dataKey="forecast" name="Forecast at current rate" stroke="#e21d1d" strokeDasharray="3 3" isAnimationActive={false}/></ComposedChart></ResponsiveContainer></div>
 
