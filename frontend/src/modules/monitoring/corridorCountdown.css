@@ -214,9 +214,12 @@
 .tv-dashboard-header .tv-clock strong { font-size:clamp(16px,2.5vh,30px); }
 .tv-dashboard-header .tv-clock span { color:#09264b; line-height:1.1; font-size:clamp(9px,1.1vh,13px); }
 .tv-dashboard-header .tv-target { font-size:clamp(8px,1vh,11px); }
-.tv-summary-row { justify-content:space-between; }
-.tv-finish-box { flex:1; }
-.tv-manpower-summary { flex:0 1 30%; }
+.tv-summary-row { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,2fr) minmax(0,1fr); align-items:stretch; }
+.tv-summary-row .tv-finish-box { min-width:0; justify-content:space-around; gap:6px; padding:5px; font-size:clamp(10px,.8vw,14px); }
+.tv-summary-row .tv-progress-strip { min-width:0; margin:0; overflow:hidden; font-size:clamp(10px,.8vw,14px); }
+.tv-summary-row .tv-progress-strip > strong { padding:5px; font-size:.9em; }
+.tv-summary-row .tv-progress-strip small { font-size:.75em; padding:4px; }
+.tv-summary-row .tv-manpower-summary { min-width:0; }
 .tv-graph-space { flex:1 1 0; min-height:0; position:relative; }
 .tv-graph-space > .recharts-responsive-container { position:absolute; inset:0; }
 .tv-activity-detail > h3,.tv-activity-metrics,.tv-recovery-metrics,.tv-checkpoints { flex-shrink:0; }
