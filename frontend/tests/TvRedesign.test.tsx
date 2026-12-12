@@ -1,0 +1,34 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { TvRedesign } from "../src/modules/monitoring/TvRedesign";
+import type { ProgressData } from "../src/modules/monitoring/ActivityProgressTable";
+
+vi.mock("recharts", () => ({
+  Bar: () => null, BarChart: () => null, CartesianGrid: () => null, Cell: () => null,
+  ReferenceLine: () => null, ResponsiveContainer: () => null, XAxis: () => null, YAxis: () => null,
+}));
+
+afterEach(() => { cleanup(); vi.useRealTimers(); });
+
+describe("display unit activity controls", () => {
+  it("pauses project switching and advances after the last activity", () => {
+    vi.useFakeTimers();
+    const activity = { id:"a", group:"Civil", name:"RCC", scope:10, uom:"Nos", opening:0,
+      monthPlan:1, monthActual:0, fyPlan:1, fyActual:0, cumulativePlan:1, cumulativeActual:0, daily:[], monthly:[] };
+    const project = { id:"p", name:"Project", scheduledFinish:null, expectedFinish:null, planned:0, actual:0,
+      manpowerDaily:{}, manpowerToday:null, activities:[activity, {...activity,id:"b",name:"Piling"}] } as ProgressData["projects"][number];
+    const data = { fy:"2026-27", reportMonth:"Dec-26", months:[], projects:[project], portfolio:[], groups:[] } as ProgressData;
+    const complete = vi.fn();
+    render(<TvRedesign project={project} data={data} onComplete={complete}/>);
+    fireEvent.click(screen.getByRole("button", {name:"Pause activity rotation"}));
+    act(() => vi.advanceTimersByTime(9000));
+    expect(complete).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("Activity 1 of 2")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", {name:"Resume activity rotation"}));
+    act(() => vi.advanceTimersByTime(3000));
+    expect(screen.getByLabelText("Activity 2 of 2")).toBeTruthy();
+    act(() => vi.advanceTimersByTime(3000));
+    expect(complete).toHaveBeenCalledTimes(1);
+  });
+});

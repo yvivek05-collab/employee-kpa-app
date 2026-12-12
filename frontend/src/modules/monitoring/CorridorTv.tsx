@@ -297,10 +297,10 @@ export function CorridorTv() {
   const slideKey = playlist[position]?.key;
   const duration = project ? Math.max(3000, project.activities.length * 3000) : 15000;
   useEffect(() => {
-    if (!playing || !slideKey) return;
+    if (!playing || !slideKey || project) return;
     const nextSlide = window.setTimeout(() => setIndex(i => i + 1), duration);
     return () => window.clearTimeout(nextSlide);
-  }, [playing, index, slideKey, duration]);
+  }, [playing, index, slideKey, duration, project]);
   if (query.isLoading) return <CircularProgress />;
   if (query.isError && !draft) return <Alert severity="error">{errorMessage(query.error)}</Alert>;
   return <div className="pm-page" data-page-eyebrow="Home" data-page-title="Display Unit">
@@ -440,7 +440,7 @@ export function CorridorTv() {
           <Button sx={{color:"white"}} onClick={stop}>Exit display</Button>
         </div>
         <FittedSlide key={JSON.stringify([slideKey, index])} isProject={!!project} duration={duration}>
-        {project && progress.data ? (project.activities.length ? <TvRedesign project={project} data={progress.data} /> : <ProjectDashboardLegacy project={project} data={progress.data} />) : active?.slideImage ? <img className="tv-uploaded-slide" src={active.slideImage} alt={active.title} /> : (active?.birthday || active?.retirement) ? <CelebrationCard page={active} /> : <>
+        {project && progress.data ? (project.activities.length ? <TvRedesign project={project} data={progress.data} onComplete={() => setIndex(i => i + 1)} /> : <ProjectDashboardLegacy project={project} data={progress.data} />) : active?.slideImage ? <img className="tv-uploaded-slide" src={active.slideImage} alt={active.title} /> : (active?.birthday || active?.retirement) ? <CelebrationCard page={active} /> : <>
         <h1 style={{fontSize:"clamp(28px, 4vw, 80px)",marginBottom:"1vh"}}>{active?.title ?? "No display pages"}</h1>
         <div style={{whiteSpace:"pre-wrap",fontSize:active && active.text.length > 500 ? "clamp(16px, 2.6vmin, 40px)" : "clamp(20px, 3.6vmin, 60px)"}}>{active?.text}</div></>}
         </FittedSlide>
