@@ -156,8 +156,7 @@ function ProjectDashboard({project, data}: {project: ProgressData["projects"][nu
         : ""}>{fmtDate(project.expectedFinish)}</strong></div>
     </div><CommissioningCountdown name={project.name} date={project.expectedFinish || project.scheduledFinish}/>
       <div className="tv-manpower-summary"><strong>Contractor manpower (DPR)</strong><div><span>Today deployed<b>{project.manpowerToday == null ? "—" : num(project.manpowerToday)}</b></span><span>Monthly average<b>{manpowerAverage == null ? "—" : num(manpowerAverage)}</b><small>{manpowerTrend == null ? "" : `${manpowerTrend >= 0 ? "+" : ""}${manpowerTrend.toFixed(1)}%`}</small></span></div>
-        <small>Average across days with DPR manpower entries</small>
-        {Object.entries(project.contractorManpowerDaily || {}).map(([name, days]) => <small key={name}>{name || "Contractor"} · today {days[String(today.getDate())] == null ? "—" : num(days[String(today.getDate())])}</small>)}</div></div>
+        </div></div>
     <div className="tv-progress-strip"><strong>Overall physical progress</strong><span>Plan <b>{pct(project.planned)}</b></span><span>Actual <b>{pct(project.actual)}</b></span><span>Variance <b className={project.planned == null ? "" : project.actual < project.planned ? "tv-negative" : project.actual > project.planned ? "tv-positive" : ""}>{variance}</b></span><small>Through {progressPeriod(data)}</small></div>
     <div className="tv-dashboard-body tv-activity-layout">
       <section className="tv-activity-list"><h3>Activity-wise progress</h3><div className="tv-table-viewport" ref={activityList}>
