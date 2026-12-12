@@ -74,6 +74,9 @@ export function OngoingProjects() {
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [uploadBusy, setUploadBusy] = useState(false);
   const [uploadError, setUploadError] = useState("");
+  const [projectSearch, setProjectSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
+  const [fyStatusFilter, setFyStatusFilter] = useState("");
   const cache = useQueryClient();
   const { data: projects = [], isLoading, isError } = useProjects();
   const { data: plantSettings } = useQuery({ queryKey: ["pm", "settings"], queryFn: () => get<{plant_contracts_enabled: boolean; plant_dpr_enabled: boolean; plant_scurve_enabled: boolean}>("/monitoring/settings") });
@@ -83,7 +86,11 @@ export function OngoingProjects() {
   const cat = tab === "corporate" ? "Corporate AMR" : "Plant Level AMR";
   // Only projects released by Project MM (Stage-II approval, LOA, contract effective date saved).
   const all = projects.filter((p) => !p.dropped && (p.stage === ST.ONGOING || p.stage === ST.COMPLETED || p.stage === ST.COMMISSIONED) && p.monitorable);
-  const list = all.filter((p) => p.category === cat);
+  const categoryProjects = all.filter((p) => p.category === cat);
+  const statuses = [...new Set(categoryProjects.map(p => p.status).filter(Boolean))].sort();
+  const fyStatuses = [...new Set(categoryProjects.map(p => p.fyClass?.label).filter(Boolean))].sort();
+  const list = categoryProjects.filter(p => p.name.toLocaleLowerCase().includes(projectSearch.trim().toLocaleLowerCase())
+    && (!statusFilter || p.status === statusFilter) && (!fyStatusFilter || p.fyClass?.label === fyStatusFilter));
   const sel = list.find((p) => p.id === params.get("id")) || null;
   const select = (p: PmProject) => setParams({ tab, id: p.id });
   const open = (path: string) => sel && nav(`${path}${path.includes("?") ? "&" : "?"}id=${sel.id}`);
@@ -112,7 +119,7 @@ export function OngoingProjects() {
           <span className="pm-small pm-muted">Admin: add a project directly as Ongoing; other details can be filled in later.</span></div>}
         <div className="pm-tabs">
           {([["corporate", "Corporate AMR"], ["plant", "Plant Level AMR"]] as const).map(([k, l]) =>
-            <button key={k} type="button" className={`pm-tab ${k === tab ? "active" : ""}`} onClick={() => setParams({ tab: k })}>{l}<span className="pm-tab-count">{all.filter((p) => p.category === (k === "corporate" ? "Corporate AMR" : "Plant Level AMR")).length}</span></button>)}
+            <button key={k} type="button" className={`pm-tab ${k === tab ? "active" : ""}`} onClick={() => { setStatusFilter(""); setFyStatusFilter(""); setParams({ tab: k }); }}>{l}<span className="pm-tab-count">{all.filter((p) => p.category === (k === "corporate" ? "Corporate AMR" : "Plant Level AMR")).length}</span></button>)}
         </div>
         <div className="pm-action-bar">
           <span>{sel ? <>Selected: <b className="pm-code">{sel.code}</b> {sel.name}</> : <span className="pm-muted">No project selected – click a row</span>}</span>
@@ -152,9 +159,14 @@ export function OngoingProjects() {
         </DialogActions>
       </Dialog>
       <Card title={`${cat} – ongoing and completed projects`} sub={tab === "corporate" ? "Click to select · double-click to open Contract Details" : "Click to select"}>
+        <div className="pm-actions" style={{display:"flex", flexWrap:"wrap", gap:8, marginBottom:12}}>
+          <TextField size="small" label="Search project name" value={projectSearch} onChange={e => setProjectSearch(e.target.value)} />
+          <TextField select size="small" label="Status" value={statusFilter} onChange={e => setStatusFilter(e.target.value)} sx={{minWidth:160}}><MenuItem value="">All statuses</MenuItem>{statuses.map(s => <MenuItem key={s} value={s}>{s}</MenuItem>)}</TextField>
+          <TextField select size="small" label="FY Status" value={fyStatusFilter} onChange={e => setFyStatusFilter(e.target.value)} sx={{minWidth:180}}><MenuItem value="">All FY statuses</MenuItem>{fyStatuses.map(s => <MenuItem key={s} value={s}>{s}</MenuItem>)}</TextField>
+        </div>
         {isError ? <Alert severity="error">Could not load your projects. Refresh the page or ask your administrator to check Project Monitoring access.</Alert> : isLoading ? <CircularProgress size={24} /> : (
           <div className="pm-table-wrap"><table className="pm-table">
-            <thead><tr><th>Project</th><th>Sch. / Expected</th><th>Progress</th><th>Status</th><th>FY Status</th><th>S-Curve</th>{me?.admin && <th>Action</th>}</tr></thead>
+            <thead><tr><th>Project</th><th>Sch. / Expected</th><th>Progress</th><th>Status</th><th>FY Status</th>{me?.admin && <th>Action</th>}</tr></thead>
             <tbody>{list.map((p) => (
               <tr key={p.id} className={`click ${sel?.id === p.id ? "selected" : ""}`} aria-selected={sel?.id === p.id} onClick={() => select(p)}
                 onDoubleClick={() => tab === "corporate" && can("contracts:view") && nav(`/monitoring/contract?id=${p.id}`)}>
@@ -163,10 +175,9 @@ export function OngoingProjects() {
                 <td className="nowrap">{fmtDate(p.finish)}<div className="pm-small" style={{ color: p.delayDays > 0 ? "#b3261e" : undefined }}>{fmtDate(p.expectedFinish)}{p.delayDays > 0 ? ` (+${p.delayDays} d)` : ""}</div></td>
                 <td title={p.progressSource}><Progress v={p.progress} /><small className="pm-muted">plan {pct(p.planned)}</small></td>
                 <td><StatusBadge s={p.status} /></td><td><FyBadge fy={p.fyClass} /></td>
-                <td>{p.hasActivePlan ? <Pill tone="green">Active plan</Pill> : <Pill tone="amber">No active plan</Pill>}</td>
                 {me?.admin && <td><Button color="error" size="small" onClick={e => {e.stopPropagation(); setDeleting(p); setDeleteReason(""); setDeleteError("");}}>Delete</Button></td>}
               </tr>))}</tbody>
-          </table>{!list.length && <Empty>{projects.length ? `No visible ${cat} project is ongoing or completed and released for monitoring.` : "No projects are visible to this login. Ask your administrator to check the linked employee and assignment effective dates."}</Empty>}</div>
+          </table>{!list.length && <Empty>{categoryProjects.length ? "No projects match the selected filters." : projects.length ? `No visible ${cat} project is ongoing or completed and released for monitoring.` : "No projects are visible to this login. Ask your administrator to check the linked employee and assignment effective dates."}</Empty>}</div>
         )}
       </Card>
     </div>
