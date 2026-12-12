@@ -185,6 +185,7 @@ class PmSettings(Base):
     plant_contracts_enabled: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false(), nullable=False)
     plant_dpr_enabled: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false(), nullable=False)
     plant_scurve_enabled: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false(), nullable=False)
+    tv_activity_seconds: Mapped[int] = mapped_column(Integer, default=5, server_default="5", nullable=False)
     notesheet_retention_days: Mapped[int] = mapped_column(Integer, default=30)  # trash purge
     fy_open: Mapped[list | None] = mapped_column(JSON)  # FYs open for entry; NULL = previous, current, next
 

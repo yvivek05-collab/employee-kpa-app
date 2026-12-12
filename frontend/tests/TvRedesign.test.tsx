@@ -26,9 +26,11 @@ describe("display unit activity controls", () => {
     expect(complete).not.toHaveBeenCalled();
     expect(screen.getByLabelText("Activity 1 of 2")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", {name:"Resume activity rotation"}));
-    act(() => vi.advanceTimersByTime(3000));
+    act(() => vi.advanceTimersByTime(4999));
+    expect(screen.getByLabelText("Activity 1 of 2")).toBeTruthy();
+    act(() => vi.advanceTimersByTime(1));
     expect(screen.getByLabelText("Activity 2 of 2")).toBeTruthy();
-    act(() => vi.advanceTimersByTime(3000));
+    act(() => vi.advanceTimersByTime(5000));
     expect(complete).toHaveBeenCalledTimes(1);
   });
 });

@@ -295,7 +295,7 @@ export function CorridorTv() {
   const project = playlist[position]?.project;
   const active = playlist[position]?.page;
   const slideKey = playlist[position]?.key;
-  const duration = project ? Math.max(3000, project.activities.length * 3000) : 15000;
+  const duration = project ? Math.max(1000, project.activities.length * (progress.data?.tvActivitySeconds ?? 5) * 1000) : 15000;
   useEffect(() => {
     if (!playing || !slideKey || project) return;
     const nextSlide = window.setTimeout(() => setIndex(i => i + 1), duration);

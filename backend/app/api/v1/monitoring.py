@@ -865,6 +865,7 @@ class SettingsIn(Input):
     plant_contracts_enabled: bool = False
     plant_dpr_enabled: bool = False
     plant_scurve_enabled: bool = False
+    tv_activity_seconds: int | None = Field(default=None, ge=1, le=300)
     notesheet_retention_days: int = Field(default=30, ge=1, le=3650)
     fy_open: list[str] = Field(default_factory=list, max_length=10)
 
@@ -892,6 +893,7 @@ def settings_json(st: PmSettings, today=None) -> dict:
             "fy_open": open_fys(st, today or _d.today()),
             "lock_be": bool(st.lock_be), "lock_re": bool(st.lock_re),
             "plant_contracts_enabled": bool(st.plant_contracts_enabled), "plant_dpr_enabled": bool(st.plant_dpr_enabled), "plant_scurve_enabled": bool(st.plant_scurve_enabled),
+            "tv_activity_seconds": int(st.tv_activity_seconds or 5),
             "notesheet_retention_days": int(st.notesheet_retention_days or 30)}
 
 
@@ -914,6 +916,8 @@ def put_settings(body: SettingsIn, request: Request, a: Access = Depends(access)
     st.dpr_backdate_days, st.fy_open = body.dpr_backdate_days, sorted(set(body.fy_open)) or None
     st.lock_be, st.lock_re = body.lock_be, body.lock_re
     st.plant_contracts_enabled, st.plant_dpr_enabled, st.plant_scurve_enabled = body.plant_contracts_enabled, body.plant_dpr_enabled, body.plant_scurve_enabled
+    if body.tv_activity_seconds is not None:
+        st.tv_activity_seconds = body.tv_activity_seconds
     st.notesheet_retention_days = body.notesheet_retention_days
     db.flush()
     record(db, request, a.user, "monitoring.settings_saved", db.get(Organization, a.user.organization_id), old=old, new=body.model_dump())
