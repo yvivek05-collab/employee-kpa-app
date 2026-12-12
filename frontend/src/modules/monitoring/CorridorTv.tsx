@@ -232,11 +232,11 @@ export function CorridorTv() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const query = useQuery({ queryKey: ["pm", "corridor-tv"], queryFn: () => get<DisplayPage[]>(endpoint),
-    refetchInterval: playing ? 15000 : false });
+    refetchInterval: playing ? 300000 : false, refetchIntervalInBackground: true });
   const saved = query.data ?? [];
   const progress = useQuery({ queryKey: ["display-unit", "progress"], enabled: query.isSuccess,
     queryFn: () => get<ProgressData>("/monitoring/display-unit/progress"),
-    refetchInterval: playing ? 60000 : false });
+    refetchInterval: playing ? 300000 : false, refetchIntervalInBackground: true });
   const projects = progress.data?.projects.filter(project => project.activities.length) ?? [];
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
 
