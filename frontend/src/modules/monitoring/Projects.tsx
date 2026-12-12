@@ -76,6 +76,7 @@ export function OngoingProjects() {
   const [uploadError, setUploadError] = useState("");
   const [uploadPercent, setUploadPercent] = useState<number | null>(null);
   const [uploadWarnings, setUploadWarnings] = useState<{row:number; project:string; missing:string[]}[]>([]);
+  const [uploadRejected, setUploadRejected] = useState<{row:number; project:string; reason:string}[]>([]);
   const [projectSearch, setProjectSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [fyStatusFilter, setFyStatusFilter] = useState("");
@@ -103,6 +104,7 @@ export function OngoingProjects() {
       {note && <Alert severity="success" onClose={() => setNote("")}>{note}</Alert>}
       {me?.admin && <QuickProjectDialog plantLevel={tab === "plant"} open={adding} onClose={() => setAdding(false)} onSaved={(p, m) => { setAdding(false); setNote(m); setParams({ tab: p.category === "Plant Level AMR" ? "plant" : "corporate", id: p.id }); }} />}
       {uploadError && <Alert severity="error" onClose={() => setUploadError("")}>{uploadError}</Alert>}
+      {!!uploadRejected.length && <Alert severity="warning" onClose={() => setUploadRejected([])}>{uploadRejected.length} project row{uploadRejected.length === 1 ? " was" : "s were"} not uploaded. Correct these rows and upload them again.<ul>{uploadRejected.map(r => <li key={r.row}>Row {r.row} · {r.project || "(project name missing)"}: {r.reason}</li>)}</ul></Alert>}
       {!!uploadWarnings.length && <Alert severity="warning" onClose={() => setUploadWarnings([])}>Upload completed with missing optional details. These can be filled in later.<ul>{uploadWarnings.map(w => <li key={w.row}>Row {w.row} · {w.project}: {w.missing.join(", ")}</li>)}</ul></Alert>}
       <Card>
         {me?.admin && tab === "plant" && <div className="pm-actions" style={{marginBottom:8}}>
@@ -110,10 +112,11 @@ export function OngoingProjects() {
           <Button component="label" disabled={uploadBusy}>Upload projects<input hidden type="file" accept=".xlsx" onChange={async e => {
             const file = e.target.files?.[0]; e.target.value = "";
             if (!file) return;
-            setUploadBusy(true); setUploadError(""); setNote(""); setUploadWarnings([]); setUploadPercent(null);
+            setUploadBusy(true); setUploadError(""); setNote(""); setUploadWarnings([]); setUploadRejected([]); setUploadPercent(null);
             try {
               const response = await api.post("/monitoring/admin/plant-upload", file, {headers:{"Content-Type":"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}, onUploadProgress: event => setUploadPercent(event.total ? Math.min(100, Math.round(event.loaded * 100 / event.total)) : null)});
-              await cache.invalidateQueries(); setUploadWarnings(response.data.data.warnings || []); setNote(`Upload successful: ${response.data.data.imported} projects uploaded.`);
+              await cache.invalidateQueries(); setUploadWarnings(response.data.data.warnings || []); setUploadRejected(response.data.data.rejected || []);
+              if (response.data.data.imported) setNote(`Upload processed: ${response.data.data.imported} project(s) uploaded successfully.`);
             } catch (error) { setUploadError(errorMessage(error)); }
             finally { setUploadBusy(false); setUploadPercent(null); }
           }} /></Button>

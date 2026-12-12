@@ -1190,6 +1190,8 @@ async def plant_upload(request: Request, a: Access = Depends(access), db=Depends
     from io import BytesIO
     from openpyxl import load_workbook
     from pydantic import ValidationError
+    from sqlalchemy.exc import DataError, IntegrityError
+    from itertools import islice
     need_admin(a)
     content = await request.body()
     if len(content) > 5 * 1024 * 1024:
@@ -1211,26 +1213,21 @@ async def plant_upload(request: Request, a: Access = Depends(access), db=Depends
                 positions[key] = index
         if not all(name in positions for name in ("project name", "gross cost (₹ cr)")):
             raise ValueError("Project name and Gross cost (₹ Cr) column headings are required")
+        sheet_rows = list(islice(rows, 1001))
+        if len(sheet_rows) > 1000:
+            raise ValueError("The file may contain at most 1,000 project rows")
         imported = 0
         warnings = []
+        rejected = []
+        nonempty = 0
         request.state.plant_upload = True
-        for row_number, values in enumerate(rows, start=2):
-            if row_number > 1002:
-                raise ValueError("The file may contain at most 1,000 projects")
+        for row_number, values in enumerate(sheet_rows, start=2):
             if not any(value is not None and str(value).strip() for value in values):
                 continue
+            nonempty += 1
             values = [values[positions[header.casefold()]] if header.casefold() in positions and positions[header.casefold()] < len(values) else None
                       for header in PLANT_IMPORT_HEADERS]
             name, dept_code, at_no, at_date, party, start, period, unit, anticipated, completed, cost = values
-            if cost is None or not str(cost).strip():
-                raise ValueError(f"Row {row_number}: gross cost is required")
-            dept = None
-            if dept_code is not None and str(dept_code).strip():
-                dept = db.scalar(select(OrganizationNode).where(
-                    OrganizationNode.organization_id == a.user.organization_id, OrganizationNode.kind == "department",
-                    OrganizationNode.is_active.is_(True), func.lower(func.trim(OrganizationNode.code)) == str(dept_code).strip().lower()))
-                if not dept:
-                    raise ValueError(f"Row {row_number}: department code is invalid")
             def day(value):
                 if hasattr(value, "hour") and hasattr(value, "date"):
                     return value.date()
@@ -1240,6 +1237,15 @@ async def plant_upload(request: Request, a: Access = Depends(access), db=Depends
                     return None
                 return date.fromisoformat(str(value).strip())
             try:
+                if cost is None or not str(cost).strip():
+                    raise ValueError("Gross cost is required")
+                dept = None
+                if dept_code is not None and str(dept_code).strip():
+                    dept = db.scalar(select(OrganizationNode).where(
+                        OrganizationNode.organization_id == a.user.organization_id, OrganizationNode.kind == "department",
+                        OrganizationNode.is_active.is_(True), func.lower(func.trim(OrganizationNode.code)) == str(dept_code).strip().lower()))
+                    if not dept:
+                        raise ValueError("Department code is invalid")
                 normalized_unit = {"months":"Month", "month":"Month", "weeks":"Week", "week":"Week"}.get(str(unit or "").strip().lower(), str(unit or "").strip())
                 if normalized_unit and normalized_unit not in ("Month", "Week"):
                     raise ValueError("Period unit must be Month or Week")
@@ -1248,22 +1254,31 @@ async def plant_upload(request: Request, a: Access = Depends(access), db=Depends
                     start=day(start), implementation_period=period,
                     implementation_unit=normalized_unit,
                     anticipated_finish=day(anticipated), actual_completion_date=day(completed))
-                quick_project(body, request, a, db)
+                with db.begin_nested():
+                    quick_project(body, request, a, db)
+                    db.flush()
                 imported += 1
                 missing = [label for label, value in (("Department code", dept_code), ("A/T number", at_no), ("A/T date", at_date),
                            ("Executing agency", party), ("Start date", start), ("Implementation period", period),
                            ("Period unit", unit), ("Anticipated finish", anticipated), ("Actual completion date", completed)) if value is None or not str(value).strip()]
                 if missing:
                     warnings.append({"row": row_number, "project": body.name, "missing": missing})
-            except (HTTPException, ValidationError, ValueError, TypeError) as exc:
-                detail = exc.detail if isinstance(exc, HTTPException) else str(exc)
-                raise ValueError(f"Row {row_number}: {detail}") from exc
-        if not imported:
+            except (HTTPException, ValidationError, ValueError, TypeError, DataError, IntegrityError) as exc:
+                if isinstance(exc, HTTPException):
+                    detail = str(exc.detail)
+                elif isinstance(exc, ValidationError):
+                    detail = "; ".join(f"{'.'.join(map(str, item['loc']))}: {item['msg']}" for item in exc.errors())
+                elif isinstance(exc, (DataError, IntegrityError)):
+                    detail = "Could not save this row because its data conflicts with existing records or database limits"
+                else:
+                    detail = str(exc)
+                rejected.append({"row": row_number, "project": str(name or "").strip(), "reason": detail})
+        if not nonempty:
             raise ValueError("The sheet contains no project rows")
         workbook.close()
     except Exception as exc:
         raise HTTPException(422, str(exc) or "Could not read the Excel file") from exc
-    return ok({"imported": imported, "warnings": warnings}, "Upload successful")
+    return ok({"imported": imported, "warnings": warnings, "rejected": rejected}, "Upload processed")
 
 
 @router.post("/projects/quick", status_code=201)
