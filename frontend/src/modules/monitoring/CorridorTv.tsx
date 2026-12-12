@@ -10,6 +10,7 @@ import { Bar, CartesianGrid, ComposedChart, Legend, Line, ReferenceDot, Responsi
 import { fmtDate, pct, num } from "./pm";
 
 import "./corridorCountdown.css";
+import { TvRedesign } from "./TvRedesign";
 
 type DisplayPage = { title: string; text: string; birthday?: boolean; template?: number; retirement?: boolean; slideImage?: string; portrait?: string };
 
@@ -104,7 +105,7 @@ function CommissioningCountdown({ name, date }: { name: string; date: string | n
   </header>;
 }
 
-function ProjectDashboard({project, data}: {project: ProgressData["projects"][number]; data: ProgressData}) {
+function ProjectDashboardLegacy({project, data}: {project: ProgressData["projects"][number]; data: ProgressData}) {
   const [activityIndex, setActivityIndex] = useState(0);
   const activityList = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -439,7 +440,7 @@ export function CorridorTv() {
           <Button sx={{color:"white"}} onClick={stop}>Exit display</Button>
         </div>
         <FittedSlide key={JSON.stringify([slideKey, index])} isProject={!!project} duration={duration}>
-        {project && progress.data ? <ProjectDashboard project={project} data={progress.data} /> : active?.slideImage ? <img className="tv-uploaded-slide" src={active.slideImage} alt={active.title} /> : (active?.birthday || active?.retirement) ? <CelebrationCard page={active} /> : <>
+        {project && progress.data ? (project.activities.length ? <TvRedesign project={project} data={progress.data} /> : <ProjectDashboardLegacy project={project} data={progress.data} />) : active?.slideImage ? <img className="tv-uploaded-slide" src={active.slideImage} alt={active.title} /> : (active?.birthday || active?.retirement) ? <CelebrationCard page={active} /> : <>
         <h1 style={{fontSize:"clamp(28px, 4vw, 80px)",marginBottom:"1vh"}}>{active?.title ?? "No display pages"}</h1>
         <div style={{whiteSpace:"pre-wrap",fontSize:active && active.text.length > 500 ? "clamp(16px, 2.6vmin, 40px)" : "clamp(20px, 3.6vmin, 60px)"}}>{active?.text}</div></>}
         </FittedSlide>

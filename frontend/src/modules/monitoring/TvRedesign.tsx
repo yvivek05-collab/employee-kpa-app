@@ -1,0 +1,47 @@
+import { useEffect, useRef, useState } from "react";
+import { Bar, BarChart, CartesianGrid, ReferenceLine, ResponsiveContainer, XAxis, YAxis } from "recharts";
+import type { ProgressData } from "./ActivityProgressTable";
+import { fmtDate, num, pct } from "./pm";
+import "./tvRedesign.css";
+
+type Project = ProgressData["projects"][number];
+const ratio = (actual: number | null, plan: number | null) => actual == null || plan == null || plan <= 0 ? null : 100 * actual / plan;
+const label = (n: number | null) => n == null ? "No plan" : `${n.toFixed(0)}% of plan`;
+
+export function TvRedesign({project, data}: {project: Project; data: ProgressData}) {
+  const [index, setIndex] = useState(0);
+  const [now, setNow] = useState(Date.now());
+  const list = useRef<HTMLDivElement>(null);
+  useEffect(() => { setIndex(0); const timer = window.setInterval(() => setIndex(i => Math.min(i + 1, project.activities.length - 1)), 3000); return () => window.clearInterval(timer); }, [project.id, project.activities.length]);
+  useEffect(() => { const timer = window.setInterval(() => setNow(Date.now()), 1000); return () => window.clearInterval(timer); }, []);
+  useEffect(() => { const area = list.current; const selected = area?.querySelector<HTMLElement>('[aria-current="true"]'); if (area && selected && (selected.offsetTop < area.scrollTop || selected.offsetTop + selected.offsetHeight > area.scrollTop + area.clientHeight)) area.scrollTo({top:selected.offsetTop, behavior:"smooth"}); }, [index]);
+  const activity = project.activities[index];
+  const target = project.scheduledFinish ? Date.parse(`${project.scheduledFinish}T00:00:00+05:30`) + 86400000 : NaN;
+  const remaining = Number.isFinite(target) ? Math.max(0, Math.floor((target - now) / 1000)) : null;
+  const clock = remaining == null ? ["—", "—", "—", "—"] : [Math.floor(remaining / 86400), Math.floor(remaining / 3600) % 24, Math.floor(remaining / 60) % 60, remaining % 60].map(v => String(v).padStart(2,"0"));
+  const manpower = Object.values(project.manpowerDaily || {});
+  const average = manpower.length ? manpower.reduce((a,b) => a+b,0) / manpower.length : null;
+  const delay = project.expectedFinish && project.scheduledFinish ? Math.round((Date.parse(project.expectedFinish) - Date.parse(project.scheduledFinish)) / 86400000) : null;
+  const daily = activity?.daily.map((p,i,arr) => ({day:p.label, actual:p.actual == null ? null : Math.max(0, (p.actual - (i ? arr[i-1].actual ?? 0 : 0)) * activity.scope / 100)})) || [];
+  const days = daily.length || 1;
+  const dailyTarget = (activity?.monthPlan ?? 0) / days;
+  const dayIndex = activity?.daily.filter(p => p.actual != null).length || 0;
+  const monthRemaining = Math.max(0, days - dayIndex);
+  const monthBalance = activity?.monthPlan == null || activity.monthActual == null ? null : Math.max(0, activity.monthPlan - activity.monthActual);
+  const required = monthRemaining && monthBalance != null ? monthBalance / monthRemaining : null;
+  const alerts = project.activities.filter(a => a.monthPlan != null && a.monthPlan > 0 && (a.monthActual ?? 0) < a.monthPlan).slice(0,3);
+  const cards = activity ? [
+    {title:`MONTH TO DATE · ${data.reportMonth ?? "—"}`, actual:activity.monthActual, plan:activity.monthPlan, style:"month"},
+    {title:`FY ${data.fy}`, actual:activity.fyActual, plan:activity.fyPlan, style:"year"},
+    {title:"CUMULATIVE", actual:activity.cumulativeActual, plan:activity.cumulativePlan, style:"cumulative"},
+  ] : [];
+  return <section className="tvr-root">
+    <header className="tvr-header"><div className="tvr-identity"><img src="/branding/sail-logo.jpg" alt="SAIL"/><div><small>ROURKELA STEEL PLANT – PROJECTS</small><strong>{project.name}</strong><span>REPORT · {new Date(now).toLocaleString("en-IN", {timeZone:"Asia/Kolkata",dateStyle:"medium",timeStyle:"medium"})}</span></div></div><div className="tvr-clock"><small>COUNTDOWN TO SCHEDULED COMMISSIONING · {fmtDate(project.scheduledFinish)}</small><div>{clock.map((v,i)=><span key={i}><b>{v}</b>{["DAYS","HRS","MIN","SEC"][i]}</span>)}</div></div></header>
+    <div className="tvr-summary"><article><small>▥ &nbsp; OVERALL PHYSICAL PROGRESS</small><b>{pct(project.actual)}</b><span>Plan {pct(project.planned)} · Variance {project.planned == null ? "—" : `${(project.actual-project.planned).toFixed(2)} pp`}</span></article><article><small>♟ &nbsp; MANPOWER · WHOLE PROJECT</small><b>{project.manpowerToday == null ? "—" : num(project.manpowerToday)}</b><span>Today deployed · Month avg {average == null ? "—" : num(average)} · Peak {manpower.length ? num(Math.max(...manpower)) : "—"}</span></article><article><small>▰ &nbsp; CAPEX · ₹ CR</small><b>{project.capexActual == null ? "" : num(project.capexActual)}</b><span>{project.capexActual == null ? "" : `Actual · FY ${data.fy}`}</span></article><article><small>▣ &nbsp; COMMISSIONING</small><b className={delay != null && delay > 0 ? "tvr-red" : "tvr-green"}>{delay == null ? "—" : delay > 0 ? `+${delay} days late` : "On schedule"}</b><span>{fmtDate(project.scheduledFinish)} → {fmtDate(project.expectedFinish)}</span></article></div>
+    <div className="tvr-content"><main className="tvr-main">{activity && <><div className="tvr-active"><b>{String(index+1).padStart(2,"0")}<small>/{String(project.activities.length).padStart(2,"0")}</small></b><div><strong>{activity.group} · {activity.name}</strong><span>Scope {num(activity.scope)} {activity.uom} · {activity.scope ? (activity.cumulativeActual*100/activity.scope).toFixed(1) : "—"}% done · balance {num(Math.max(0,activity.scope-activity.cumulativeActual))}</span></div></div><div className="tvr-cards">{cards.map(c => { const r=ratio(c.actual,c.plan); return <article key={c.title} className={`tvr-card ${c.style}`}><small>{c.title}</small><strong>{label(r)}</strong><span>{c.actual == null ? "—" : num(c.actual)} vs plan {c.plan == null ? "—" : num(c.plan)} {activity.uom}</span><div><i style={{width:`${Math.min(100,Math.max(0,r ?? 0))}%`}}/></div></article>; })}</div><div className="tvr-bottom"><article className="tvr-chart"><strong>▥ &nbsp; DAILY PROGRESS · {activity.uom || "UNITS"}/DAY</strong><ResponsiveContainer width="100%" height="100%"><BarChart data={daily} margin={{top:10,right:15,left:0,bottom:0}}><CartesianGrid stroke="#dce7f0" vertical={false}/><XAxis dataKey="day" tick={{fill:"#102542",fontSize:10}}/><YAxis tick={{fill:"#102542",fontSize:10}} width={35}/><ReferenceLine y={dailyTarget} stroke="#0878d1" strokeDasharray="4 4"/><Bar dataKey="actual" fill="#36dc5a" isAnimationActive={false}/></BarChart></ResponsiveContainer></article><article className="tvr-target"><small>◎ &nbsp; TO HIT MONTH TARGET</small><b>{required == null ? "—" : num(required)}</b><span>{activity.uom || "Units"} per day needed from now</span><hr/><span>Month actual {activity.monthActual == null ? "—" : num(activity.monthActual)}<br/>Target {activity.monthPlan == null ? "—" : num(activity.monthPlan)} {activity.uom}</span></article></div></>}</main>
+      <aside className="tvr-side"><section><h3>▱ &nbsp; ALL ACTIVITIES</h3><div className="tvr-activities" ref={list}>{project.activities.map((a,i) => {const done=a.scope ? Math.max(0, Math.min(100,100*a.cumulativeActual/a.scope)) : 0; const r=ratio(a.monthActual,a.monthPlan); return <div key={a.id} aria-current={index===i}><span>{a.group} · {a.name}</span><div><i style={{width:`${done}%`}}/></div><b>{done.toFixed(0)}%</b><small className={r != null && r >= 100 ? "tvr-green" : "tvr-red"}>{r == null ? "no plan" : `${r.toFixed(0)}%`}</small></div>})}</div></section><section className="tvr-alerts"><h3>⚠ &nbsp; NEEDS ATTENTION</h3>{delay != null && delay > 0 && <p>▲ Schedule slippage · Expected finish is {delay} days after scheduled finish</p>}{alerts.map(a => <p key={a.id}>▲ {a.group} · {a.name}: {label(ratio(a.monthActual,a.monthPlan))} for {data.reportMonth}</p>)}{!alerts.length && !(delay != null && delay > 0) && <p>No current shortfalls reported.</p>}</section></aside></div>
+    <footer>Project data through {data.reportMonth ?? "—"} · Activities change every 3 seconds</footer>
+  </section>;
+}
+
+

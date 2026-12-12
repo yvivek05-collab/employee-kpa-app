@@ -15,7 +15,7 @@ from app.api.v1.auth import ok
 from app.api.v1.monitoring import Access, access, display_access, get_pair, pairs_for, settings_of, fy_open_check, iso, require_monitorable
 from app.db.session import get_db
 from app.models import (
-    PmAppendixActivity, PmContract, PmDprActual, PmDprEntry, PmDprManpower, PmExpertOpinion, PmPlanActivity, PmScurvePlan,
+    PmAppendixActivity, PmCapexActual, PmContract, PmDprActual, PmDprEntry, PmDprManpower, PmExpertOpinion, PmPlanActivity, PmScurvePlan,
 )
 from app.schemas.foundation import Input
 from app.services.audit import record
@@ -778,6 +778,13 @@ def _progress_summary(fy, a, db):
     daily_actuals = {}
     manpower_daily = {}
     contractor_daily = {}
+    capex_actual = {}
+    if reporting_month is not None and pairs:
+        capex_query = (select(PmCapexActual.project_id, func.sum(PmCapexActual.amount))
+                       .where(PmCapexActual.project_id.in_([p.id for p, _ in pairs]),
+                              PmCapexActual.fy == fy, PmCapexActual.m <= reporting_month)
+                       .group_by(PmCapexActual.project_id))
+        capex_actual = {project_id: float(amount) for project_id, amount in db.execute(capex_query)}
     if reporting_month is not None and ap:
         month_start = R.fy_month_start(fy, reporting_month)
         month_end = min(R.fy_month_end(fy, reporting_month), a.today)
@@ -808,6 +815,7 @@ def _progress_summary(fy, a, db):
         dpr_active = bool(st) and m.stage == R.ONGOING and not m.dropped and is_released
         finish = m.expected_finish or p.planned_completion_date
         rows.append({"id": p.id, "code": m.business_no, "name": p.name, "stage": R.STAGES[m.stage], "dprActive": dpr_active,
+                     "capexActual": capex_actual.get(p.id),
                      "scheduledFinish": p.planned_completion_date, "expectedFinish": finish,
                      "scheduledDaysRemaining": (p.planned_completion_date - a.today).days if p.planned_completion_date else None,
                      "daysToFinish": (finish - a.today).days if finish else None,
