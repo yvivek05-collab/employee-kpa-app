@@ -635,7 +635,7 @@ export function PlantAmrScheme() {
   const { msg, setMsg, run } = useRun();
   const plantProjects = projects.filter((p) => p.category === "Plant Level AMR" && !p.dropped && p.monitorable);
   const id = params.get("id") || "";
-  const fy = params.get("fy") || me?.fy || "";
+  const fy = me?.fy || "";
   const { data } = useQuery({ queryKey: ["pm", "scheme", id, fy], enabled: !!id && !!fy, queryFn: () => get<SchemeData>(`/monitoring/amr/plant/${id}/monthly`, { fy }) });
   const [rows, setRows] = useState<MonthRow[]>([]), [dirty, setDirty] = useState(false);
   useEffect(() => { if (data && !dirty) setRows(data.rows.map((r) => ({ ...r }))); }, [data, dirty]);
@@ -645,20 +645,16 @@ export function PlantAmrScheme() {
     const r = await mutate("put", `/amr/plant/${id}/monthly`, { fy, rows: rows.map((r) => ({ month: r.month, physical_progress: nul(r.physical_progress), ...(data?.canEditCapex ? {actual_capex:nul(r.actual_capex)} : {}), expected_finish: r.expected_finish || null, edc: nul(r.edc), idc: nul(r.idc), remarks: r.remarks || "" })) });
     setDirty(false); return r;
   });
-  const fyOptions = me ? [-2, -1, 0, 1].map((d) => { const y = Number(me.fy.slice(0, 4)) + d; return `${y}-${String((y + 1) % 100).padStart(2, "0")}`; }) : [];
   return (
     <div className="pm-page" {...page("Plant Level AMR Scheme", `Project execution · FY ${fy}`)}>
       <Back />
       <Card>
-        <div className="pm-actions">
-          <TextField select size="small" label="Project" value={plantProjects.some((p) => p.id === id) ? id : ""} sx={{ minWidth: 320 }}
-            onChange={(e) => { setDirty(false); setParams({ id: e.target.value, fy }); }}>
+        <div className="pm-actions" style={{flexWrap:"nowrap", overflowX:"auto"}}>
+          <TextField select size="small" label="Project" value={plantProjects.some((p) => p.id === id) ? id : ""} sx={{ flex:"1 1 auto", width:"auto", minWidth:160 }}
+            onChange={(e) => { setDirty(false); setParams({ id: e.target.value }); }}>
             {plantProjects.map((p) => <MenuItem key={p.id} value={p.id}>{p.code} · {p.name}</MenuItem>)}
           </TextField>
-          <TextField select size="small" label="FY" value={fy} onChange={(e) => { setDirty(false); setParams({ id, fy: e.target.value }); }}>
-            {fyOptions.map((f) => <MenuItem key={f} value={f}>{f}</MenuItem>)}
-          </TextField>
-          {(data?.canEdit || data?.canEditCapex) && <Button variant="contained" onClick={save} disabled={!dirty}>Save monthly data</Button>}
+          {(data?.canEdit || data?.canEditCapex) && <Button variant="contained" onClick={save} disabled={!dirty} sx={{flexShrink:0, whiteSpace:"nowrap"}}>Save monthly data</Button>}
         </div>
       </Card>
       <Msg m={msg} onClose={() => setMsg(null)} />
