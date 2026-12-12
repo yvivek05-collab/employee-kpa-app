@@ -2,7 +2,7 @@ import { CompletionCertificate } from "./CompletionCertificate";
 import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Alert, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, TextField } from "@mui/material";
+import { Alert, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, LinearProgress, MenuItem, TextField } from "@mui/material";
 import { ArrowLeft } from "lucide-react";
 import { api, errorMessage, get } from "../../api/client";
 import { download } from "../../api/download";
@@ -74,6 +74,8 @@ export function OngoingProjects() {
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [uploadBusy, setUploadBusy] = useState(false);
   const [uploadError, setUploadError] = useState("");
+  const [uploadPercent, setUploadPercent] = useState<number | null>(null);
+  const [uploadWarnings, setUploadWarnings] = useState<{row:number; project:string; missing:string[]}[]>([]);
   const [projectSearch, setProjectSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [fyStatusFilter, setFyStatusFilter] = useState("");
@@ -101,19 +103,21 @@ export function OngoingProjects() {
       {note && <Alert severity="success" onClose={() => setNote("")}>{note}</Alert>}
       {me?.admin && <QuickProjectDialog plantLevel={tab === "plant"} open={adding} onClose={() => setAdding(false)} onSaved={(p, m) => { setAdding(false); setNote(m); setParams({ tab: p.category === "Plant Level AMR" ? "plant" : "corporate", id: p.id }); }} />}
       {uploadError && <Alert severity="error" onClose={() => setUploadError("")}>{uploadError}</Alert>}
+      {!!uploadWarnings.length && <Alert severity="warning" onClose={() => setUploadWarnings([])}>Upload completed with missing optional details. These can be filled in later.<ul>{uploadWarnings.map(w => <li key={w.row}>Row {w.row} · {w.project}: {w.missing.join(", ")}</li>)}</ul></Alert>}
       <Card>
         {me?.admin && tab === "plant" && <div className="pm-actions" style={{marginBottom:8}}>
           <Button disabled={uploadBusy} onClick={() => download("/monitoring/admin/plant-upload-template", "plant_amr_template.xlsx").catch(e => setUploadError(errorMessage(e)))}>Download template</Button>
           <Button component="label" disabled={uploadBusy}>Upload projects<input hidden type="file" accept=".xlsx" onChange={async e => {
             const file = e.target.files?.[0]; e.target.value = "";
             if (!file) return;
-            setUploadBusy(true); setUploadError("");
+            setUploadBusy(true); setUploadError(""); setNote(""); setUploadWarnings([]); setUploadPercent(null);
             try {
-              const response = await api.post("/monitoring/admin/plant-upload", file, {headers:{"Content-Type":"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}});
-              await cache.invalidateQueries(); setNote(`${response.data.data.imported} projects uploaded.`);
+              const response = await api.post("/monitoring/admin/plant-upload", file, {headers:{"Content-Type":"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}, onUploadProgress: event => setUploadPercent(event.total ? Math.min(100, Math.round(event.loaded * 100 / event.total)) : null)});
+              await cache.invalidateQueries(); setUploadWarnings(response.data.data.warnings || []); setNote(`Upload successful: ${response.data.data.imported} projects uploaded.`);
             } catch (error) { setUploadError(errorMessage(error)); }
-            finally { setUploadBusy(false); }
+            finally { setUploadBusy(false); setUploadPercent(null); }
           }} /></Button>
+          {uploadBusy && <div role="status" aria-live="polite" style={{minWidth:220,flex:"1 1 220px"}}><span>{uploadPercent === 100 ? "File uploaded; processing projects…" : uploadPercent == null ? "Uploading projects…" : `Uploading projects: ${uploadPercent}%`}</span><LinearProgress variant={uploadPercent == null || uploadPercent === 100 ? "indeterminate" : "determinate"} value={uploadPercent ?? undefined}/></div>}
         </div>}
         {me?.admin && <div className="pm-actions" style={{ marginBottom: 8 }}><Button variant="contained" size="small" onClick={() => setAdding(true)}>＋ Add ongoing project</Button>
           <span className="pm-small pm-muted">Admin: add a project directly as Ongoing; other details can be filled in later.</span></div>}

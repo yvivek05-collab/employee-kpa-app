@@ -1138,10 +1138,10 @@ class QuickProjectIn(Input):
     implementation_unit: str = "Month"
     anticipated_finish: date | None = None
     actual_completion_date: date | None = None
-    name: str = Field(min_length=3, max_length=120)
+    name: str = Field(min_length=1, max_length=120, pattern=r"\S")
     department_id: str | None = None
     pm: str | None = None
-    cost: float | None = Field(default=None, gt=0, lt=1_000_000)  # ₹ crore
+    cost: float | None = Field(default=None, ge=0, lt=1_000_000)  # ₹ crore
     start: date | None = None
     finish: date | None = None
     description: str = Field(default="", max_length=4000)
@@ -1163,8 +1163,7 @@ def mark_released(db, a: Access, p: Project, pm: PmProject, note: str):
 
 
 PLANT_IMPORT_HEADERS = ["Project name", "Department code", "A/T number", "A/T date", "Executing agency",
-                        "Start date", "Implementation period", "Period unit", "Anticipated finish", "Actual completion date"]
-PLANT_IMPORT_LEGACY_HEADERS = [*PLANT_IMPORT_HEADERS[:4], "Name of party", *PLANT_IMPORT_HEADERS[5:]]
+                        "Start date", "Implementation period", "Period unit", "Anticipated finish", "Actual completion date", "Gross cost (₹ Cr)"]
 
 
 @router.get("/admin/plant-upload-template")
@@ -1200,22 +1199,38 @@ async def plant_upload(request: Request, a: Access = Depends(access), db=Depends
         sheet = workbook.worksheets[0]
         rows = sheet.iter_rows(values_only=True)
         headers = next(rows)
-        if list(headers[:len(PLANT_IMPORT_HEADERS)]) not in (PLANT_IMPORT_HEADERS, PLANT_IMPORT_LEGACY_HEADERS):
-            raise ValueError("Use the supplied template without changing its column headings")
+        aliases = {"name of party": "executing agency", "gross cost": "gross cost (₹ cr)",
+                   "gross cost (rs cr)": "gross cost (₹ cr)"}
+        positions = {}
+        for index, value in enumerate(headers):
+            key = str(value or "").strip().casefold()
+            key = aliases.get(key, key)
+            if key in positions and key:
+                raise ValueError(f"Duplicate column heading: {value}")
+            if key:
+                positions[key] = index
+        if not all(name in positions for name in ("project name", "gross cost (₹ cr)")):
+            raise ValueError("Project name and Gross cost (₹ Cr) column headings are required")
         imported = 0
+        warnings = []
+        request.state.plant_upload = True
         for row_number, values in enumerate(rows, start=2):
             if row_number > 1002:
                 raise ValueError("The file may contain at most 1,000 projects")
             if not any(value is not None and str(value).strip() for value in values):
                 continue
-            values = list(values[:len(PLANT_IMPORT_HEADERS)])
-            values += [None] * (len(PLANT_IMPORT_HEADERS) - len(values))
-            name, dept_code, at_no, at_date, party, start, period, unit, anticipated, completed = values
-            dept = db.scalar(select(OrganizationNode).where(
-                OrganizationNode.organization_id == a.user.organization_id, OrganizationNode.kind == "department",
-                OrganizationNode.is_active.is_(True), func.lower(func.trim(OrganizationNode.code)) == str(dept_code or "").strip().lower()))
-            if not dept:
-                raise ValueError(f"Row {row_number}: department code is missing or invalid")
+            values = [values[positions[header.casefold()]] if header.casefold() in positions and positions[header.casefold()] < len(values) else None
+                      for header in PLANT_IMPORT_HEADERS]
+            name, dept_code, at_no, at_date, party, start, period, unit, anticipated, completed, cost = values
+            if cost is None or not str(cost).strip():
+                raise ValueError(f"Row {row_number}: gross cost is required")
+            dept = None
+            if dept_code is not None and str(dept_code).strip():
+                dept = db.scalar(select(OrganizationNode).where(
+                    OrganizationNode.organization_id == a.user.organization_id, OrganizationNode.kind == "department",
+                    OrganizationNode.is_active.is_(True), func.lower(func.trim(OrganizationNode.code)) == str(dept_code).strip().lower()))
+                if not dept:
+                    raise ValueError(f"Row {row_number}: department code is invalid")
             def day(value):
                 if hasattr(value, "hour") and hasattr(value, "date"):
                     return value.date()
@@ -1225,26 +1240,41 @@ async def plant_upload(request: Request, a: Access = Depends(access), db=Depends
                     return None
                 return date.fromisoformat(str(value).strip())
             try:
-                body = QuickProjectIn(plant_level=True, name=str(name or "").strip(), department_id=dept.id,
+                normalized_unit = {"months":"Month", "month":"Month", "weeks":"Week", "week":"Week"}.get(str(unit or "").strip().lower(), str(unit or "").strip())
+                if normalized_unit and normalized_unit not in ("Month", "Week"):
+                    raise ValueError("Period unit must be Month or Week")
+                body = QuickProjectIn(plant_level=True, name=str(name or "").strip(), department_id=dept.id if dept else None, cost=cost,
                     at_no=str(at_no or "").strip(), at_date=day(at_date), party=str(party or "").strip(),
                     start=day(start), implementation_period=period,
-                    implementation_unit={"months":"Month", "month":"Month", "weeks":"Week", "week":"Week"}.get(str(unit or "").strip().lower(), str(unit or "")),
+                    implementation_unit=normalized_unit,
                     anticipated_finish=day(anticipated), actual_completion_date=day(completed))
                 quick_project(body, request, a, db)
                 imported += 1
+                missing = [label for label, value in (("Department code", dept_code), ("A/T number", at_no), ("A/T date", at_date),
+                           ("Executing agency", party), ("Start date", start), ("Implementation period", period),
+                           ("Period unit", unit), ("Anticipated finish", anticipated), ("Actual completion date", completed)) if value is None or not str(value).strip()]
+                if missing:
+                    warnings.append({"row": row_number, "project": body.name, "missing": missing})
             except (HTTPException, ValidationError, ValueError, TypeError) as exc:
                 detail = exc.detail if isinstance(exc, HTTPException) else str(exc)
                 raise ValueError(f"Row {row_number}: {detail}") from exc
+        if not imported:
+            raise ValueError("The sheet contains no project rows")
         workbook.close()
     except Exception as exc:
         raise HTTPException(422, str(exc) or "Could not read the Excel file") from exc
-    return ok({"imported": imported}, "Projects uploaded")
+    return ok({"imported": imported, "warnings": warnings}, "Upload successful")
 
 
 @router.post("/projects/quick", status_code=201)
 def quick_project(body: QuickProjectIn, request: Request, a: Access = Depends(access), db=Depends(get_db, scope="function")):
     """Admin adds a project straight to Project Monitoring as Ongoing; the rest is filled in later."""
     need_admin(a)
+    if not getattr(request.state, "plant_upload", False):
+        if len(body.name.strip()) < 3:
+            raise HTTPException(422, "Project name must contain at least 3 characters")
+        if body.cost is not None and body.cost <= 0:
+            raise HTTPException(422, "Estimated cost must be greater than zero")
     org = a.user.organization_id
     performance.lock(db, a.user)
     if body.plant_level:
@@ -1278,10 +1308,11 @@ def quick_project(body: QuickProjectIn, request: Request, a: Access = Depends(ac
         pm_id = e.id
     if body.plant_level:
         from app.api.v1.project_contract import completion
-        if not body.department_id or not body.start or not body.implementation_period or body.implementation_unit not in ("Month", "Week"):
+        if not getattr(request.state, "plant_upload", False) and (not body.department_id or not body.start or not body.implementation_period or body.implementation_unit not in ("Month", "Week")):
             raise HTTPException(422, "Department, start date and implementation period are required")
-        body.finish = completion(body.start, body.implementation_period, body.implementation_unit)
-        if body.actual_completion_date and (body.actual_completion_date < body.start or body.actual_completion_date > a.today):
+        if body.start and body.implementation_period and body.implementation_unit in ("Month", "Week"):
+            body.finish = completion(body.start, body.implementation_period, body.implementation_unit)
+        if body.actual_completion_date and ((body.start and body.actual_completion_date < body.start) or body.actual_completion_date > a.today):
             raise HTTPException(422, "Completion must be between the start date and today")
     if body.start and body.finish and body.finish <= body.start:
         raise HTTPException(422, "Scheduled completion must be after the start date")
@@ -1292,7 +1323,7 @@ def quick_project(body: QuickProjectIn, request: Request, a: Access = Depends(ac
     project = Project(organization_id=org, code="PRJ_" + uuid.uuid4().hex[:16], name=body.name.strip(), status_id=status.id,
                       plant_id=dept.parent_id if dept else None, department_id=dept.id if dept else None, manager_id=pm_id,
                       start_date=body.start, planned_completion_date=body.finish,
-                      project_value=(Decimal(str(body.cost)) * CRORE).quantize(Decimal("0.01")) if body.cost else None,
+                      project_value=(Decimal(str(body.cost)) * CRORE).quantize(Decimal("0.01")) if body.cost is not None else None,
                       description=body.description.strip() or None, lifecycle_status="Ongoing", created_by=a.user.id, updated_by=a.user.id)
     db.add(project)
     db.flush()
@@ -1309,7 +1340,7 @@ def quick_project(body: QuickProjectIn, request: Request, a: Access = Depends(ac
         project.loa_date = body.at_date
         project.contractor = body.party.strip() or None
         project.schedule_count = body.implementation_period
-        project.schedule_unit = body.implementation_unit
+        project.schedule_unit = body.implementation_unit or None
     mark_released(db, a, project, pm, body.note or "Added by Admin as Ongoing; details to follow")
     if body.plant_level and body.actual_completion_date:
         record_completion_date(db, a, project, pm, body.actual_completion_date)
@@ -1319,7 +1350,8 @@ def quick_project(body: QuickProjectIn, request: Request, a: Access = Depends(ac
         seed_project_capex(db, project.id, body.cost, body.start, body.finish)
     record(db, request, a.user, "monitoring.project_added_ongoing", project, new={"project_no": pm.project_no, "name": project.name})
     from app.services import project_kpa  # Project Manager KPAs for the new ongoing project
-    project_kpa.safe_sync(db, request, a.user, {project.id})
+    if not getattr(request.state, "plant_upload", False) or pm_id:
+        project_kpa.safe_sync(db, request, a.user, {project.id})
     return ok(detail(db, a, project.id), f"{project.name} added to Project Monitoring as Ongoing. Other details can be filled in later.")
 
 
