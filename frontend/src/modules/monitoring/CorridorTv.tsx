@@ -152,13 +152,13 @@ function ProjectDashboard({project, data}: {project: ProgressData["projects"][nu
     ? chartPoints[today.getDate() - 1] : undefined;
   const variance = project.planned == null ? "—" : `${(project.actual - project.planned).toFixed(2)} pp`;
   return <section className="tv-dashboard">
-    <header className="tv-dashboard-header"><div className="tv-brand"><img src="/branding/sail-logo.jpg" alt="SAIL" /><strong>Steel Authority of India Limited<br/>Rourkela Steel Plant</strong></div><div className="tv-project-title"><strong>{project.name}</strong><span>PROJECT PROGRESS DASHBOARD</span></div></header>
+    <header className="tv-dashboard-header"><div className="tv-brand"><img src="/branding/sail-logo.jpg" alt="SAIL" /><strong>Steel Authority of India Limited<br/>Rourkela Steel Plant</strong></div><div className="tv-project-title"><strong>{project.name}</strong><span>PROJECT PROGRESS DASHBOARD</span></div><CommissioningCountdown name={project.name} date={project.expectedFinish || project.scheduledFinish}/></header>
     <div className="tv-summary-row"><div className="tv-finish-box">
       <div>Scheduled finish<strong>{fmtDate(project.scheduledFinish)}</strong></div>
       <div>Expected finish<strong className={project.expectedFinish && project.scheduledFinish
         ? project.expectedFinish > project.scheduledFinish ? "tv-negative" : project.expectedFinish === project.scheduledFinish ? "tv-positive" : ""
         : ""}>{fmtDate(project.expectedFinish)}</strong></div>
-    </div><CommissioningCountdown name={project.name} date={project.expectedFinish || project.scheduledFinish}/>
+    </div>
       <div className="tv-manpower-summary"><strong>Contractor manpower (DPR)</strong><div><span>Today deployed<b>{project.manpowerToday == null ? "—" : num(project.manpowerToday)}</b></span><span>Monthly average<b>{manpowerAverage == null ? "—" : num(manpowerAverage)}</b></span></div>
         </div></div>
     <div className="tv-progress-strip"><strong>Overall physical progress</strong><span>Plan <b>{pct(project.planned)}</b></span><span>Actual <b>{pct(project.actual)}</b></span><span>Variance <b className={project.planned == null ? "" : project.actual < project.planned ? "tv-negative" : project.actual > project.planned ? "tv-positive" : ""}>{variance}</b></span><small>Through {progressPeriod(data)}</small></div>
@@ -188,12 +188,12 @@ function ProjectDashboard({project, data}: {project: ProgressData["projects"][nu
           <div>Contractor manpower<strong>{project.manpowerToday == null ? "—" : num(project.manpowerToday)}</strong><small>Monthly average · {manpowerAverage == null ? "—" : num(manpowerAverage)} {manpowerTrend == null ? "" : `· ${manpowerTrend >= 0 ? "+" : ""}${manpowerTrend.toFixed(1)}%`}</small></div>
         </div>
         <div className="tv-recovery-main">
-          <div className="tv-recovery-chart"><h4>Actual, required and forecast ({activity.uom || "units"})</h4><ResponsiveContainer width="100%" height="100%"><ComposedChart data={chartPoints} margin={{top:10,right:15,left:0,bottom:25}}>
+          <div className="tv-recovery-chart"><h4>Actual, required and forecast ({activity.uom || "units"})</h4><div className="tv-graph-space"><ResponsiveContainer width="100%" height="100%"><ComposedChart data={chartPoints} margin={{top:8,right:10,left:0,bottom:0}}>
           <CartesianGrid stroke="#d3e0ec"/><XAxis dataKey="label" tick={{fontSize:10}}/><YAxis yAxisId="quantity" domain={["auto","auto"]} tick={{fontSize:10}}/><YAxis yAxisId="manpower" orientation="right" domain={[0,"auto"]} tick={{fontSize:10,fill:"#780db0"}}/>
           <Tooltip/><Legend wrapperStyle={{fontSize:10}}/><Bar yAxisId="quantity" dataKey="dailyQuantity" name="Daily physical progress" fill="#37b454"/><Bar yAxisId="manpower" dataKey="manpower" name="Daily contractor manpower" fill="#8007ae" isAnimationActive={false}/><Line yAxisId="quantity" dataKey="actual" name="Cumulative actual" stroke="#0756ac" strokeWidth={3} isAnimationActive={false}/>
           {todayPoint?.actual != null && <ReferenceDot yAxisId="quantity" x={todayPoint.label} y={todayPoint.actual} r={6} fill="#0756ac" stroke="white" strokeWidth={2} label={{ value: `Today: ${num(todayPoint.actual)} ${activity.uom || ""}`, position: "top", fill: "#0756ac", fontSize: 12, fontWeight: 700 }} />}
           <Line yAxisId="quantity" dataKey="required" name="Required" stroke="#f28a00" strokeDasharray="5 3" isAnimationActive={false}/>
-          <Line yAxisId="quantity" dataKey="forecast" name="Forecast at current rate" stroke="#e21d1d" strokeDasharray="3 3" isAnimationActive={false}/></ComposedChart></ResponsiveContainer></div>
+          <Line yAxisId="quantity" dataKey="forecast" name="Forecast at current rate" stroke="#e21d1d" strokeDasharray="3 3" isAnimationActive={false}/></ComposedChart></ResponsiveContainer></div></div>
 
         </div>
         <div className="tv-checkpoints"><strong>FY plan vs actual<br/>{percent(activity.fyPlan,activity.scope)} / {percent(activity.fyActual,activity.scope)}</strong><strong>Recovery checkpoints</strong>{[5,10,15,20].filter(d => daysLeft != null && d < daysLeft).slice(0,3).concat(daysLeft == null ? [] : [daysLeft]).map((day,i) => {
