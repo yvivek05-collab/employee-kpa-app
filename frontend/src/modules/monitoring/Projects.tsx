@@ -76,6 +76,7 @@ export function OngoingProjects() {
   const [uploadError, setUploadError] = useState("");
   const cache = useQueryClient();
   const { data: projects = [], isLoading, isError } = useProjects();
+  const { data: plantSettings } = useQuery({ queryKey: ["pm", "settings"], queryFn: () => get<{plant_contracts_enabled: boolean; plant_dpr_enabled: boolean; plant_scurve_enabled: boolean}>("/monitoring/settings") });
   const [params, setParams] = useSearchParams();
   const nav = useNavigate();
   const tab = params.get("tab") === "plant" ? "plant" : "corporate";
@@ -86,8 +87,8 @@ export function OngoingProjects() {
   const sel = list.find((p) => p.id === params.get("id")) || null;
   const select = (p: PmProject) => setParams({ tab, id: p.id });
   const open = (path: string) => sel && nav(`${path}${path.includes("?") ? "&" : "?"}id=${sel.id}`);
-  const btn = (label: string, path: string, perm: string, primary = false) => can(perm) && (
-    <span title={sel ? "" : "Select a project first"}><Button variant={primary ? "contained" : "outlined"} size="small" disabled={!sel} onClick={() => open(path)}>{label}</Button></span>);
+  const btn = (label: string, path: string, perm: string, primary = false, enabled = true) => can(perm) && (
+    <span title={!enabled ? "Disabled for Plant Level AMR in administrator settings" : sel ? "" : "Select a project first"}><Button variant={primary ? "contained" : "outlined"} size="small" disabled={!sel || !enabled} onClick={() => open(path)}>{label}</Button></span>);
   return (
     <div className="pm-page" {...page("Ongoing Projects", "Ongoing and completed projects · select a row, then open its window")}>
       {note && <Alert severity="success" onClose={() => setNote("")}>{note}</Alert>}
@@ -116,13 +117,14 @@ export function OngoingProjects() {
         <div className="pm-action-bar">
           <span>{sel ? <>Selected: <b className="pm-code">{sel.code}</b> {sel.name}</> : <span className="pm-muted">No project selected – click a row</span>}</span>
           <span className="pm-actions">
-            {btn("Contract Details & Appendix-2", "/monitoring/contract", "contracts:view", true)}
-              {can("dpr:view") && <span title={!sel ? "Select a project first" : !sel.hasActivePlan ? "No active published S-Curve plan for this financial year – publish the plan first" : ""}>
-                <Button size="small" variant="contained" color="secondary" disabled={!sel || sel.stage !== ST.ONGOING || !sel.hasActivePlan} onClick={() => sel && nav(`/monitoring/dpr?id=${sel.id}`)}>DPR</Button></span>}
+            {btn("Contract Details & Appendix-2", "/monitoring/contract", "contracts:view", true, tab !== "plant" || !!plantSettings?.plant_contracts_enabled)}
+              {can("dpr:view") && <span title={tab === "plant" && !plantSettings?.plant_dpr_enabled ? "Disabled for Plant Level AMR in administrator settings" : !sel ? "Select a project first" : !sel.hasActivePlan ? "No active published S-Curve plan for this financial year – publish the plan first" : ""}>
+                <Button size="small" variant="contained" color="secondary" disabled={!sel || (tab === "plant" && !plantSettings?.plant_dpr_enabled) || sel.stage !== ST.ONGOING || !sel.hasActivePlan} onClick={() => sel && nav(`/monitoring/dpr?id=${sel.id}`)}>DPR</Button></span>}
             {tab === "corporate" ? <>
               {btn("S-Curve Planning", "/monitoring/scurve", "scurve:view")}
               {btn("Corporate AMR Master", "/monitoring/corporate-amr", "corporate_amr:view")}
             </> : <>
+              {btn("S-Curve Planning", "/monitoring/scurve", "scurve:view", false, !!plantSettings?.plant_scurve_enabled)}
               {btn("Plant Level AMR Master", "/monitoring/plant-master", "plant_amr_master:view")}
               {btn("Open Plant Level AMR Window", "/monitoring/plant-scheme", "plant_amr_scheme:view", true)}
             </>}

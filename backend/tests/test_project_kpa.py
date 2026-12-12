@@ -34,10 +34,10 @@ def _setup(admin, db):
     db.add(cycle)
     status = db.scalar(select(ProjectStatus).where(ProjectStatus.organization_id == org))
     stove = Project(organization_id=org, code='STOVE4', name='4th Stove for BF-5', status_id=status.id, lifecycle_status='Ongoing',
-                    manager_id=people[0].employee_id)
+                    manager_id=people[0].employee_id, project_value=350000000)
     cob = Project(organization_id=org, code='COB2', name='Rebuilding of COB#2', status_id=status.id, lifecycle_status='Ongoing',
-                  manager_id=people[0].employee_id)
-    orphan = Project(organization_id=org, code='NOPM', name='Project without manager', status_id=status.id, lifecycle_status='Ongoing')
+                  manager_id=people[0].employee_id, project_value=350000000)
+    orphan = Project(organization_id=org, code='NOPM', name='Project without manager', status_id=status.id, lifecycle_status='Ongoing', project_value=350000000)
     db.add_all([stove, cob, orphan])
     db.flush()
     saved = admin.post('/api/v1/performance/library', json={'DARPAN_DEPT_CODE': 'PROJ', 'DARPAN_DEPT_NAME': 'Projects', 'KPA_CODE': 'NMR01',
@@ -45,6 +45,15 @@ def _setup(admin, db):
     assert saved.status_code == 200, saved.text
     kpa = db.scalar(select(KpaDefinition).where(KpaDefinition.code == 'NMR01'))
     return people, cycle, (stove, cob, orphan), kpa
+
+
+def test_plant_level_project_does_not_raise_missing_manager_alert(admin, db):
+    _, _, (_, _, orphan), kpa = _setup(admin, db)
+    orphan.project_value = 10000000  # ₹1 crore: Plant Level AMR
+    db.commit()
+    _make_pm_kpa(admin, kpa)
+    alerts = admin.get('/api/v1/performance/project-kpas/alerts').json()['data']
+    assert not any(p['id'] == orphan.id for p in alerts['missing_pm'])
 
 
 def _make_pm_kpa(admin, kpa):

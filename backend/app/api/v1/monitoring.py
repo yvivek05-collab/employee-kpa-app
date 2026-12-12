@@ -862,6 +862,9 @@ class SettingsIn(Input):
     dpr_backdate_days: int = Field(default=7, ge=0, le=365)
     lock_be: bool = False
     lock_re: bool = False
+    plant_contracts_enabled: bool = False
+    plant_dpr_enabled: bool = False
+    plant_scurve_enabled: bool = False
     notesheet_retention_days: int = Field(default=30, ge=1, le=3650)
     fy_open: list[str] = Field(default_factory=list, max_length=10)
 
@@ -888,6 +891,7 @@ def settings_json(st: PmSettings, today=None) -> dict:
             "dpr_backdate_days": int(st.dpr_backdate_days if st.dpr_backdate_days is not None else 7),
             "fy_open": open_fys(st, today or _d.today()),
             "lock_be": bool(st.lock_be), "lock_re": bool(st.lock_re),
+            "plant_contracts_enabled": bool(st.plant_contracts_enabled), "plant_dpr_enabled": bool(st.plant_dpr_enabled), "plant_scurve_enabled": bool(st.plant_scurve_enabled),
             "notesheet_retention_days": int(st.notesheet_retention_days or 30)}
 
 
@@ -909,6 +913,7 @@ def put_settings(body: SettingsIn, request: Request, a: Access = Depends(access)
         raise HTTPException(422, "Financial years must look like 2026-27")
     st.dpr_backdate_days, st.fy_open = body.dpr_backdate_days, sorted(set(body.fy_open)) or None
     st.lock_be, st.lock_re = body.lock_be, body.lock_re
+    st.plant_contracts_enabled, st.plant_dpr_enabled, st.plant_scurve_enabled = body.plant_contracts_enabled, body.plant_dpr_enabled, body.plant_scurve_enabled
     st.notesheet_retention_days = body.notesheet_retention_days
     db.flush()
     record(db, request, a.user, "monitoring.settings_saved", db.get(Organization, a.user.organization_id), old=old, new=body.model_dump())

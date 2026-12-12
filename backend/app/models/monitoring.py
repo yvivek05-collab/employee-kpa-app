@@ -7,7 +7,7 @@ A project without a ``pm_projects`` row gets one the first time Project Monitori
 from datetime import date, datetime
 from decimal import Decimal
 from sqlalchemy import (
-    Boolean, Date, DateTime, ForeignKey, Integer, JSON, Numeric, String, Text, UniqueConstraint, Index,
+    Boolean, Date, DateTime, ForeignKey, Integer, JSON, Numeric, String, Text, UniqueConstraint, Index, false,
 )
 from sqlalchemy import select
 from sqlalchemy.orm import Mapped, mapped_column, column_property
@@ -182,6 +182,9 @@ class PmSettings(Base):
     dpr_backdate_days: Mapped[int] = mapped_column(Integer, default=7)
     lock_be: Mapped[bool] = mapped_column(Boolean, default=False)  # BE entries of Plant Level AMR projects
     lock_re: Mapped[bool] = mapped_column(Boolean, default=False)  # RE entries of Plant Level AMR projects
+    plant_contracts_enabled: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false(), nullable=False)
+    plant_dpr_enabled: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false(), nullable=False)
+    plant_scurve_enabled: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false(), nullable=False)
     notesheet_retention_days: Mapped[int] = mapped_column(Integer, default=30)  # trash purge
     fy_open: Mapped[list | None] = mapped_column(JSON)  # FYs open for entry; NULL = previous, current, next
 

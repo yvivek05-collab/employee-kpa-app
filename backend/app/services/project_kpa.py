@@ -228,6 +228,13 @@ def state(db, org, project_ids=None) -> dict:
     """What should be assigned, compared with what is. Nothing is changed here."""
     kpas = pm_kpas(db, org)
     projects = projects_with_pm(db, org)
+    from app.api.v1.monitoring import approval_map, project_amr_category
+    from app.models import PmSettings
+    approval_values = approval_map(db, list(projects))
+    monitoring_settings = db.get(PmSettings, org)
+    threshold = float(monitoring_settings.amr_threshold) if monitoring_settings else 30.0
+    plant_projects = {pid for pid, (p, m) in projects.items()
+                      if project_amr_category(p, m, approval_values.get(pid, {}), threshold) == "Plant Level AMR"}
     selected = selected_projects(db, org)
     links = active_links(db, org)
     by_pair = {(l.project_id, l.kpa_id): l for l in links}
@@ -251,10 +258,12 @@ def state(db, org, project_ids=None) -> dict:
             link = by_pair.get((pid, k.id))
             item = {"kpa": k, "project": p, "pm": m, "manager": manager, "link": link, "role": roles[k.id]}
             if link is None:
-                if manager is None:
+                if manager is None and pid not in plant_projects:
                     out["missing_pm"].append(item)
-                elif roles[k.id] is not None:
+                elif manager is not None and roles[k.id] is not None:
                     out["create"].append(item)
+            elif manager is None and pid in plant_projects:
+                continue
             elif manager is None or link.employee_id != manager.id:
                 out["reassign"].append(item)
             else:
