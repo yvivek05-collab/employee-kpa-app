@@ -6,7 +6,7 @@ import { api, errorMessage, get } from "../../api/client";
 import { Card } from "./components";
 
 import { type ProgressData } from "./ActivityProgressTable";
-import { Bar, CartesianGrid, ComposedChart, Legend, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { Bar, CartesianGrid, ComposedChart, Legend, Line, ReferenceDot, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { fmtDate, pct, num } from "./pm";
 
 import "./corridorCountdown.css";
@@ -146,6 +146,10 @@ function ProjectDashboard({project, data}: {project: ProgressData["projects"][nu
     return {label:point.label, actual, dailyQuantity, manpower:project.manpowerDaily?.[point.label] ?? null, required:day < todayIndex || daysLeft == null ? null : Math.min(activity.scope, activity.cumulativeActual + remaining * required),
       forecast:day < todayIndex || !rate ? null : Math.min(activity.scope, activity.cumulativeActual + remaining * rate)};
   }) || [];
+  const reportMonthIndex = data.reportMonth ? data.months.indexOf(data.reportMonth) : -1;
+  const reportDate = reportMonthIndex < 0 ? null : new Date(Number(data.fy.slice(0, 4)), 3 + reportMonthIndex, 1);
+  const todayPoint = reportDate && reportDate.getFullYear() === today.getFullYear() && reportDate.getMonth() === today.getMonth()
+    ? chartPoints[today.getDate() - 1] : undefined;
   const variance = project.planned == null ? "—" : `${(project.actual - project.planned).toFixed(2)} pp`;
   return <section className="tv-dashboard">
     <header className="tv-dashboard-header"><div className="tv-brand"><img src="/branding/sail-logo.jpg" alt="SAIL" /><strong>Steel Authority of India Limited<br/>Rourkela Steel Plant</strong></div><div className="tv-project-title"><strong>{project.name}</strong><span>PROJECT PROGRESS DASHBOARD</span></div></header>
@@ -187,6 +191,7 @@ function ProjectDashboard({project, data}: {project: ProgressData["projects"][nu
           <div className="tv-recovery-chart"><h4>Actual, required and forecast ({activity.uom || "units"})</h4><ResponsiveContainer width="100%" height="100%"><ComposedChart data={chartPoints} margin={{top:10,right:15,left:0,bottom:25}}>
           <CartesianGrid stroke="#d3e0ec"/><XAxis dataKey="label" tick={{fontSize:10}}/><YAxis yAxisId="quantity" domain={["auto","auto"]} tick={{fontSize:10}}/><YAxis yAxisId="manpower" orientation="right" domain={[0,"auto"]} tick={{fontSize:10,fill:"#780db0"}}/>
           <Tooltip/><Legend wrapperStyle={{fontSize:10}}/><Bar yAxisId="quantity" dataKey="dailyQuantity" name="Daily physical progress" fill="#37b454"/><Bar yAxisId="manpower" dataKey="manpower" name="Daily contractor manpower" fill="#8007ae" isAnimationActive={false}/><Line yAxisId="quantity" dataKey="actual" name="Cumulative actual" stroke="#0756ac" strokeWidth={3} isAnimationActive={false}/>
+          {todayPoint?.actual != null && <ReferenceDot yAxisId="quantity" x={todayPoint.label} y={todayPoint.actual} r={6} fill="#0756ac" stroke="white" strokeWidth={2} label={{ value: `Today: ${num(todayPoint.actual)} ${activity.uom || ""}`, position: "top", fill: "#0756ac", fontSize: 12, fontWeight: 700 }} />}
           <Line yAxisId="quantity" dataKey="required" name="Required" stroke="#f28a00" strokeDasharray="5 3" isAnimationActive={false}/>
           <Line yAxisId="quantity" dataKey="forecast" name="Forecast at current rate" stroke="#e21d1d" strokeDasharray="3 3" isAnimationActive={false}/></ComposedChart></ResponsiveContainer></div>
 
