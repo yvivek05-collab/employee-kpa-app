@@ -10,6 +10,7 @@ def test_plant_upload_template_and_atomic_duplicate(admin):
     assert template.status_code == 200
     wb = load_workbook(BytesIO(template.content))
     ws = wb.active
+    assert ws.cell(1, 5).value == 'Executing agency'
     ws.append(["Upload project","UD","AT001","2025-01-01","Agency","2025-01-01",2,"Months",None,None])
     ws.append(["Upload project","UD","AT002","2025-01-01","Agency","2025-01-01",2,"Months",None,None])
     data = BytesIO(); wb.save(data)
@@ -19,3 +20,11 @@ def test_plant_upload_template_and_atomic_duplicate(admin):
     result = admin.post("/api/v1/monitoring/admin/plant-upload", content=data.getvalue())
     assert result.status_code == 200, result.text
     assert result.json()["data"]["imported"] == 1
+
+    # Existing downloaded templates remain valid after the heading is renamed.
+    ws.cell(1, 5).value = 'Name of party'
+    ws.cell(2, 1).value = 'Legacy template project'
+    ws.cell(2, 3).value = 'AT003'
+    data = BytesIO(); wb.save(data)
+    result = admin.post("/api/v1/monitoring/admin/plant-upload", content=data.getvalue())
+    assert result.status_code == 200, result.text

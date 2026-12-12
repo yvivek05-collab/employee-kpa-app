@@ -565,7 +565,7 @@ def plant_master(a: Access = Depends(access), db=Depends(get_db, scope="function
                      "status": s["status"], "delayDays": s["delayDays"], "cost": s["effectiveCost"], "costSource": s["costSource"],
                      "start": s["start"], "finish": s["finish"], "expectedFinish": s["expectedFinish"], "progress": s["progress"],
                      "scheme_no": m.scheme_no if m else "",
-                     "executing_agency": (m.executing_agency if m and m.executing_agency else agency_from_contract(db, p.id)),
+                     "executing_agency": (m.executing_agency if m and m.executing_agency else p.contractor or agency_from_contract(db, p.id)),
                      "remarks": m.remarks if m else "",
                      "lastMonth": R.month_label(last.month) if last else None,
                      "lastMonthStatus": R.month_status(p.start_date, p.planned_completion_date, pm.completed_on, last.month, last.expected_finish, a.today) if last else None,
@@ -577,9 +577,12 @@ def plant_master(a: Access = Depends(access), db=Depends(get_db, scope="function
 def save_plant_master(pid: str, body: PlantMasterIn, request: Request, a: Access = Depends(access), db=Depends(get_db, scope="function")):
     p, _ = get_pair(db, a, pid)
     a.need_on(pid, "plant_amr_master", "edit")
+    if len(body.executing_agency.strip()) > 160:
+        raise HTTPException(422, "Executing agency must be at most 160 characters")
     m = db.get(PmPlantAmr, pid) or PmPlantAmr(project_id=pid)
     db.add(m)
     m.scheme_no, m.executing_agency, m.remarks, m.updated_by = body.scheme_no.strip(), body.executing_agency.strip(), body.remarks.strip(), a.name
+    p.contractor = body.executing_agency.strip() or None
     db.flush()
     record(db, request, a.user, "monitoring.plant_amr_saved", p, new=body.model_dump())
     return plant_master(a, db)

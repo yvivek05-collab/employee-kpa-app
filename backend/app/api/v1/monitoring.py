@@ -1162,8 +1162,9 @@ def mark_released(db, a: Access, p: Project, pm: PmProject, note: str):
     sync_project(db, p, pm, a.today)
 
 
-PLANT_IMPORT_HEADERS = ["Project name", "Department code", "A/T number", "A/T date", "Name of party",
+PLANT_IMPORT_HEADERS = ["Project name", "Department code", "A/T number", "A/T date", "Executing agency",
                         "Start date", "Implementation period", "Period unit", "Anticipated finish", "Actual completion date"]
+PLANT_IMPORT_LEGACY_HEADERS = [*PLANT_IMPORT_HEADERS[:4], "Name of party", *PLANT_IMPORT_HEADERS[5:]]
 
 
 @router.get("/admin/plant-upload-template")
@@ -1199,7 +1200,7 @@ async def plant_upload(request: Request, a: Access = Depends(access), db=Depends
         sheet = workbook.worksheets[0]
         rows = sheet.iter_rows(values_only=True)
         headers = next(rows)
-        if list(headers[:len(PLANT_IMPORT_HEADERS)]) != PLANT_IMPORT_HEADERS:
+        if list(headers[:len(PLANT_IMPORT_HEADERS)]) not in (PLANT_IMPORT_HEADERS, PLANT_IMPORT_LEGACY_HEADERS):
             raise ValueError("Use the supplied template without changing its column headings")
         imported = 0
         for row_number, values in enumerate(rows, start=2):

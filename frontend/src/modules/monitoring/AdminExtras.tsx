@@ -41,7 +41,7 @@ export function QuickProjectDialog({ open, onClose, onSaved, plantLevel = false 
         {plantLevel && <>
           <TextField label="A/T No." value={f.at_no} onChange={set("at_no")} />
           <TextField type="date" label="A/T date" value={f.at_date} onChange={set("at_date")} InputLabelProps={{shrink:true}} />
-          <TextField label="Name of party" value={f.party} onChange={set("party")} />
+          <TextField label="Executing agency" value={f.party} onChange={set("party")} />
           <TextField required type="number" label="Implementation period" value={f.period} onChange={set("period")} inputProps={{min:1,max:1200,step:1}} />
           <TextField select label="Period unit" value={f.unit} onChange={set("unit")}><MenuItem value="Month">Months</MenuItem><MenuItem value="Week">Weeks</MenuItem></TextField>
           <TextField type="date" label="Anticipated finish" value={f.anticipated || scheduled} onChange={set("anticipated")} InputLabelProps={{shrink:true}} />
