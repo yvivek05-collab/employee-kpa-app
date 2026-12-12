@@ -164,7 +164,7 @@
 
 .tv-dashboard-body.tv-activity-layout { align-items:stretch; gap:8px; }
 .tv-dashboard-body.tv-activity-layout > .tv-activity-list { flex: 0 0 35%; width:auto; min-width:0; }
-.tv-activity-detail { flex:1; min-width:0; display:flex; flex-direction:column; }
+.tv-activity-detail { flex:1; min-width:0; min-height:0; display:flex; flex-direction:column; overflow:hidden; }
 .tv-activity-detail h3 small { float:right; font-size:.7em; }
 .tv-activity-item { display:flex; align-items:center; gap:8px; padding:8px; border-bottom:1px solid #c9d9e7; font-size:clamp(11px,1vw,17px); }
 .tv-activity-item[aria-current="true"] { background:#cce5fb; border-left:4px solid #1263aa; }
@@ -185,8 +185,9 @@
 .tv-recovery-metrics strong { font-size:1.6em; }
 .tv-risk,.tv-risk-good { float:right; border-radius:5px; padding:2px 8px; background:#b40000; color:white; font-size:.65em; }
 .tv-risk-good { background:#0c8038; }
-.tv-recovery-main { display:flex; flex:1; min-height:160px; gap:6px; padding:5px; }
-.tv-recovery-chart { flex:2; min-width:0; }
+.tv-recovery-main { display:flex; flex:1 1 0; min-height:0; gap:6px; padding:5px; }
+.tv-recovery-chart { flex:2; min-width:0; min-height:0; display:flex; flex-direction:column; }
+.tv-recovery-chart .recharts-responsive-container { flex:1 1 0; min-height:0; }
 .tv-recovery-chart h4,.tv-rate-table h4 { margin:2px; font-size:clamp(10px,.8vw,15px); }
 .tv-rate-table { flex:1; border:1px solid #d5e1ed; background:#f5f9ff; padding:5px; }
 .tv-rate-table > div { display:flex; justify-content:space-between; gap:5px; border-top:1px solid #d7e3ee; padding:4px; font-size:clamp(10px,.8vw,15px); }
@@ -202,3 +203,19 @@
 .tv-manpower-summary b,.tv-manpower-summary small { display:block; color:#07833b; }
 .tv-manpower-summary b { font-size:1.6em; }
 .tv-recovery-chart { height:100%; }
+
+/* Leave the graph and checkpoints visible on shorter TV screens. */
+@media (max-height: 800px) {
+  .tv-dashboard { padding:clamp(4px, 1vh, 8px); }
+  .tv-dashboard-header,.tv-summary-row,.tv-progress-strip { gap:5px; margin-bottom:5px; }
+  .tv-brand { padding:4px; }
+  .tv-brand img { width:clamp(28px, 6vh, 48px); height:clamp(28px, 6vh, 48px); }
+  .tv-project-title { font-size:clamp(18px, 3.5vh, 34px); }
+  .tv-finish-box { gap:8px; padding:5px; }
+  .tv-summary-row .tv-clock strong { font-size:clamp(18px, 3.5vh, 30px); }
+  .tv-progress-strip > strong,.tv-dashboard-body h3 { padding:5px; }
+  .tv-activity-metrics,.tv-recovery-metrics,.tv-checkpoints { padding:3px; gap:3px; }
+  .tv-activity-metrics > div,.tv-recovery-metrics > div { padding:3px; }
+  .tv-recovery-metrics strong { font-size:1.25em; }
+  .tv-checkpoints > strong,.tv-checkpoints > div { padding:3px; }
+}
