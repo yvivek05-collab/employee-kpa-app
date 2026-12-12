@@ -518,13 +518,11 @@ def notifications(a: Access = Depends(access), db=Depends(get_db, scope="functio
     lwd = last_working_day(a.today)
     month = a.today.strftime("%Y-%m")
     for p, m in pairs:
-        if m.dropped:
+        if m.dropped or m.stage < R.ONGOING:
             continue
         s = serialize(a, p, m, ctx)
-        na = s["nextAction"]
-        if na and na["allowed"] and not na["pending"] and R.FORMULATION <= m.stage <= R.STAGE2:
-            add("clearance", 1 if m.stage in (R.STAGE1, R.STAGE2) else 2, f"{s['stageName']} ready for clearance", f"{s['code']} · {p.name}",
-                f"/monitoring/details?id={p.id}")
+        if not s["monitorable"]:
+            continue
         if m.stage != R.ONGOING or not a.manages(p.id):
             continue
         if s["category"] == "Corporate AMR" and a.has(R.code("scurve", "create")) and p.id not in ap:

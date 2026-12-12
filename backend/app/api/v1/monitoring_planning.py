@@ -768,11 +768,12 @@ def display_unit_progress(a: Access = Depends(display_access), db=Depends(get_db
 def _progress_summary(fy, a, db):
     fy = fy or R.fy_short(a.today)
     pairs = [(p, m) for p, m in pairs_for(db, a) if m.stage >= R.ONGOING and not m.dropped]
-    ap = active_plan_ids(db, fy, [p.id for p, _ in pairs])
-    stats = plan_stats(db, list(ap.values()), a.today)
     from app.api.v1.monitoring import approval_map, gate_missing
     approval_values = approval_map(db, [p.id for p, _ in pairs])
     threshold = float(settings_of(db, a.user.organization_id).amr_threshold)
+    pairs = [(p, m) for p, m in pairs if m.admin_released or not gate_missing(p, approval_values.get(p.id, {}), m, threshold)]
+    ap = active_plan_ids(db, fy, [p.id for p, _ in pairs])
+    stats = plan_stats(db, list(ap.values()), a.today)
     reporting_month = None if a.today < R.fy_start(fy) else R.month_index(min(a.today, R.fy_end(fy)))
     rows, groups = [], []
     daily_actuals = {}

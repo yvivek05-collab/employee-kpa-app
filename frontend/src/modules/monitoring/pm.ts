@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useLocation } from "react-router-dom";
 import { api, get, errorMessage } from "../../api/client";
 
 export const ST = { REGISTRATION: 0, FORMULATION: 1, STAGE1: 2, TENDERING: 3, STAGE2: 4, ONGOING: 5, COMPLETED: 6, COMMISSIONED: 7, ARCHIVED: 8 } as const;
@@ -40,7 +41,12 @@ export function usePmMe() {
   const can = (perm: string) => !!q.data && (q.data.admin || q.data.permissions.includes(perm.startsWith("pm.") ? perm : `pm.${perm.replace(":", ".")}`));
   return { ...q, me: q.data, can };
 }
-export const useProjects = () => useQuery({ queryKey: ["pm", "projects"], queryFn: () => get<PmProject[]>("/monitoring/projects") });
+export const useProjects = () => {
+  const { pathname } = useLocation();
+  const monitoringOnly = pathname.startsWith("/monitoring") && pathname !== "/monitoring/admin/selection";
+  return useQuery({ queryKey: ["pm", "projects"], queryFn: () => get<PmProject[]>("/monitoring/projects"),
+    select: (projects) => monitoringOnly ? projects.filter(p => p.stage >= ST.ONGOING && p.monitorable) : projects });
+};
 export const useProject = (id?: string | null) =>
   useQuery({ queryKey: ["pm", "project", id], enabled: !!id, queryFn: () => get<PmProject>(`/monitoring/projects/${id}`) });
 export const useLookups = () =>

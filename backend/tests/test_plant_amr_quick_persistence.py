@@ -22,3 +22,21 @@ def test_plant_amr_quick_project_persists_all_fields(admin, db):
     loaded = admin.get("/api/v1/monitoring/projects/" + p.id).json()["data"]
     assert loaded["stageName"] == "Completed"
     assert loaded["completedOn"] == "2025-05-02"
+
+
+def test_plant_master_excludes_pre_execution_but_keeps_ongoing_and_completed(admin, db):
+    plant = post(admin, "/api/v1/organization-nodes", {"kind":"plant", "code":"QF", "name":"Filter Plant"})
+    dept = post(admin, "/api/v1/organization-nodes", {"kind":"department", "code":"QFD", "name":"Filter Dept", "parent_id":plant["id"]})
+    payload = {"plant_level": True, "name": "Plant master stage filter", "at_no": "FILTER-1",
+               "department_id": dept["id"], "start": "2025-01-01", "implementation_period": 12}
+    created = post(admin, "/api/v1/monitoring/projects/quick", payload)
+    project_id = created["id"]
+    pm = db.get(PmProject, project_id)
+    for stage, visible in ((4, False), (5, True), (6, True)):
+        pm.stage = stage
+        db.commit()
+        response = admin.get("/api/v1/monitoring/amr/plant")
+        assert response.status_code == 200, response.text
+        assert (project_id in [row["id"] for row in response.json()["data"]["rows"]]) is visible
+        assert project_id in [row["id"] for row in admin.get("/api/v1/monitoring/projects").json()["data"]]
+    assert db.get(Project, project_id) is not None

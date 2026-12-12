@@ -461,12 +461,12 @@ def save_billing(pid: str, body: BillingIn, request: Request, a: Access = Depend
 
 # ------------------------------------------------------------------ AMR masters
 def portfolio(db, a: Access, cat: str):
-    pairs = [(p, m) for p, m in pairs_for(db, a) if not m.dropped and m.stage < R.ARCHIVED]
+    pairs = [(p, m) for p, m in pairs_for(db, a) if not m.dropped and R.ONGOING <= m.stage < R.ARCHIVED]
     ctx = build_ctx(db, a, pairs)
     out = []
     for p, m in pairs:
         s = serialize(a, p, m, ctx)
-        if s["category"] == cat:
+        if s["category"] == cat and s["monitorable"]:
             out.append((p, m, s))
     return out
 
