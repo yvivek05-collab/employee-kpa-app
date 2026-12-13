@@ -141,3 +141,15 @@ def test_monitoring_edit_records_shared_completion_date(admin, db):
     master = db.get(Project, project["id"])
     assert master.actual_completion_date == date(2025, 4, 12)
     assert status(master, date(2025, 4, 12)) == "Completed"
+
+
+def test_monitoring_edit_plant_project_without_manager(admin, db):
+    path = "/api/v1/monitoring/projects"
+    project = post(admin, path + "/quick", {"name": "Plant project without manager", "cost": 10})
+    response = admin.put(path + "/" + project["id"], json={"name": project["name"], "cost": 10, "pm": None, "version": project["version"]})
+    assert response.status_code == 200, response.text
+    assert response.json()["data"]["pm"] is None
+    # A corporate project still requires a Project Manager.
+    saved = response.json()["data"]
+    response = admin.put(path + "/" + project["id"], json={"name": project["name"], "cost": 40, "pm": None, "version": saved["version"]})
+    assert response.status_code == 422

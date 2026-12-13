@@ -620,7 +620,8 @@ def create_project(body: ProjectIn, request: Request, a: Access = Depends(access
     performance.lock(db, a.user)
     st = settings_of(db, org)
     dept = department(db, org, body.department_id)
-    pm_id = manager(db, a, body.pm)
+    plant_level = R.category(body.cost, float(st.amr_threshold)) == "Plant Level AMR"
+    pm_id = manager(db, a, body.pm) if body.pm or not plant_level else None
     parent = check_parent(db, a, None, body.parent_id)
     status = db.scalar(select(ProjectStatus).where(ProjectStatus.organization_id == org, ProjectStatus.is_active.is_(True),
                                                    ProjectStatus.is_closed.is_(False)).order_by(ProjectStatus.code.desc()))
@@ -675,7 +676,6 @@ def update_project(pid: str, body: ProjectEditIn, request: Request, a: Access = 
         if body.department_id:
             dept = department(db, a.user.organization_id, body.department_id)
             p.department_id, p.plant_id = dept.id, dept.parent_id
-    p.manager_id = manager(db, a, body.pm, p.manager_id)
     pm.parent_id = check_parent(db, a, pid, body.parent_id)
     p.name = body.name.strip()
     if body.cost is not None:  # details not yet available stay as they are
@@ -688,6 +688,10 @@ def update_project(pid: str, body: ProjectEditIn, request: Request, a: Access = 
     p.description = body.description.strip() or None
     p.updated_by = a.user.id
     pm.route = body.route or pm.route
+    threshold = float(settings_of(db, a.user.organization_id).amr_threshold)
+    plant_level = project_amr_category(p, pm, approval_map(db, [pid]).get(pid, {}), threshold) == "Plant Level AMR"
+    if body.pm or p.manager_id or not plant_level:
+        p.manager_id = manager(db, a, body.pm, p.manager_id)
     if body.expected_finish:
         pm.expected_finish = body.expected_finish
     elif pm.expected_finish is None:

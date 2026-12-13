@@ -100,7 +100,7 @@ export function ProjectFields({ f, set, lk, parents, admin, threshold, project }
         {!project && <MenuItem value="">Auto (Corporate when cost exceeds ₹{threshold ?? 30} Cr)</MenuItem>}
         <MenuItem value="plant">Plant Level</MenuItem><MenuItem value="corporate">Corporate</MenuItem><MenuItem value="board">Board</MenuItem>
       </TextField>
-      <TextField select label="Project Manager" value={f.pm} onChange={set("pm")} disabled={!admin} helperText={admin ? "" : "You are the project manager of projects you register"}>
+      <TextField select label="Project Manager" value={f.pm} onChange={set("pm")} disabled={!admin} helperText={project?.category === "Plant Level AMR" ? "Optional for Plant Level AMR projects" : admin ? "" : "You are the project manager of projects you register"}>
         {(lk?.employees || []).map((e) => <MenuItem key={e.id} value={e.id}>{e.name} · {e.number}</MenuItem>)}
       </TextField>
       <TextField select className="full" label="Parent project (makes this a child / package project)" value={f.parent_id} onChange={set("parent_id")} SelectProps={{ displayEmpty: true }} InputLabelProps={{ shrink: true }}>
