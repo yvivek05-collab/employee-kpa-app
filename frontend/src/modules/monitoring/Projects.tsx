@@ -579,7 +579,7 @@ function SimpleDialog({ certificateProject, title, note, fields, initial, onClos
   );
 }
 
-type PlantRow = Fin & { id: string; code: string; name: string; stage: string; status: string; cost: number; costSource: string; start: string | null; finish: string | null; expectedFinish: string | null; scheme_no: string; executing_agency: string; remarks: string; lastMonth: string | null; lastMonthStatus: string | null; canEdit: boolean };
+type PlantRow = Fin & { id: string; code: string; name: string; stage: string; status: string; cost: number; costSource: string; start: string | null; finish: string | null; expectedFinish: string | null; at_no: string; scheme_no: string; rePlanned: boolean; executing_agency: string; remarks: string; lastMonth: string | null; lastMonthStatus: string | null; canEdit: boolean };
 
 /** Projects → Ongoing → Plant Level AMR Master */
 export function PlantAmrMaster() {
@@ -587,7 +587,7 @@ export function PlantAmrMaster() {
   const nav = useNavigate();
   const mutate = usePmMutate();
   const { msg, setMsg, run } = useRun();
-  const { data } = useQuery({ queryKey: ["pm", "amr-plant"], queryFn: () => get<{ fy: string; threshold: number; rows: PlantRow[] }>("/monitoring/amr/plant") });
+  const { data } = useQuery({ queryKey: ["pm", "amr-plant"], queryFn: () => get<{ fy: string; threshold: number; showRe: boolean; reEffectiveMonth: string | null; rows: PlantRow[] }>("/monitoring/amr/plant") });
   const [edit, setEdit] = useState<PlantRow | null>(null);
   if (!data) return <CircularProgress size={24} />;
   const hl = params.get("id");
@@ -598,26 +598,26 @@ export function PlantAmrMaster() {
       <div className="pm-grid g-4">
         <Kpi label="Plant Level AMR projects" value={data.rows.length} foot={`Report cost up to ₹${data.threshold} Cr`} />
         <Kpi label="Total cost" value={cr(data.rows.reduce((a, r) => a + r.cost, 0))} foot="Report cost" tone="accent" />
-        <Kpi label={`Actual FY ${data.fy}`} value={cr(data.rows.reduce((a, r) => a + r.actual, 0))} foot={`RE ${cr(data.rows.reduce((a, r) => a + r.re, 0))}`} tone="green" />
+        <Kpi label={`Actual FY ${data.fy}`} value={cr(data.rows.reduce((a, r) => a + r.actual, 0))} foot={data.showRe ? `RE ${cr(data.rows.filter(r => r.rePlanned).reduce((a, r) => a + r.re, 0))}` : undefined} tone="green" />
       </div>
       <Card title="Plant Level AMR master">
         <div className="pm-table-wrap"><table className="pm-table">
-          <thead><tr><th>Project</th><th>Scheme no.</th><th>Executing agency</th><th className="num">Cost</th><th className="num">RE {data.fy}</th><th className="num">Actual {data.fy}</th><th>Schedule</th><th>Last month</th><th>Status</th><th /></tr></thead>
+          <thead><tr><th>Project</th><th>A/T No.</th><th>Executing agency</th><th className="num">Cost</th><th className="num">BE {data.fy}</th>{data.showRe && <th className="num">RE {data.fy}</th>}<th className="num">Actual {data.fy}</th><th>Schedule</th><th>Last month</th><th>Status</th><th /></tr></thead>
           <tbody>{data.rows.map((r) => (
             <tr key={r.id} className={r.id === hl ? "selected" : ""}>
               <td><a onClick={() => nav(`/monitoring/details?id=${r.id}`)}><b>{r.name}</b></a><div className="pm-code">{r.code} · {r.stage}</div></td>
-              <td>{r.scheme_no || "—"}</td><td>{r.executing_agency || "—"}</td><td className="num">{num(r.cost)}</td><td className="num">{num(r.re)}</td><td className="num">{num(r.actual)}</td>
+              <td>{r.at_no || "—"}</td><td>{r.executing_agency || "—"}</td><td className="num">{num(r.cost)}</td><td className="num">{num(r.be)}</td>{data.showRe && <td className="num">{r.rePlanned ? num(r.re) : "—"}</td>}<td className="num">{num(r.actual)}</td>
               <td className="pm-small nowrap">{fmtDate(r.start)} → {fmtDate(r.finish)}<div className="pm-muted">exp. {fmtDate(r.expectedFinish)}</div></td>
               <td>{r.lastMonth || "—"}{r.lastMonthStatus && <div><StatusBadge s={r.lastMonthStatus} /></div>}</td>
               <td><StatusBadge s={r.status} /></td>
               <td className="actions">{r.canEdit && <Button size="small" onClick={() => setEdit(r)}>Edit</Button>}
-                <Button size="small" onClick={() => nav(`/monitoring/plant-scheme?id=${r.id}`)}>Scheme</Button></td>
+                <Button size="small" onClick={() => nav(`/monitoring/plant-scheme?id=${r.id}`)}>Update</Button></td>
             </tr>))}</tbody>
         </table>{!data.rows.length && <Empty>No Plant Level AMR projects</Empty>}</div>
       </Card>
       {edit && <SimpleDialog title="Plant Level AMR master" note={`${edit.code} · ${edit.name}`}
-        fields={[["scheme_no", "Scheme no."], ["executing_agency", "Executing agency"], ["remarks", "Remarks", "multiline", true]]}
-        initial={{ scheme_no: edit.scheme_no, executing_agency: edit.executing_agency, remarks: edit.remarks }}
+        fields={[["executing_agency", "Executing agency"], ["remarks", "Remarks", "multiline", true]]}
+        initial={{ executing_agency: edit.executing_agency, remarks: edit.remarks }}
         onClose={() => setEdit(null)} onSave={async (v) => { if (await run(() => mutate("put", `/amr/plant/${edit.id}`, v))) setEdit(null); }} />}
     </div>
   );

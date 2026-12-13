@@ -16,11 +16,16 @@ def test_plant_amr_quick_project_persists_all_fields(admin, db):
     assert (p.department_id,p.loa_date,p.contractor,p.start_date,p.planned_completion_date)==(dept["id"],date(2025,1,3),"Example Agency",date(2025,1,31),date(2025,3,31))
     assert (p.schedule_count,p.schedule_unit,m.po_no,m.expected_finish,p.actual_completion_date)==(2,"Month","AT-45",date(2025,5,1),date(2025,5,2))
     master = admin.get('/api/v1/monitoring/amr/plant').json()['data']['rows']
-    assert next(row for row in master if row['id'] == p.id)['executing_agency'] == 'Example Agency'
-    edited = admin.put('/api/v1/monitoring/amr/plant/' + p.id, json={'scheme_no':'', 'executing_agency':'Updated Agency', 'remarks':''})
+    plant_row = next(row for row in master if row['id'] == p.id)
+    assert plant_row['executing_agency'] == 'Example Agency'
+    assert plant_row['at_no'] == 'AT-45'
+    from app.models import PmPlantAmr
+    admin.put('/api/v1/monitoring/amr/plant/' + p.id, json={'scheme_no':'existing', 'executing_agency':'Example Agency', 'remarks':''})
+    edited = admin.put('/api/v1/monitoring/amr/plant/' + p.id, json={'executing_agency':'Updated Agency', 'remarks':''})
     assert edited.status_code == 200, edited.text
     db.expire_all()
     assert db.get(Project, p.id).contractor == 'Updated Agency'
+    assert db.get(PmPlantAmr, p.id).scheme_no == 'existing'
     assert next(row for row in edited.json()['data']['rows'] if row['id'] == p.id)['executing_agency'] == 'Updated Agency'
     duplicate_name = admin.post("/api/v1/monitoring/projects/quick", json={**payload, "name":"  PLANT AMR PERSISTENCE  ", "at_no":"OTHER"})
     assert duplicate_name.status_code == 409
@@ -47,3 +52,19 @@ def test_plant_master_excludes_pre_execution_but_keeps_ongoing_and_completed(adm
         assert (project_id in [row["id"] for row in response.json()["data"]["rows"]]) is visible
         assert project_id in [row["id"] for row in admin.get("/api/v1/monitoring/projects").json()["data"]]
     assert db.get(Project, project_id) is not None
+
+
+def test_plant_master_re_appears_only_after_capex_plan_is_effective(admin, db):
+    plant = post(admin, "/api/v1/organization-nodes", {"kind":"plant", "code":"REPL", "name":"RE Plant"})
+    dept = post(admin, "/api/v1/organization-nodes", {"kind":"department", "code":"REDP", "name":"RE Dept", "parent_id":plant["id"]})
+    created = post(admin, "/api/v1/monitoring/projects/quick", {"plant_level":True, "name":"RE plan project", "department_id":dept["id"], "start":"2025-01-01", "implementation_period":12})
+    before = admin.get('/api/v1/monitoring/amr/plant').json()['data']
+    assert before['showRe'] is False
+    payload = post(admin, '/api/v1/monitoring/capex/plans', {'fy':before['fy'], 'plan_type':'RE', 'copy_from':'projects'})
+    plan_id = payload['plan']['id']
+    assert admin.get('/api/v1/monitoring/amr/plant').json()['data']['showRe'] is False
+    assert admin.post(f'/api/v1/monitoring/capex/plans/{plan_id}/approve').status_code == 200
+    assert admin.post(f'/api/v1/monitoring/capex/plans/{plan_id}/effective').status_code == 200
+    after = admin.get('/api/v1/monitoring/amr/plant').json()['data']
+    assert after['showRe'] is True
+    assert next(r for r in after['rows'] if r['id'] == created['id'])['rePlanned'] is True

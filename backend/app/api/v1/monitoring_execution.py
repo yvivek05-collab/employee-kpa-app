@@ -3,7 +3,7 @@ Master, Plant Level AMR Master and Scheme. Follows the draft's routers/contracts
 routers/execution.py. BE / RE / Actual columns of the AMR masters come with the CAPEX stage."""
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import date, timedelta, timezone
 from decimal import Decimal, ROUND_HALF_UP
 from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -509,7 +509,7 @@ def corporate_master(a: Access = Depends(access), db=Depends(get_db, scope="func
                      "anticipated_cost": F(m.anticipated_cost) if m else None, "remarks": m.remarks if m else "",
                      "updated": f"{m.updated_by} · {m.updated_at:%d-%b-%Y %H:%M}" if m and m.updated_by else "",
                      **fin(db, p.id, R.fy_short(a.today)), "canEdit": a.can_on(p.id, "corporate_amr", "edit")})
-    return ok({"fy": R.fy_short(a.today), "threshold": float(settings_of(db, a.user.organization_id).amr_threshold), "rows": rows})
+    return ok({"fy": fy, "showRe": show_re, "reEffectiveMonth": effective_month, "threshold": float(settings_of(db, a.user.organization_id).amr_threshold), "rows": rows})
 
 
 @router.put("/amr/corporate/{pid}")
@@ -545,7 +545,7 @@ def save_corporate(pid: str, body: CorporateIn, request: Request, a: Access = De
 
 
 class PlantMasterIn(Input):
-    scheme_no: str = Field(default="", max_length=120)
+    scheme_no: str | None = Field(default=None, max_length=120)
     executing_agency: str = Field(default="", max_length=200)
     remarks: str = Field(default="", max_length=2000)
 
@@ -557,6 +557,19 @@ def last_month(db, pid):
 @router.get("/amr/plant")
 def plant_master(a: Access = Depends(access), db=Depends(get_db, scope="function")):
     a.need("plant_amr_master", "view")
+    from app.models import AuditLog, PmCapexPlan, PmCapexRow
+    fy = R.fy_short(a.today)
+    plan = db.scalar(select(PmCapexPlan).where(PmCapexPlan.organization_id == a.user.organization_id,
+        PmCapexPlan.fy == fy, PmCapexPlan.plan_type == "RE", PmCapexPlan.effective.is_(True)))
+    activation = db.scalar(select(AuditLog.created_at).where(AuditLog.organization_id == a.user.organization_id,
+        AuditLog.entity_type == "PmCapexPlan", AuditLog.entity_id == plan.id,
+        AuditLog.action == "monitoring.capex_plan_effective").order_by(AuditLog.created_at.desc()).limit(1)) if plan else None
+    # Audit timestamps are UTC; the effective month is the local Indian calendar month.
+    local_time = (activation.replace(tzinfo=timezone.utc) if activation and activation.tzinfo is None else activation)
+    effective_month = (local_time + timedelta(hours=5, minutes=30)).strftime("%Y-%m") if local_time else None
+    show_re = bool(effective_month and effective_month <= a.today.strftime("%Y-%m"))
+    re_projects = set(db.scalars(select(PmCapexRow.project_id).where(PmCapexRow.plan_id == plan.id,
+        PmCapexRow.project_id.is_not(None)))) if show_re else set()
     rows = []
     for p, pm, s in portfolio(db, a, "Plant Level AMR"):
         m = db.get(PmPlantAmr, p.id)
@@ -564,13 +577,13 @@ def plant_master(a: Access = Depends(access), db=Depends(get_db, scope="function
         rows.append({"id": p.id, "code": s["code"], "name": p.name, "dept": s["dept"], "stage": s["stageName"],
                      "status": s["status"], "delayDays": s["delayDays"], "cost": s["effectiveCost"], "costSource": s["costSource"],
                      "start": s["start"], "finish": s["finish"], "expectedFinish": s["expectedFinish"], "progress": s["progress"],
-                     "scheme_no": m.scheme_no if m else "",
+                     "scheme_no": m.scheme_no if m else "", "at_no": pm.po_no or pm.linked_at_no or "",
                      "executing_agency": (m.executing_agency if m and m.executing_agency else p.contractor or agency_from_contract(db, p.id)),
-                     "remarks": m.remarks if m else "",
+                     "remarks": m.remarks if m else "", "rePlanned": p.id in re_projects,
                      "lastMonth": R.month_label(last.month) if last else None,
                      "lastMonthStatus": R.month_status(p.start_date, p.planned_completion_date, pm.completed_on, last.month, last.expected_finish, a.today) if last else None,
                      **fin(db, p.id, R.fy_short(a.today)), "canEdit": a.can_on(p.id, "plant_amr_master", "edit")})
-    return ok({"fy": R.fy_short(a.today), "threshold": float(settings_of(db, a.user.organization_id).amr_threshold), "rows": rows})
+    return ok({"fy": fy, "showRe": show_re, "reEffectiveMonth": effective_month, "threshold": float(settings_of(db, a.user.organization_id).amr_threshold), "rows": rows})
 
 
 @router.put("/amr/plant/{pid}")
@@ -581,7 +594,9 @@ def save_plant_master(pid: str, body: PlantMasterIn, request: Request, a: Access
         raise HTTPException(422, "Executing agency must be at most 160 characters")
     m = db.get(PmPlantAmr, pid) or PmPlantAmr(project_id=pid)
     db.add(m)
-    m.scheme_no, m.executing_agency, m.remarks, m.updated_by = body.scheme_no.strip(), body.executing_agency.strip(), body.remarks.strip(), a.name
+    if body.scheme_no is not None:
+        m.scheme_no = body.scheme_no.strip()
+    m.executing_agency, m.remarks, m.updated_by = body.executing_agency.strip(), body.remarks.strip(), a.name
     p.contractor = body.executing_agency.strip() or None
     db.flush()
     record(db, request, a.user, "monitoring.plant_amr_saved", p, new=body.model_dump())
