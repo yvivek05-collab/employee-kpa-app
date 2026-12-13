@@ -257,12 +257,13 @@ def state(db, org, project_ids=None) -> dict:
             manager = current_manager(db, p)
             link = by_pair.get((pid, k.id))
             item = {"kpa": k, "project": p, "pm": m, "manager": manager, "link": link, "role": roles[k.id]}
+            requires_manager = pid not in plant_projects or (k.pm_scope == "selected" and pid in selected.get(k.id, set()))
             if link is None:
-                if manager is None and pid not in plant_projects:
+                if manager is None and requires_manager:
                     out["missing_pm"].append(item)
                 elif manager is not None and roles[k.id] is not None:
                     out["create"].append(item)
-            elif manager is None and pid in plant_projects:
+            elif manager is None and not requires_manager:
                 continue
             elif manager is None or link.employee_id != manager.id:
                 out["reassign"].append(item)
@@ -370,6 +371,19 @@ def end_link(db, request, actor, link: ProjectKpaLink, last_day: date, why: str)
     _audit(db, request, actor, "project_kpa.ended", link, {"effective_to": last_day.isoformat(), "reason": why}, {"status": "Active"})
 
 
+def exception_message(s: dict) -> str | None:
+    """Describe current exceptions, rather than stale saved project names."""
+    parts = []
+    if s["missing_pm"]:
+        names = sorted({i["project"].name for i in s["missing_pm"]})
+        parts.append(f"{len(names)} project(s) without a Project Manager: " + ", ".join(names[:5]) + ("…" if len(names) > 5 else ""))
+    if s["reassign"]:
+        parts.append(f"{len(s['reassign'])} project KPA(s) have no Project Manager any more (removed in Project Monitoring)")
+    if s["end"]:
+        parts.append(f"{len(s['end'])} project KPA assignment(s) are out of scope")
+    return "; ".join(parts) + ". Open Target Management → Project KPAs." if parts else None
+
+
 def sync(db, request, actor, project_ids=None, notify_admins=True) -> dict:
     """Create the missing automatic assignments (idempotent). Reassignments wait for an administrator."""
     s = state(db, actor.organization_id, project_ids)
@@ -408,16 +422,8 @@ def sync(db, request, actor, project_ids=None, notify_admins=True) -> dict:
     stray = retire_stray_lines(db, request, actor, ended_plans)
     if notify_admins and (s["missing_pm"] or s["reassign"] or s["end"]):
         from app.services.tenancy import notify
-        parts = []
-        if s["missing_pm"]:
-            names = sorted({i["project"].name for i in s["missing_pm"]})
-            parts.append(f"{len(names)} project(s) without a Project Manager: " + ", ".join(names[:5]) + ("…" if len(names) > 5 else ""))
-        if s["reassign"]:
-            parts.append(f"{len(s['reassign'])} project KPA(s) have no Project Manager any more (removed in Project Monitoring)")
-        if s["end"]:
-            parts.append(f"{len(s['end'])} project KPA assignment(s) are out of scope")
         notify(db, actor.organization_id, "company_admin", "project_kpa_exceptions", "Project KPA assignments need attention",
-               "; ".join(parts) + ". Open Target Management → Project KPAs.")
+               exception_message(s))
     return {"created": created, "moved": moved, "missing_pm": len(s["missing_pm"]), "reassign": len(s["reassign"]), "end": len(s["end"]),
             "no_role": len(s["no_role"]), "ended_out_of_scope": ended, **stray}
 

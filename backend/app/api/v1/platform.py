@@ -223,7 +223,24 @@ def company_notifications(user=Depends(current_user), db=Depends(get_db, scope="
     rows = db.scalars(select(Notification).where(Notification.audience == "company_admin", Notification.organization_id == user.organization_id,
                                                  ~Notification.kind.startswith("upload_"))  # upload notices (2026-11-21) are no longer shown
                       .order_by(Notification.created_at.desc()).limit(100))
-    return ok([{"id": n.id, "kind": n.kind, "title": n.title, "message": n.message, "created_at": n.created_at, "read_at": n.read_at} for n in rows])
+    # Old aggregate KPA notices may mention projects that no longer require a manager.
+    # Keep stored notifications intact and show one message based on current assignments.
+    from app.services import project_kpa
+    current_message = None
+    checked_kpa = False
+    notices = []
+    for n in rows:
+        message = n.message
+        if n.kind == "project_kpa_exceptions":
+            if checked_kpa:
+                continue
+            checked_kpa = True
+            current_message = project_kpa.exception_message(project_kpa.state(db, user.organization_id))
+            if not current_message:
+                continue
+            message = current_message
+        notices.append({"id": n.id, "kind": n.kind, "title": n.title, "message": message, "created_at": n.created_at, "read_at": n.read_at})
+    return ok(notices)
 
 
 # ---- Company Admin accounts (managed only by the platform Super Admin) ----

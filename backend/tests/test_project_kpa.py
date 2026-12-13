@@ -56,6 +56,28 @@ def test_plant_level_project_does_not_raise_missing_manager_alert(admin, db):
     assert not any(p['id'] == orphan.id for p in alerts['missing_pm'])
 
 
+
+def test_old_kpa_notices_follow_current_scope_without_deleting_history(admin, db):
+    from app.services.tenancy import notify
+    people, _, (_, _, orphan), kpa = _setup(admin, db)
+    orphan.project_value = 10000000
+    db.commit()
+    _make_pm_kpa(admin, kpa)
+    notify(db, people[0].organization_id, "company_admin", "project_kpa_exceptions",
+           "Project KPA assignments need attention", "Old warning: Project without manager")
+    db.commit()
+    notices = admin.get('/api/v1/notifications').json()['data']
+    assert not any(n['kind'] == 'project_kpa_exceptions' for n in notices)
+    from app.models.project_kpa import KpaPmProject
+    db.refresh(kpa)
+    kpa.pm_scope = 'selected'
+    db.add(KpaPmProject(organization_id=people[0].organization_id, kpa_id=kpa.id, project_id=orphan.id, is_active=True))
+    db.commit()
+    notices = admin.get('/api/v1/notifications').json()['data']
+    relevant = [n for n in notices if n['kind'] == 'project_kpa_exceptions']
+    assert len(relevant) == 1
+    assert 'Project without manager' in relevant[0]['message']
+
 def _make_pm_kpa(admin, kpa):
     r = admin.post('/api/v1/performance/library/edit', json={'id': kpa.id, 'version': kpa.version, 'KPA_NAME': kpa.name, 'Role': 'Employee',
                                                              'project_wise': True, 'assign_to_pm': True, 'pm_scope': 'ongoing'})
