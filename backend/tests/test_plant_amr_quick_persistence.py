@@ -68,3 +68,23 @@ def test_plant_master_re_appears_only_after_capex_plan_is_effective(admin, db):
     after = admin.get('/api/v1/monitoring/amr/plant').json()['data']
     assert after['showRe'] is True
     assert next(r for r in after['rows'] if r['id'] == created['id'])['rePlanned'] is True
+
+
+def test_plant_project_details_edit_updates_master_and_rejects_duplicate_at(admin, db):
+    path = "/api/v1/monitoring/projects"
+    plant = post(admin, "/api/v1/organization-nodes", {"kind":"plant", "code":"EDITPL", "name":"Edit Plant"})
+    dept = post(admin, "/api/v1/organization-nodes", {"kind":"department", "code":"EDITDP", "name":"Edit Dept", "parent_id":plant["id"]})
+    base = {"plant_level":True, "department_id":dept["id"], "start":"2025-01-01", "implementation_period":12}
+    first = post(admin, path + "/quick", {**base, "name":"First edit project", "at_no":"EDIT-1"})
+    second = post(admin, path + "/quick", {**base, "name":"Second edit project", "at_no":"EDIT-2"})
+    admin.put('/api/v1/monitoring/amr/plant/' + first['id'], json={'scheme_no':'preserve', 'executing_agency':'Old', 'remarks':'keep'})
+    first = admin.get(path + "/" + first["id"]).json()["data"]
+    data = {"name":first["name"], "version":first["version"], "at_no":"EDIT-NEW", "at_date":"2025-02-01", "executing_agency":"New Agency", "implementation_period":18, "implementation_unit":"Month"}
+    response = admin.put(path + '/' + first['id'], json=data)
+    assert response.status_code == 200, response.text
+    result = response.json()['data']
+    assert (result['atNo'], result['executingAgency'], result['implementationPeriod']) == ('EDIT-NEW', 'New Agency', 18)
+    row = next(r for r in admin.get('/api/v1/monitoring/amr/plant').json()['data']['rows'] if r['id'] == first['id'])
+    assert (row['at_no'], row['executing_agency'], row['scheme_no'], row['remarks']) == ('EDIT-NEW', 'New Agency', 'preserve', 'keep')
+    duplicate = admin.put(path + '/' + first['id'], json={**data, 'version':result['version'], 'at_no':'EDIT-2'})
+    assert duplicate.status_code == 409

@@ -37,6 +37,7 @@ export function ProjectFormDialog({ project, open, onClose, onSaved }: { project
   const { data: projects = [] } = useProjects();
   const mutate = usePmMutate();
   const [completionDate, setCompletionDate] = useState("");
+  const [plant, setPlant] = useState({ at_no: "", at_date: "", executing_agency: "", implementation_period: "", implementation_unit: "" });
   const blank = { name: "", department_id: "", cost: "", start: "", finish: "", pm: "", route: "", expected_finish: "", parent_id: "", description: "", delay_reason: "" };
   const [f, setF] = useState(blank);
   const [error, setError] = useState(""), [busy, setBusy] = useState(false);
@@ -44,6 +45,7 @@ export function ProjectFormDialog({ project, open, onClose, onSaved }: { project
     if (!open) return;
     setError("");
     setCompletionDate(project?.completedOn || "");
+    setPlant({ at_no: project?.atNo || "", at_date: project?.loaDate || "", executing_agency: project?.executingAgency || "", implementation_period: project?.implementationPeriod?.toString() || "", implementation_unit: project?.implementationUnit || "" });
     setF(project ? {
       name: project.name, department_id: project.departmentId || "", cost: String(project.cost || ""), start: project.start || "", finish: project.finish || "",
       pm: project.pm || "", route: project.route, expected_finish: project.expectedFinish || project.finish || "", parent_id: project.parentId || "",
@@ -56,7 +58,7 @@ export function ProjectFormDialog({ project, open, onClose, onSaved }: { project
     setBusy(true); setError("");
     try {
       // Empty department / cost / dates stay "to follow" when editing (Admin-added Ongoing projects).
-      const body = { ...f, ...(project?.canRecordCompletion && completionDate ? {actual_completion_date: completionDate} : {}), cost: f.cost ? Number(f.cost) : null, department_id: f.department_id || null, start: f.start || null, finish: f.finish || null, pm: f.pm || null, route: f.route || null, expected_finish: f.expected_finish || null,
+      const body = { ...f, ...(project?.category === "Plant Level AMR" ? { ...plant, at_date: plant.at_date || null, implementation_period: plant.implementation_period ? Number(plant.implementation_period) : null, implementation_unit: plant.implementation_unit || null } : {}), ...(project?.canRecordCompletion && completionDate ? {actual_completion_date: completionDate} : {}), cost: f.cost ? Number(f.cost) : null, department_id: f.department_id || null, start: f.start || null, finish: f.finish || null, pm: f.pm || null, route: f.route || null, expected_finish: f.expected_finish || null,
         parent_id: f.parent_id || null, ...(project ? { version: project.version } : {}) };
       const r = project ? await mutate("put", `/projects/${project.id}`, body) : await mutate("post", "/projects", body);
       onSaved?.(r.data); onClose();
@@ -69,6 +71,13 @@ export function ProjectFormDialog({ project, open, onClose, onSaved }: { project
         {!project && <Alert severity="info" sx={{ mb: 2 }}>A unique Project ID is generated on save; the project starts at the Registration stage and is added to the company Project List.</Alert>}
         {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
         <ProjectFields f={f} set={set} lk={lk} parents={parents} admin={!!me?.admin} threshold={me?.settings.amr_threshold} project={project} />
+        {project?.category === "Plant Level AMR" && <div className="pm-form-grid" style={{marginTop: 12}}>
+          <TextField label="A/T No." value={plant.at_no} onChange={e => setPlant({...plant, at_no:e.target.value})} />
+          <TextField type="date" label="A/T date" value={plant.at_date} onChange={e => setPlant({...plant, at_date:e.target.value})} InputLabelProps={{shrink:true}} />
+          <TextField label="Executing agency" value={plant.executing_agency} onChange={e => setPlant({...plant, executing_agency:e.target.value})} inputProps={{maxLength:160}} />
+          <TextField type="number" label="Implementation period" value={plant.implementation_period} onChange={e => setPlant({...plant, implementation_period:e.target.value})} inputProps={{min:1,max:1200,step:1}} />
+          <TextField select label="Period unit" value={plant.implementation_unit} onChange={e => setPlant({...plant, implementation_unit:e.target.value})}><MenuItem value="">—</MenuItem><MenuItem value="Month">Months</MenuItem><MenuItem value="Week">Weeks</MenuItem></TextField>
+        </div>}
         {project && project.stage >= ST.ONGOING && <TextField fullWidth sx={{mt: 1.5}} type="date" label="Actual completion date"
           value={completionDate} disabled={!project.canRecordCompletion} onChange={e => setCompletionDate(e.target.value)}
           InputLabelProps={{shrink:true}} inputProps={{min:f.start || undefined,max:me?.today}}

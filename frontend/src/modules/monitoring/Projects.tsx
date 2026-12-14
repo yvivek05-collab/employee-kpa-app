@@ -6,8 +6,8 @@ import { Alert, Button, CircularProgress, Dialog, DialogActions, DialogContent, 
 import { ArrowLeft } from "lucide-react";
 import { api, errorMessage, get } from "../../api/client";
 import { download } from "../../api/download";
-import { Card, CatBadge, Empty, FyBadge, Kpi, Pill, Progress, StageBadge, StatusBadge } from "./components";
-import { ST, cr, fmtDate, num, pct, usePmMe, usePmMutate, useProjects, type PmProject } from "./pm";
+import { Card, CatBadge, Empty, FyBadge, Kpi, Pill, Progress, ProjectFormDialog, StageBadge, StatusBadge } from "./components";
+import { ST, cr, fmtDate, num, pct, usePmMe, usePmMutate, useProject, useProjects, type PmProject } from "./pm";
 import { QuickProjectDialog } from "./AdminExtras";
 
 const page = (title: string, description: string, eyebrow = "Projects") => ({ "data-page-eyebrow": eyebrow, "data-page-title": title, "data-page-description": description });
@@ -588,7 +588,8 @@ export function PlantAmrMaster() {
   const mutate = usePmMutate();
   const { msg, setMsg, run } = useRun();
   const { data } = useQuery({ queryKey: ["pm", "amr-plant"], queryFn: () => get<{ fy: string; threshold: number; showRe: boolean; reEffectiveMonth: string | null; rows: PlantRow[] }>("/monitoring/amr/plant") });
-  const [edit, setEdit] = useState<PlantRow | null>(null);
+  const [editId, setEditId] = useState<string | null>(null);
+  const { data: editProject, isLoading: editLoading, error: editError } = useProject(editId);
   if (!data) return <CircularProgress size={24} />;
   const hl = params.get("id");
   return (
@@ -610,15 +611,14 @@ export function PlantAmrMaster() {
               <td className="pm-small nowrap">{fmtDate(r.start)} → {fmtDate(r.finish)}<div className="pm-muted">exp. {fmtDate(r.expectedFinish)}</div></td>
               <td>{r.lastMonth || "—"}{r.lastMonthStatus && <div><StatusBadge s={r.lastMonthStatus} /></div>}</td>
               <td><StatusBadge s={r.status} /></td>
-              <td className="actions">{r.canEdit && <Button size="small" onClick={() => setEdit(r)}>Edit</Button>}
+              <td className="actions">{r.canEdit && <Button size="small" onClick={() => setEditId(r.id)}>Edit</Button>}
                 <Button size="small" onClick={() => nav(`/monitoring/plant-scheme?id=${r.id}`)}>Update</Button></td>
             </tr>))}</tbody>
         </table>{!data.rows.length && <Empty>No Plant Level AMR projects</Empty>}</div>
       </Card>
-      {edit && <SimpleDialog title="Plant Level AMR master" note={`${edit.code} · ${edit.name}`}
-        fields={[["executing_agency", "Executing agency"], ["remarks", "Remarks", "multiline", true]]}
-        initial={{ executing_agency: edit.executing_agency, remarks: edit.remarks }}
-        onClose={() => setEdit(null)} onSave={async (v) => { if (await run(() => mutate("put", `/amr/plant/${edit.id}`, v))) setEdit(null); }} />}
+      {editId && editLoading && <CircularProgress size={24} />}
+      {editId && (editError || (editProject && !editProject.canEdit)) && <Alert severity="error" onClose={() => setEditId(null)}>{editError ? errorMessage(editError) : "You do not have permission to edit project details."}</Alert>}
+      {editId && editProject?.canEdit && <ProjectFormDialog project={editProject} open onClose={() => setEditId(null)} />}
     </div>
   );
 }

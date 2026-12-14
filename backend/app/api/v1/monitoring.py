@@ -276,7 +276,7 @@ def gross_cost_cr(p: Project, values: dict) -> tuple[float, str]:
 
 def project_amr_category(p: Project, pm: PmProject, values: dict, threshold: float) -> str:
     if p.contract_type in ("COM", "BOM"):
-        return "Corporate AMR" if pm.route in ("corporate", "board") else "Plant Level AMR"
+        return "Corporate AMR" if (pm.route if pm else R.default_route(gross_cost_cr(p, values)[0], threshold)) in ("corporate", "board") else "Plant Level AMR"
     return R.category(gross_cost_cr(p, values)[0], threshold)
 
 
@@ -365,6 +365,8 @@ def serialize(a: Access, p: Project, pm: PmProject, ctx) -> dict:
         "id": p.id, "code": pm.business_no, "name": p.name,
         "prNo": pm.pr_no, "poNo": pm.po_no, "displayNo": display_no(p, pm), "contractSigned": contract_signed(p),
         "stage2Date": iso(gate["stage2_date"]), "stage2Cost": gate["stage2_cost"], "loaDate": iso(p.loa_date),
+        "atNo": pm.po_no or pm.linked_at_no or "", "executingAgency": p.contractor or "",
+        "implementationPeriod": p.schedule_count, "implementationUnit": p.schedule_unit,
         "effectiveDate": iso(p.start_date), "monitorable": not dropped and not missing_gate, "monitorMissing": missing_gate,
         "grossCost": round(eff, 4), "monitorSelected": bool(pm.monitor_selected), "selectedBy": pm.selected_by, "selectedAt": iso(pm.selected_at),
         "needsSelection": eff < threshold,
@@ -652,6 +654,19 @@ def create_project(body: ProjectIn, request: Request, a: Access = Depends(access
 
 class ProjectEditIn(ProjectIn):
     actual_completion_date: date | None = None
+    at_no: str | None = Field(default=None, max_length=60)
+    at_date: date | None = None
+    executing_agency: str | None = Field(default=None, max_length=160)
+    implementation_period: int | None = Field(default=None, ge=1, le=1200)
+    implementation_unit: str | None = None
+
+    @field_validator("implementation_unit")
+    @classmethod
+    def valid_implementation_unit(cls, value):
+        if value and value not in ("Month", "Week"):
+            raise ValueError("Implementation unit must be Month or Week")
+        return value
+
 
 
 def record_completion_date(db, a, p, pm, completed):
@@ -690,6 +705,41 @@ def update_project(pid: str, body: ProjectEditIn, request: Request, a: Access = 
     pm.route = body.route or pm.route
     threshold = float(settings_of(db, a.user.organization_id).amr_threshold)
     plant_level = project_amr_category(p, pm, approval_map(db, [pid]).get(pid, {}), threshold) == "Plant Level AMR"
+    plant_fields = {"at_no", "at_date", "executing_agency", "implementation_period", "implementation_unit"} & body.model_fields_set
+    if plant_fields and not plant_level:
+        raise HTTPException(422, "These fields are available for Plant Level AMR projects")
+    if plant_level:
+        duplicate_name = db.scalar(select(Project.id).where(Project.organization_id == a.user.organization_id,
+            Project.is_active.is_(True), Project.id != pid, func.lower(func.trim(Project.name)) == p.name.lower()).limit(1))
+        if duplicate_name:
+            raise HTTPException(409, "A project with this name already exists.")
+    if plant_fields:
+        if "at_no" in plant_fields:
+            at_no = (body.at_no or "").strip()
+            if at_no:
+                from app.models import MmAtRecord
+                duplicate_po = db.scalar(select(PmProject.project_id).join(Project, Project.id == PmProject.project_id).where(
+                    PmProject.organization_id == a.user.organization_id, Project.is_active.is_(True), Project.id != pid,
+                    func.lower(func.trim(PmProject.po_no)) == at_no.lower()).limit(1))
+                duplicate_at = db.scalar(select(MmAtRecord.id).join(Project, Project.id == MmAtRecord.project_id).where(
+                    MmAtRecord.organization_id == a.user.organization_id, Project.is_active.is_(True), Project.id != pid,
+                    func.lower(func.trim(MmAtRecord.at_no)) == at_no.lower()).limit(1))
+                if duplicate_po or duplicate_at:
+                    raise HTTPException(409, "A project with this A/T number already exists.")
+            pm.po_no = at_no or None
+        if "at_date" in plant_fields:
+            p.loa_date = body.at_date
+        if "executing_agency" in plant_fields:
+            from app.models import PmPlantAmr
+            agency = (body.executing_agency or "").strip()
+            p.contractor = agency or None
+            plant_master = db.get(PmPlantAmr, pid)
+            if plant_master:
+                plant_master.executing_agency = agency
+        if "implementation_period" in plant_fields:
+            p.schedule_count = body.implementation_period
+        if "implementation_unit" in plant_fields:
+            p.schedule_unit = body.implementation_unit
     if body.pm or p.manager_id or not plant_level:
         p.manager_id = manager(db, a, body.pm, p.manager_id)
     if body.expected_finish:

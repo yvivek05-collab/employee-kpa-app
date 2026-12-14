@@ -16,7 +16,7 @@ export type PmProject = {
   id: string; code: string; name: string; dept: string;
   /** PR No. / PO No. (Project MM); displayNo = Indent / PR through Stage-II, then PO / A/T. */
   prNo: string | null; poNo: string | null; displayNo: string; contractSigned: boolean;
-  stage2Date: string | null; stage2Cost: number | null; loaDate: string | null; effectiveDate: string | null;
+  stage2Date: string | null; stage2Cost: number | null; loaDate: string | null; atNo: string; executingAgency: string; implementationPeriod: number | null; implementationUnit: string | null; effectiveDate: string | null;
   /** Released to Project Monitoring: Stage-II date + cost, LOA date and contract effective date saved. */
   monitorable: boolean; monitorMissing: string[];
   grossCost: number; monitorSelected: boolean; selectedBy: string | null; selectedAt: string | null; needsSelection: boolean;
