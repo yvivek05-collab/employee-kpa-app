@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Auto-deploy for pkn-server: every 5 minutes (kpa-autodeploy.timer) fetch the GitHub repository.
+# Auto-deploy for pkn-server: every minute (kpa-autodeploy.timer) fetch the GitHub repository.
 # When the branch has a new commit: build the frontend, assemble the same package that
 # scripts/build_ubuntu_package.ps1 makes, and run deploy/ubuntu/install.sh (which backs up the
 # database first and applies migrations). A commit that fails to build or install is not retried

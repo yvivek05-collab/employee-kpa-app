@@ -230,22 +230,36 @@ function FittedSlide({ children, isProject, duration }: { children: ReactNode; i
   return <div className="tv-fit-frame" ref={frame}><div className={isProject ? "tv-fit-content tv-project-content" : "tv-fit-content"} ref={content}>{children}</div></div>;
 }
 
+const TV_RESUME_KEY = "corridor-tv-deployment-resume";
+function readTvResume(): {selected: string[]; index: number} | null {
+  try {
+    const saved = sessionStorage.getItem(TV_RESUME_KEY);
+    sessionStorage.removeItem(TV_RESUME_KEY);
+    if (!saved) return null;
+    const value = JSON.parse(saved);
+    return Array.isArray(value.selected) && value.selected.every((v: unknown) => typeof v === "string") && Number.isInteger(value.index) && value.index >= 0 ? value : null;
+  } catch { return null; }
+}
+
 export function CorridorTv() {
-  const [playing, setPlaying] = useState(false);
-  const [index, setIndex] = useState(0);
+  const [resume] = useState(readTvResume);
+  const [playing, setPlaying] = useState(!!resume);
+  const [index, setIndex] = useState(resume?.index ?? 0);
   const [draft, setDraft] = useState<DisplayPage[] | null>(null);
   const [previous, setPrevious] = useState<DisplayPage[]>([]);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const query = useQuery({ queryKey: ["pm", "corridor-tv"], queryFn: () => get<DisplayPage[]>(endpoint),
-    refetchInterval: playing ? 300000 : false, refetchIntervalInBackground: true });
+    refetchInterval: playing ? 60000 : false, refetchIntervalInBackground: true });
   const saved = query.data ?? [];
   const progress = useQuery({ queryKey: ["display-unit", "progress"], enabled: query.isSuccess,
-    queryFn: () => get<ProgressData>("/monitoring/display-unit/progress"),
-    refetchInterval: playing ? 300000 : false, refetchIntervalInBackground: true });
+    queryFn: async () => ({...await get<ProgressData>("/monitoring/display-unit/progress"), serverReceivedAt: performance.now()}),
+    refetchInterval: playing ? 60000 : false, refetchIntervalInBackground: true });
   const projects = progress.data?.projects.filter(project => project.activities.length) ?? [];
-  const [selected, setSelected] = useState<Set<string>>(() => new Set());
+  const [selected, setSelected] = useState<Set<string>>(() => new Set(resume?.selected ?? []));
 
+  const resumeState = useRef({selected, index});
+  resumeState.current = {selected, index};
   const [greeting, setGreeting] = useState<{key:string; page:DisplayPage} | null>(null);
   const projectSlides: Slide[] = projects.map(project => ({
     key: `project:${project.id}`, label: project.name, project,
@@ -274,6 +288,7 @@ export function CorridorTv() {
     setMessage("");
   };
   const stop = () => {
+    try { sessionStorage.removeItem(TV_RESUME_KEY); } catch { /* storage unavailable */ }
     setPlaying(false);
     if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
   };
@@ -301,6 +316,27 @@ export function CorridorTv() {
     const nextSlide = window.setTimeout(() => setIndex(i => i + 1), duration);
     return () => window.clearTimeout(nextSlide);
   }, [playing, index, slideKey, duration, project]);
+  useEffect(() => {
+    if (!playing) return;
+    let cancelled = false;
+    const checkDeployment = async () => {
+      try {
+        const response = await fetch(window.location.href, {cache:"no-store", credentials:"same-origin"});
+        if (!response.ok || !response.headers.get("content-type")?.includes("text/html")) return;
+        const html = new DOMParser().parseFromString(await response.text(), "text/html");
+        const asset = (doc: Document) => doc.querySelector<HTMLScriptElement>('script[type="module"][src]')?.getAttribute("src");
+        const current = asset(document), next = asset(html);
+        if (!cancelled && current && next && current !== next) {
+          try { sessionStorage.setItem(TV_RESUME_KEY, JSON.stringify({selected:[...resumeState.current.selected], index:resumeState.current.index})); }
+          catch { return; }
+          window.location.reload();
+        }
+      } catch { /* The current display stays available during a network or deployment interruption. */ }
+    };
+    const timer = window.setInterval(checkDeployment, 60000);
+    void checkDeployment();
+    return () => { cancelled = true; window.clearInterval(timer); };
+  }, [playing]);
   if (query.isLoading) return <CircularProgress />;
   if (query.isError && !draft) return <Alert severity="error">{errorMessage(query.error)}</Alert>;
   return <div className="pm-page" data-page-eyebrow="Home" data-page-title="Display Unit">

@@ -29,3 +29,7 @@
 .tvr-activities>div{grid-template-columns:minmax(0,1.7fr) minmax(2.5em,1fr) auto auto}
 .tvr-activities .tvr-activity-label{min-width:0;overflow:visible;white-space:normal;align-items:flex-start}
 .tvr-activities .tvr-activity-name{display:block;min-width:0;overflow:visible;white-space:normal;overflow-wrap:anywhere;line-height:1.2}
+
+/* Keep the entire activity counter together, including its smaller denominator. */
+.tvr-active>b{display:inline-flex;align-items:baseline;white-space:nowrap;flex:0 0 auto}
+.tvr-active>b small{display:inline;white-space:nowrap;flex:0 0 auto}

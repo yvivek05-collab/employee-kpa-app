@@ -4,7 +4,7 @@
 #                                              (add it in GitHub: repo > Settings > Deploy keys, no write access)
 #   bash setup.sh enable git@github.com:OWNER/REPO.git [branch]
 #                                           -> clones, installs Node 22 for the frontend build and starts the
-#                                              5-minute timer. The commit already running is marked deployed.
+#                                              one-minute timer. The commit already running is marked deployed.
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BASE=/var/lib/kpa-autodeploy
@@ -46,7 +46,7 @@ enable)
   install -m 644 "$HERE/kpa-autodeploy.timer" /etc/systemd/system/kpa-autodeploy.timer
   systemctl daemon-reload
   systemctl enable --now kpa-autodeploy.timer
-  echo "Auto-deploy is on: checks $URL ($BRANCH) every 5 minutes. Log: /var/log/kpa-autodeploy.log"
+  echo "Auto-deploy is on: checks $URL ($BRANCH) every minute. Log: /var/log/kpa-autodeploy.log"
   systemctl list-timers kpa-autodeploy.timer --no-pager
   ;;
 *)

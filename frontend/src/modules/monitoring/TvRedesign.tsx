@@ -28,7 +28,11 @@ export function TvRedesign({project, data, onComplete}: {project: Project; data:
   const activitySeconds = data.tvActivitySeconds && data.tvActivitySeconds >= 1 && data.tvActivitySeconds <= 300 ? data.tvActivitySeconds : 5;
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(false);
-  const [now, setNow] = useState(Date.now());
+  const currentTime = () => {
+    const server = Date.parse(data.serverTime || "");
+    return Number.isFinite(server) && data.serverReceivedAt != null ? server + Math.max(0, performance.now() - data.serverReceivedAt) : Date.now();
+  };
+  const [now, setNow] = useState(currentTime);
   const list = useRef<HTMLDivElement>(null);
   useEffect(() => { setIndex(0); setPaused(false); }, [project.id]);
   const onCompleteRef = useRef(onComplete);
@@ -41,7 +45,7 @@ export function TvRedesign({project, data, onComplete}: {project: Project; data:
     }, activitySeconds * 1000);
     return () => window.clearTimeout(timer);
   }, [index, paused, project.id, project.activities.length, activitySeconds]);
-  useEffect(() => { const timer = window.setInterval(() => setNow(Date.now()), 1000); return () => window.clearInterval(timer); }, []);
+  useEffect(() => { setNow(currentTime()); const timer = window.setInterval(() => setNow(currentTime()), 1000); return () => window.clearInterval(timer); }, [data.serverTime, data.serverReceivedAt]);
   useEffect(() => { const area = list.current; const selected = area?.querySelector<HTMLElement>('[aria-current="true"]'); if (area && selected && (selected.offsetTop < area.scrollTop || selected.offsetTop + selected.offsetHeight > area.scrollTop + area.clientHeight)) area.scrollTo({top:selected.offsetTop, behavior:"smooth"}); }, [index]);
   const activity = project.activities[index];
   const SelectedActivityIcon = activity ? activityIcon(activity.group, activity.name) : Package;

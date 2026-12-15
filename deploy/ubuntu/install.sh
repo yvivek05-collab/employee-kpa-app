@@ -335,6 +335,19 @@ if [[ $READY -ne 1 ]]; then
   exit 1
 fi
 
+# Refresh an already configured auto-deployer from the checkout after a successful installation.
+# Rename the script atomically because the previous version may currently be running.
+AUTO_REPO=/var/lib/kpa-autodeploy/repo/deploy/autodeploy
+if [[ -d /opt/kpa-autodeploy && -f /etc/systemd/system/kpa-autodeploy.timer && -f "$AUTO_REPO/kpa-autodeploy.timer" && -f "$AUTO_REPO/kpa-autodeploy.sh" ]]; then
+  install -m 755 "$AUTO_REPO/kpa-autodeploy.sh" /opt/kpa-autodeploy/kpa-autodeploy.sh.new
+  mv -f /opt/kpa-autodeploy/kpa-autodeploy.sh.new /opt/kpa-autodeploy/kpa-autodeploy.sh
+  if ! cmp -s "$AUTO_REPO/kpa-autodeploy.timer" /etc/systemd/system/kpa-autodeploy.timer; then
+    install -m 644 "$AUTO_REPO/kpa-autodeploy.timer" /etc/systemd/system/kpa-autodeploy.timer
+    systemctl daemon-reload
+    systemctl restart kpa-autodeploy.timer
+  fi
+fi
+
 echo
 echo "Integrated Project Management & Performance is running."
 echo "Open from any PC on the LAN:"

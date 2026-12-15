@@ -17,6 +17,8 @@ def test_tv_activity_duration_is_saved_and_validated(admin):
     settings["tv_activity_seconds"] = 12
     assert admin.put(path, json=settings).status_code == 200
     assert admin.get(path).json()["data"]["tv_activity_seconds"] == 12
-    assert admin.get("/api/v1/monitoring/display-unit/progress").json()["data"]["tvActivitySeconds"] == 12
+    progress = admin.get("/api/v1/monitoring/display-unit/progress").json()["data"]
+    assert progress["tvActivitySeconds"] == 12
+    assert progress["serverTime"].endswith("+00:00")
     settings["tv_activity_seconds"] = 0
     assert admin.put(path, json=settings).status_code == 422

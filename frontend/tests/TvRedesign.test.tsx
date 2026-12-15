@@ -18,9 +18,11 @@ describe("display unit activity controls", () => {
       monthPlan:1, monthActual:0, fyPlan:1, fyActual:0, cumulativePlan:1, cumulativeActual:0, daily:[], monthly:[] };
     const project = { id:"p", name:"Project", scheduledFinish:null, expectedFinish:null, planned:0, actual:0,
       manpowerDaily:{}, manpowerToday:null, activities:[activity, {...activity,id:"b",name:"Piling"}] } as ProgressData["projects"][number];
-    const data = { fy:"2026-27", reportMonth:"Dec-26", months:[], projects:[project], portfolio:[], groups:[] } as ProgressData;
+    vi.setSystemTime(new Date("2026-09-19T12:00:00Z"));
+    const data = { serverTime:"2026-12-15T12:00:00Z", serverReceivedAt:performance.now(), fy:"2026-27", reportMonth:"Dec-26", months:[], projects:[project], portfolio:[], groups:[] } as ProgressData;
     const complete = vi.fn();
     render(<TvRedesign project={project} data={data} onComplete={complete}/>);
+    expect(screen.getByText(/REPORT · 15 Dec 2026/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", {name:"Pause activity rotation"}));
     act(() => vi.advanceTimersByTime(9000));
     expect(complete).not.toHaveBeenCalled();

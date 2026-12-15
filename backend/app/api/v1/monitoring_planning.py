@@ -881,4 +881,5 @@ def _progress_summary(fy, a, db):
                           "actual": round(sum(ac) / len(ac), 2) if ac and len(ac) == len(with_plan) else None})
     return ok({"fy": fy, "projects": rows, "groups": groups, "portfolio": portfolio, "months": months,
                "reportMonth": months[reporting_month] if reporting_month is not None else None,
-               "tvActivitySeconds": int(settings_of(db, a.user.organization_id).tv_activity_seconds or 5)})
+               "tvActivitySeconds": int(settings_of(db, a.user.organization_id).tv_activity_seconds or 5),
+               "serverTime": datetime.now(timezone.utc).isoformat()})
