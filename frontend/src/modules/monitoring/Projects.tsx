@@ -80,6 +80,7 @@ export function OngoingProjects() {
   const [projectSearch, setProjectSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [fyStatusFilter, setFyStatusFilter] = useState("");
+  const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
   const cache = useQueryClient();
   const { data: projects = [], isLoading, isError } = useProjects();
   const { data: plantSettings } = useQuery({ queryKey: ["pm", "settings"], queryFn: () => get<{plant_contracts_enabled: boolean; plant_dpr_enabled: boolean; plant_scurve_enabled: boolean}>("/monitoring/settings") });
@@ -95,11 +96,11 @@ export function OngoingProjects() {
   const list = categoryProjects.filter(p => p.name.toLocaleLowerCase().includes(projectSearch.trim().toLocaleLowerCase())
     && (!statusFilter || p.status === statusFilter) && (!fyStatusFilter || p.fyClass?.label === fyStatusFilter));
   const groups = [
-    { label: "Completed projects", items: list.filter(p => p.stage >= ST.COMPLETED) },
     { label: "Ongoing · On Time", items: list.filter(p => p.stage === ST.ONGOING && p.status === "On Time") },
     { label: "Ongoing · Delay < 1 Yr.", items: list.filter(p => p.stage === ST.ONGOING && p.status === "Delay < 1 Yr.") },
     { label: "Ongoing · Delay > 1 Yr.", items: list.filter(p => p.stage === ST.ONGOING && p.status === "Delay > 1 Yr.") },
     { label: "Ongoing · Other statuses", items: list.filter(p => p.stage === ST.ONGOING && !["On Time", "Delay < 1 Yr.", "Delay > 1 Yr."].includes(p.status)) },
+    { label: "Completed projects", items: list.filter(p => p.stage >= ST.COMPLETED) },
   ].filter(group => group.items.length > 0);
   const serials = new Map(groups.flatMap(group => group.items).map((p, i) => [p.id, i + 1]));
   const sel = list.find((p) => p.id === params.get("id")) || null;
@@ -181,8 +182,8 @@ export function OngoingProjects() {
                 <th><TextField select fullWidth size="small" value={statusFilter} onChange={e => setStatusFilter(e.target.value)} SelectProps={{displayEmpty:true, inputProps:{"aria-label":"Filter by status"}}} sx={{minWidth:140}}><MenuItem value="">All statuses</MenuItem>{statuses.map(s => <MenuItem key={s} value={s}>{s}</MenuItem>)}</TextField></th>
                 <th><TextField select fullWidth size="small" value={fyStatusFilter} onChange={e => setFyStatusFilter(e.target.value)} SelectProps={{displayEmpty:true, inputProps:{"aria-label":"Filter by FY status"}}} sx={{minWidth:160}}><MenuItem value="">All FY statuses</MenuItem>{fyStatuses.map(s => <MenuItem key={s} value={s}>{s}</MenuItem>)}</TextField></th>{me?.admin && <th></th>}</tr></thead>
             <tbody>{groups.map(group => <Fragment key={group.label}>
-              <tr><th colSpan={me?.admin ? 7 : 6} scope="rowgroup" style={{background:"#eaf2fa", color:"#123b66"}}>{group.label} ({group.items.length})</th></tr>
-              {group.items.map((p) => (
+              <tr><th colSpan={me?.admin ? 7 : 6} scope="rowgroup" style={{background:"#eaf2fa", color:"#123b66"}}><button type="button" aria-expanded={!collapsedGroups[group.label]} onClick={() => setCollapsedGroups(current => ({...current, [group.label]: !current[group.label]}))} style={{background:"none", border:0, color:"inherit", cursor:"pointer", font:"inherit", fontWeight:600, textAlign:"left", padding:0}}><span aria-hidden="true">{collapsedGroups[group.label] ? "▶" : "▼"}</span> {group.label} ({group.items.length})</button></th></tr>
+              {!collapsedGroups[group.label] && group.items.map((p) => (
               <tr key={p.id} className={`click ${sel?.id === p.id ? "selected" : ""}`} aria-selected={sel?.id === p.id} onClick={() => select(p)}
                 onDoubleClick={() => tab === "corporate" && can("contracts:view") && nav(`/monitoring/contract?id=${p.id}`)}>
                 <td>{serials.get(p.id)}</td><td><b>{p.name}</b><div className="pm-code">{p.code} · {p.pmName}</div>
