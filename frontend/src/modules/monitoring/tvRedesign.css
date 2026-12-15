@@ -33,3 +33,21 @@
 /* Keep the entire activity counter together, including its smaller denominator. */
 .tvr-active>b{display:inline-flex;align-items:baseline;white-space:nowrap;flex:0 0 auto}
 .tvr-active>b small{display:inline;white-space:nowrap;flex:0 0 auto}
+
+/* Let the TV activity header and cards size to their content without overlap. */
+.tvr-root{font-size:clamp(11px,1.12vw,21px)}
+.tvr-main{gap:1vh}
+.tvr-active{flex:0 0 auto;min-height:0;gap:.65vw;padding:.65vh .7vw 1.2vh}
+.tvr-active>div:not(.tvr-slide-controls):not(.tvr-slide-track){flex:1 1 0;min-width:0}
+.tvr-active strong{font-size:clamp(12px,1.25vw,23px);line-height:1.15;overflow-wrap:anywhere}
+.tvr-active span{font-size:.66em;line-height:1.2;overflow-wrap:anywhere}
+.tvr-active>b{font-size:1.45em}
+.tvr-selected-icon{width:2.1em;height:2.1em}
+.tvr-dots{max-width:8vw;overflow:hidden}
+.tvr-cards{flex:0 0 auto;grid-template-columns:repeat(3,minmax(0,1fr));gap:.8vw}
+.tvr-card{min-width:0;gap:.45vh;padding:.7vh .65vw}
+.tvr-card strong{white-space:normal;overflow-wrap:anywhere;line-height:1.1;font-size:clamp(12px,1.25vw,24px)}
+.tvr-card small,.tvr-card span{overflow-wrap:anywhere;line-height:1.2}
+.tvr-summary{gap:.8vw}
+.tvr-summary article{overflow-wrap:anywhere;min-width:0}
+.tvr-summary b{font-size:1.6em;line-height:1.1}
