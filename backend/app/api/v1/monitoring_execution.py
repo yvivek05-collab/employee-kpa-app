@@ -486,6 +486,9 @@ def agency_from_contract(db, pid) -> str:
 
 
 class CorporateIn(Input):
+    contract_type: Literal["EPC", "BOO", "COM", "BOM"] | None = None
+    base_cost: float | None = Field(default=None, ge=0, lt=1000000)
+    net_itc: float | None = Field(default=None, ge=0, lt=1000000)
     actual_completion_date: date | None = None
     executing_agency: str = Field(default="", max_length=200)
     sanction_letter_no: str = Field(default="", max_length=120)
@@ -520,6 +523,8 @@ def corporate_master(a: Access = Depends(access), db=Depends(get_db, scope="func
                      "status": s["status"], "delayDays": s["delayDays"], "cost": s["effectiveCost"], "costSource": s["costSource"],
                      "finish": s["finish"], "expectedFinish": s["expectedFinish"],
                      "actual_completion_date": iso(p.actual_completion_date or pm.completed_on),
+                     "contract_type": p.contract_type, "base_cost": float(p.base_value / Decimal("10000000")) if p.base_value is not None else None,
+                     "net_itc": float(p.input_tax / Decimal("10000000")) if p.input_tax is not None else None,
                      "executing_agency": p.contractor or (m.executing_agency if m and m.executing_agency else agencies.get(p.id, "")),
                      "sanction_letter_no": m.sanction_letter_no if m else "", "sanction_date": iso(m.sanction_date) if m else None,
                      "anticipated_cost": F(m.anticipated_cost) if m else None, "remarks": m.remarks if m else "",
@@ -536,6 +541,19 @@ def save_corporate(pid: str, body: CorporateIn, request: Request, a: Access = De
     a.need_on(pid, "corporate_amr", "edit")
     if not corporate_for_certificate(db, p, pm):
         raise HTTPException(422, "Select a Corporate AMR project")
+    if "contract_type" in body.model_fields_set:
+        if body.contract_type == "EPC":
+            if (body.base_cost is None) != (body.net_itc is None):
+                raise HTTPException(422, "Enter both Basic Cost and ITC for EPC, or leave both unchanged")
+            if body.base_cost is not None:
+                p.base_value = (Decimal(str(body.base_cost)) * Decimal("10000000")).quantize(Decimal("0.01"))
+                p.input_tax = (Decimal(str(body.net_itc)) * Decimal("10000000")).quantize(Decimal("0.01"))
+                p.project_value = p.base_value + p.input_tax
+            elif p.project_value is None:
+                raise HTTPException(422, "Enter Basic Cost and ITC for EPC")
+        if body.contract_type in ("BOO", "COM", "BOM") and pm.route not in ("corporate", "board"):
+            pm.route = "corporate"
+        p.contract_type = body.contract_type
     completed = body.actual_completion_date
     if completed and completed != (p.actual_completion_date or pm.completed_on):
         record_completion_date(db, a, p, pm, completed)

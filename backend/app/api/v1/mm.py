@@ -1044,7 +1044,7 @@ def save_project_stage_values(pid: str, body: StageValuesIn, request: Request, a
 
 class ApprovalDataIn(Input):
     """Only the fields sent are changed (the Stage-II values may also come from the stage table)."""
-    contract_type: Literal["EPC", "COM", "BOM"] | None = None
+    contract_type: Literal["EPC", "COM", "BOM", "BOO"] | None = None
     amr_category: Literal["Plant Level AMR", "Corporate AMR"] | None = None
     pr_no: str | None = Field(default=None, max_length=60)
     po_no: str | None = Field(default=None, max_length=60)
@@ -1104,8 +1104,8 @@ def save_project_approval(pid: str, body: ApprovalDataIn, request: Request, a: M
         raise HTTPException(422, "Enter both Base cost and Net of ITC (0 if none)")
     if new["contract_type"] == "EPC" and (new["base_cost"] is None or new["net_itc"] is None) and ("contract_type" in changes or (not a.admin and "effective_date" in changes and new["effective_date"])):
         raise HTTPException(422, "EPC projects require both Base cost and Net of ITC (enter 0 if none)")
-    if "amr_category" in changes and new["contract_type"] not in ("COM", "BOM"):
-        raise HTTPException(422, "Select the AMR category for COM or BOM projects")
+    if "amr_category" in changes and new["contract_type"] not in ("COM", "BOM", "BOO"):
+        raise HTTPException(422, "Select the AMR category for COM, BOM or BOO projects")
     # Saved details are changed by Admin only; authorised MM users fill in what is still empty.
     locked = [k for k in changes if k != "amr_category" and old[k] not in (None, "") and not a.admin]
     if locked:
@@ -1155,7 +1155,7 @@ def save_project_approval(pid: str, body: ApprovalDataIn, request: Request, a: M
         check_reference(db, a.org, pid, new["po_no"], procurement=True)
     pm.pr_no, pm.po_no = new["pr_no"], new["po_no"]
     p.contract_type = new["contract_type"]
-    if p.contract_type in ("COM", "BOM") and "amr_category" in changes:
+    if p.contract_type in ("COM", "BOM", "BOO") and "amr_category" in changes:
         pm.route = "corporate" if new["amr_category"] == "Corporate AMR" else "plant"
     if "base_cost" in changes or "net_itc" in changes:
         # Same fields as Project Master (Base Value, Input Tax Credit); gross cost = their sum.
@@ -1177,7 +1177,7 @@ def save_project_approval(pid: str, body: ApprovalDataIn, request: Request, a: M
     # 30 Cr or more → Corporate AMR, monitored at once; below 30 Cr → Plant Level AMR, monitored when Admin selects it.
     threshold = float(settings_of(db, a.org).amr_threshold)
     gross = gross_cost_cr(p, values)[0]
-    if p.contract_type not in ("COM", "BOM") and ("base_cost" in changes or "net_itc" in changes or "effective_date" in changes or "contract_type" in changes):
+    if p.contract_type not in ("COM", "BOM", "BOO") and ("base_cost" in changes or "net_itc" in changes or "effective_date" in changes or "contract_type" in changes):
         pm.route = R.default_route(gross, threshold)
     missing_now = monitor_missing(db, p, pm, values)
     released = not missing_now

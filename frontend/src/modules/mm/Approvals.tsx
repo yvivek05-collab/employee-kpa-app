@@ -12,7 +12,7 @@ type Row = {
   stage: string; stage2_date: string | null; stage2_cost: number | null; loa_date: string | null; effective_date: string | null; finish: string | null;
   schedule_count: number | null; schedule_unit: "Month" | "Week" | null; missing: string[]; released: boolean; can_edit: boolean; admin: boolean; version: number;
   admin_released: boolean; released_by: string | null; release_note: string | null;
-  contract_type: "EPC" | "COM" | "BOM" | null; base_cost: number | null; net_itc: number | null; gross_cost: number; gross_source: string; threshold: number; amr: string; monitor_selected: boolean;
+  contract_type: "EPC" | "COM" | "BOM" | "BOO" | null; base_cost: number | null; net_itc: number | null; gross_cost: number; gross_source: string; threshold: number; amr: string; monitor_selected: boolean;
   documents: Record<"loa" | "effective", Doc[]>;
   // Only on the single-project read (dialog): the stage-wise approval processes.
   approvalStages?: ApprovalStage[]; id?: string; stageNo?: number; route?: string; routeName?: string;
@@ -67,7 +67,7 @@ export function ProjectApprovals() {
         <input hidden type="file" onChange={(e) => { const f = e.target.files?.[0]; if (f) void upload(kind, f); e.target.value = ""; }} /></Button>}
     </div>);
   const locked = (key: keyof Row) => !!edit && !edit.admin && edit[key] !== null && edit[key] !== "";
-  const costsDisabled = form?.contract_type === "COM" || form?.contract_type === "BOM";
+  const costsDisabled = form?.contract_type === "COM" || form?.contract_type === "BOM" || form?.contract_type === "BOO";
   const save = async () => {
     if (!edit || !form) return;
     if (!edit.admin && form.loa_date && form.loa_date !== (edit.loa_date || "") && !docs.loa.length) { setFormError("Upload the LOA document before saving the LOA date"); return; }
@@ -155,7 +155,7 @@ export function ProjectApprovals() {
           {edit && !edit.released && !costsDisabled && <Alert severity="info" sx={{ mb: 1 }}>Saving the contract effective date makes the project Ongoing. With a gross cost of {threshold} Cr or more (Corporate AMR) it shows in Project Monitoring at once; below {threshold} Cr (Plant Level AMR) once Admin selects it in Project Monitoring → Admin Panel → Plant Level AMR Selection.</Alert>}
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 16 }}>
             <TextField size="small" select label="Project type" value={form?.contract_type || ""} disabled={!!edit?.contract_type && !edit?.admin} onChange={e => setForm(f => f && ({ ...f, contract_type: e.target.value }))}>
-              <MenuItem value="">Not set</MenuItem><MenuItem value="EPC">EPC</MenuItem><MenuItem value="COM">COM</MenuItem><MenuItem value="BOM">BOM</MenuItem>
+              <MenuItem value="">Not set</MenuItem><MenuItem value="EPC">EPC</MenuItem><MenuItem value="COM">COM</MenuItem><MenuItem value="BOM">BOM</MenuItem><MenuItem value="BOO">BOO</MenuItem>
             </TextField>
             {costsDisabled ? <TextField size="small" select label="AMR category" value={form?.amr_category || "Plant Level AMR"} onChange={e => setForm(f => f && ({ ...f, amr_category: e.target.value }))}>
               <MenuItem value="Plant Level AMR">Plant Level AMR</MenuItem><MenuItem value="Corporate AMR">Corporate AMR</MenuItem>

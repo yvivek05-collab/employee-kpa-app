@@ -524,7 +524,7 @@ function Billing({ pid }: { pid: string }) {
 
 // ------------------------------------------------------------------ AMR masters and scheme
 type Fin = { be: number; re: number; actual: number; cumActual: number };
-type CorpRow = Fin & { actual_completion_date: string | null; id: string; code: string; name: string; dept: string; stage: string; status: string; delayDays: number; cost: number; costSource: string; executing_agency: string; sanction_letter_no: string; sanction_date: string | null; anticipated_cost: number | null; remarks: string; canEdit: boolean };
+type CorpRow = Fin & { contract_type: string | null; base_cost: number | null; net_itc: number | null; actual_completion_date: string | null; id: string; code: string; name: string; dept: string; stage: string; status: string; delayDays: number; cost: number; costSource: string; executing_agency: string; sanction_letter_no: string; sanction_date: string | null; anticipated_cost: number | null; remarks: string; canEdit: boolean };
 
 /** Projects → Ongoing → Corporate AMR Master */
 export function CorporateAmrMaster() {
@@ -566,11 +566,11 @@ export function CorporateAmrMaster() {
       </Card>
       {edit && <SimpleDialog title="Corporate AMR master" note={`${edit.code} · ${edit.name}. Executing agency and contractor name are the same business field and are kept in step with Contract Details.`}
         certificateProject={edit.id}
-        fields={[["actual_completion_date", "Actual completion date", "date"], ["executing_agency", "Executing agency / contractor", "text", true], ["sanction_letter_no", "Sanction letter no."], ["sanction_date", "Sanction date", "date"],
+        fields={[["contract_type", "Contract type", "contract_type"], ["base_cost", "Basic Cost (₹ Cr)", "epc_cost"], ["net_itc", "ITC (₹ Cr)", "epc_cost"], ["actual_completion_date", "Actual completion date", "date"], ["executing_agency", "Executing agency / contractor", "text", true], ["sanction_letter_no", "Sanction letter no."], ["sanction_date", "Sanction date", "date"],
           ["anticipated_cost", "Anticipated cost (₹ Cr)", "number"], ["remarks", "Remarks", "multiline", true]]}
-        initial={{ actual_completion_date: edit.actual_completion_date || "", executing_agency: edit.executing_agency, sanction_letter_no: edit.sanction_letter_no, sanction_date: edit.sanction_date || "", anticipated_cost: edit.anticipated_cost != null ? String(edit.anticipated_cost) : "", remarks: edit.remarks }}
+        initial={{ contract_type: edit.contract_type || "", base_cost: edit.base_cost == null ? "" : String(edit.base_cost), net_itc: edit.net_itc == null ? "" : String(edit.net_itc), actual_completion_date: edit.actual_completion_date || "", executing_agency: edit.executing_agency, sanction_letter_no: edit.sanction_letter_no, sanction_date: edit.sanction_date || "", anticipated_cost: edit.anticipated_cost != null ? String(edit.anticipated_cost) : "", remarks: edit.remarks }}
         onClose={() => setEdit(null)}
-        onSave={async (v) => { if (await run(() => mutate("put", `/amr/corporate/${edit.id}`, { ...v, actual_completion_date: v.actual_completion_date || null, sanction_date: v.sanction_date || null, anticipated_cost: v.anticipated_cost === "" ? null : Number(v.anticipated_cost) }))) setEdit(null); }} />}
+        onSave={async (v) => { if (await run(() => mutate("put", `/amr/corporate/${edit.id}`, { ...v, contract_type: v.contract_type || null, base_cost: v.contract_type === "EPC" && v.base_cost !== "" ? Number(v.base_cost) : null, net_itc: v.contract_type === "EPC" && v.net_itc !== "" ? Number(v.net_itc) : null, actual_completion_date: v.actual_completion_date || null, sanction_date: v.sanction_date || null, anticipated_cost: v.anticipated_cost === "" ? null : Number(v.anticipated_cost) }))) setEdit(null); }} />}
     </div>
   );
 }
@@ -585,9 +585,10 @@ function SimpleDialog({ certificateProject, title, note, fields, initial, onClos
       <DialogContent>
         {note && <p className="pm-muted pm-small">{note}</p>}
         <div className="pm-form-grid">{fields.map(([k, label, type = "text", full]) => (
+          type === "contract_type" ? <TextField key={k} select label={label} value={v[k]} onChange={e => setV({...v, [k]:e.target.value})} helperText={v[k] === "BOO" || v[k] === "COM" ? "Basic Cost and ITC are not applicable" : undefined}><MenuItem value="">Not set</MenuItem><MenuItem value="EPC">EPC</MenuItem><MenuItem value="BOO">BOO</MenuItem><MenuItem value="COM">COM</MenuItem>{v[k] === "BOM" && <MenuItem value="BOM">BOM (existing)</MenuItem>}</TextField> : type === "epc_cost" && v.contract_type !== "EPC" ? null :
           <TextField key={k} className={full ? "full" : ""} label={label} value={v[k]} onChange={(e) => setV({ ...v, [k]: e.target.value })}
-            type={type === "multiline" ? "text" : type} multiline={type === "multiline"} minRows={type === "multiline" ? 2 : undefined}
-            InputLabelProps={type === "date" ? { shrink: true } : undefined} />))}</div>
+            type={type === "multiline" ? "text" : type === "epc_cost" ? "number" : type} multiline={type === "multiline"} minRows={type === "multiline" ? 2 : undefined}
+            inputProps={type === "epc_cost" ? {min:0, step:"0.01"} : undefined} InputLabelProps={type === "date" ? { shrink: true } : undefined} />))}</div>
         {certificateProject && <CompletionCertificate pid={certificateProject} />}
       </DialogContent>
       <DialogActions><Button onClick={onClose}>Cancel</Button><Button variant="contained" onClick={() => onSave(v)}>Save</Button></DialogActions>

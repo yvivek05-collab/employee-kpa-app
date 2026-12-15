@@ -18,11 +18,11 @@ from app.services.foundation import version_check
 from app.repositories.foundation import serialize
 
 router=APIRouter(prefix='/performance/project-contracts',tags=['Project Master'])
-CONTRACT_TYPES={'EPC':'Engineering, Procurement & Construction','BOM':'Build, Operate & Maintain','COM':'Construct, Operate & Maintain'}
+CONTRACT_TYPES={'EPC':'Engineering, Procurement & Construction','BOM':'Build, Operate & Maintain','BOO':'Build, Own & Operate','COM':'Construct, Operate & Maintain'}
 CAPEX_REQUIRED={'EPC'}
 class ContractInput(Input):
     name:str=Field(min_length=2,max_length=160)
-    contract_type:Literal['EPC','BOM','COM']
+    contract_type:Literal['EPC','BOM','COM','BOO']
     contractor:str|None=Field(default=None,max_length=160)
     category:Literal['Capital','Revenue']
     lifecycle_status:Literal['Formulation','Tendering','Ongoing']|None=None

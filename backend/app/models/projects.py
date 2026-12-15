@@ -63,11 +63,11 @@ class Project(ScopedMaster, Base):
         # EPC / BOM contracts need CAPEX (gross cost); COM does not. Projects created
         # before contract types existed keep NULL until they are next edited.
         CheckConstraint(
-            "contract_type IS NULL OR contract_type IN ('EPC','BOM','COM')",
+            "contract_type IS NULL OR contract_type IN ('EPC','BOM','COM','BOO')",
             name="ck_projects_contract_type",
         ),
         CheckConstraint(
-            "contract_type IS NULL OR contract_type IN ('COM','BOM') OR project_value IS NOT NULL",
+            "contract_type IS NULL OR contract_type IN ('COM','BOM','BOO') OR project_value IS NOT NULL",
             name="ck_projects_capex_required",
         ),
     )

@@ -275,7 +275,7 @@ def gross_cost_cr(p: Project, values: dict) -> tuple[float, str]:
 
 
 def project_amr_category(p: Project, pm: PmProject, values: dict, threshold: float) -> str:
-    if p.contract_type in ("COM", "BOM"):
+    if p.contract_type in ("COM", "BOM", "BOO"):
         return "Corporate AMR" if (pm.route if pm else R.default_route(gross_cost_cr(p, values)[0], threshold)) in ("corporate", "board") else "Plant Level AMR"
     return R.category(gross_cost_cr(p, values)[0], threshold)
 

@@ -8,11 +8,12 @@ import { api, get, errorMessage } from '../../api/client';
 import { allRows } from './KpaData';
 import type { RecordRow } from '../../types';
 type Phase = 'Formulation' | 'Tendering' | 'Ongoing';
-type ContractType=''|'EPC'|'BOM'|'COM';
+type ContractType=''|'EPC'|'BOM'|'COM'|'BOO';
 // Contract types: EPC requires CAPEX; COM and BOM do not.
 const CONTRACT_TYPES:{value:Exclude<ContractType,''>;label:string;capex:boolean}[]=[
  {value:'EPC',label:'Engineering, Procurement & Construction',capex:true},
  {value:'BOM',label:'Build, Operate & Maintain',capex:false},
+ {value:'BOO',label:'Build, Own & Operate',capex:false},
  {value:'COM',label:'Construct, Operate & Maintain',capex:false},
 ];
 const capexRequired=(type:string|undefined)=>CONTRACT_TYPES.some(t=>t.value===type&&t.capex);
@@ -31,16 +32,16 @@ export function ProjectMaster(){
   return {...f,[key]:value};
  });
  // CAPEX is mandatory for EPC and optional for COM and BOM.
- const mustCapex=capexRequired(form?.contract_type);const showCapex=mustCapex||form?.lifecycle_status!=='Tendering';
+ const mustCapex=capexRequired(form?.contract_type);const showCapex=(form?.contract_type !== 'BOO' && form?.contract_type !== 'COM') && (mustCapex||form?.lifecycle_status!=='Tendering');
  const duration=Number(form?.schedule_count);const finish=form?.start_date&&Number.isInteger(duration)&&duration>0?dayjs(form.start_date).add(duration,form.schedule_unit==='Week'?'week':'month').format('YYYY-MM-DD'):'';
  const today=form?.as_of||dayjs().format('YYYY-MM-DD');
  const base=cents(form?.base_value||''),tax=cents(form?.input_tax||'');const total=base!==null&&tax!==null?base+tax:null;const gross=total===null?'':`${total/100n}.${String(total%100n).padStart(2,'0')}`;
  const activeEmployees=(employees.data||[]).filter(employee=>['Active','Transferred'].includes(String(employee.status)));
  const departmentEmployees=activeEmployees.filter(employee=>employee.department_id===form?.department_id);
  async function save(){if(!form)return;
-  if(!form.contract_type){setError('Select the Contract Type (EPC, BOM or COM).');return;}
+  if(!form.contract_type){setError('Select the Contract Type (EPC, BOO, BOM or COM).');return;}
   if(capexRequired(form.contract_type)&&(form.base_value===''||form.input_tax==='')){setError(`CAPEX is mandatory for ${form.contract_type} contracts: enter Base Value and Input Tax Credit (enter 0 if there is no input tax credit).`);return;}
-  setBusy(true);setError('');try{const {id,as_of,...data}=form;void as_of;const payload={...data,spoc_id:form.spoc_id||null,plant_id:form.plant_id||null,contractor:form.lifecycle_status==='Ongoing'?form.contractor||null:null,loa_date:form.lifecycle_status==='Ongoing'?form.loa_date||null:null,start_date:form.lifecycle_status==='Ongoing'?form.start_date||null:null,schedule_count:form.lifecycle_status==='Ongoing'?Number(form.schedule_count)||null:null,schedule_unit:form.lifecycle_status==='Ongoing'?form.schedule_unit:null,eot_finish_date:form.lifecycle_status==='Ongoing'?form.eot_finish_date||null:null,actual_completion_date:form.lifecycle_status==='Ongoing'?form.actual_completion_date||null:null,base_value:showCapex?form.base_value||null:null,input_tax:showCapex?form.input_tax||null:null};if(id)await api.put('/performance/project-contracts/'+id,payload);else await api.post('/performance/project-contracts',payload);await cache.invalidateQueries();setForm(null);setNotice('Project saved.');}catch(e){setError(errorMessage(e));}finally{setBusy(false);}}
+  setBusy(true);setError('');try{const {id,as_of,...data}=form;void as_of;const payload={...data,spoc_id:form.spoc_id||null,plant_id:form.plant_id||null,contractor:form.lifecycle_status==='Ongoing'?form.contractor||null:null,loa_date:form.lifecycle_status==='Ongoing'?form.loa_date||null:null,start_date:form.lifecycle_status==='Ongoing'?form.start_date||null:null,schedule_count:form.lifecycle_status==='Ongoing'?Number(form.schedule_count)||null:null,schedule_unit:form.lifecycle_status==='Ongoing'?form.schedule_unit:null,eot_finish_date:form.lifecycle_status==='Ongoing'?form.eot_finish_date||null:null,actual_completion_date:form.lifecycle_status==='Ongoing'?form.actual_completion_date||null:null,base_value:(showCapex||form.contract_type==='BOO'||form.contract_type==='COM')?form.base_value||null:null,input_tax:(showCapex||form.contract_type==='BOO'||form.contract_type==='COM')?form.input_tax||null:null};if(id)await api.put('/performance/project-contracts/'+id,payload);else await api.post('/performance/project-contracts',payload);await cache.invalidateQueries();setForm(null);setNotice('Project saved.');}catch(e){setError(errorMessage(e));}finally{setBusy(false);}}
  function edit(row:RecordRow){const f=blank();for(const k of Object.keys(f) as (keyof Form)[])Object.assign(f,{[k]:String(row[k]??f[k])});setForm({...f,id:row.id,version:Number(row.version),lifecycle_status:row.lifecycle_status as Phase||((row.start_date?'Ongoing':'Formulation') as Phase),base_value:String(row.base_value??row.project_value??''),input_tax:String(row.input_tax??'0'),as_of:String(row.as_of||''),actual_completion_date:String(row.actual_completion_date||'')});setError('');}
  const projects=(query.data||[]).filter(row=>row.amr_category==='Corporate AMR');
  const categoryOf=(row:RecordRow)=>String(row.category||row.project_type||'');
@@ -66,7 +67,7 @@ export function ProjectMaster(){
  {error&&<Alert severity="error">{error}</Alert>}{(nodes.error||employees.error)&&<Alert severity="error">{errorMessage(nodes.error||employees.error)}</Alert>}
  <div className="form-grid project-master-form" style={{paddingTop:12}}>
   <TextField required label="Name of Project" value={form?.name||''} onChange={e=>set('name',e.target.value)}/>
-  <TextField required select label="Contract Type" value={form?.contract_type||''} onChange={e=>set('contract_type',e.target.value)} error={!!error&&!form?.contract_type} helperText={form?.contract_type?(capexRequired(form.contract_type)?'CAPEX required':'CAPEX not required'):(form?.id?'Existing project: choose its contract type to save':'EPC needs CAPEX; COM and BOM do not')}><MenuItem value="" disabled>Select contract type</MenuItem>{CONTRACT_TYPES.map(t=><MenuItem key={t.value} value={t.value}>{t.value} · {t.label}</MenuItem>)}</TextField>
+  <TextField required select label="Contract Type" value={form?.contract_type||''} onChange={e=>set('contract_type',e.target.value)} error={!!error&&!form?.contract_type} helperText={form?.contract_type?(capexRequired(form.contract_type)?'CAPEX required':'CAPEX not required'):(form?.id?'Existing project: choose its contract type to save':'EPC needs CAPEX; BOO, COM and BOM do not')}><MenuItem value="" disabled>Select contract type</MenuItem>{CONTRACT_TYPES.map(t=><MenuItem key={t.value} value={t.value}>{t.value} · {t.label}</MenuItem>)}</TextField>
   <TextField required select label="Category" value={form?.category||'Capital'} onChange={e=>set('category',e.target.value)}><MenuItem value="Capital">Capital</MenuItem><MenuItem value="Revenue">Revenue</MenuItem></TextField>
   <TextField required select label="Status" value={form?.lifecycle_status||'Formulation'} onChange={e=>set('lifecycle_status',e.target.value)}><MenuItem value="Formulation">Formulation</MenuItem><MenuItem value="Tendering">Tendering</MenuItem><MenuItem value="Ongoing">Ongoing</MenuItem></TextField>
   <TextField required select label="Project Department" value={form?.department_id||''} onChange={e=>set('department_id',e.target.value)}><MenuItem value="" disabled>Select department</MenuItem>{nodes.data?.filter(node=>node.kind==='department'&&node.is_active!==false).map(node=><MenuItem key={node.id} value={node.id}>{String(node.name)}</MenuItem>)}</TextField>
