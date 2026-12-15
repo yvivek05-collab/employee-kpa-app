@@ -80,6 +80,7 @@ export function OngoingProjects() {
   const [projectSearch, setProjectSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [fyStatusFilter, setFyStatusFilter] = useState("");
+  const [departmentFilter, setDepartmentFilter] = useState("");
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
   const cache = useQueryClient();
   const { data: projects = [], isLoading, isError } = useProjects();
@@ -91,9 +92,11 @@ export function OngoingProjects() {
   // Only projects released by Project MM (Stage-II approval, LOA, contract effective date saved).
   const all = projects.filter((p) => !p.dropped && (p.stage === ST.ONGOING || p.stage === ST.COMPLETED || p.stage === ST.COMMISSIONED) && p.monitorable);
   const categoryProjects = all.filter((p) => p.category === cat);
+  const departments = [...new Set(categoryProjects.map(p => p.dept).filter(Boolean))].sort((a, b) => a.localeCompare(b));
   const statuses = [...new Set(categoryProjects.map(p => p.status).filter(Boolean))].sort();
   const fyStatuses = [...new Set(categoryProjects.map(p => p.fyClass?.label).filter(Boolean))].sort();
   const list = categoryProjects.filter(p => p.name.toLocaleLowerCase().includes(projectSearch.trim().toLocaleLowerCase())
+    && (tab !== "plant" || !departmentFilter || (departmentFilter === "__unassigned__" ? !p.dept : p.dept === departmentFilter))
     && (!statusFilter || p.status === statusFilter) && (!fyStatusFilter || p.fyClass?.label === fyStatusFilter));
   const groups = [
     { label: "Ongoing · On Time", items: list.filter(p => p.stage === ST.ONGOING && p.status === "On Time") },
@@ -135,7 +138,7 @@ export function OngoingProjects() {
           <span className="pm-small pm-muted">Admin: add a project directly as Ongoing; other details can be filled in later.</span></div>}
         <div className="pm-tabs">
           {([["corporate", "Corporate AMR"], ["plant", "Plant Level AMR"]] as const).map(([k, l]) =>
-            <button key={k} type="button" className={`pm-tab ${k === tab ? "active" : ""}`} onClick={() => { setStatusFilter(""); setFyStatusFilter(""); setParams({ tab: k }); }}>{l}<span className="pm-tab-count">{all.filter((p) => p.category === (k === "corporate" ? "Corporate AMR" : "Plant Level AMR")).length}</span></button>)}
+            <button key={k} type="button" className={`pm-tab ${k === tab ? "active" : ""}`} onClick={() => { setStatusFilter(""); setFyStatusFilter(""); setDepartmentFilter(""); setParams({ tab: k }); }}>{l}<span className="pm-tab-count">{all.filter((p) => p.category === (k === "corporate" ? "Corporate AMR" : "Plant Level AMR")).length}</span></button>)}
         </div>
         <div className="pm-action-bar">
           <span>{sel ? <>Selected: <b className="pm-code">{sel.code}</b> {sel.name}</> : <span className="pm-muted">No project selected – click a row</span>}</span>
@@ -178,7 +181,7 @@ export function OngoingProjects() {
         {isError ? <Alert severity="error">Could not load your projects. Refresh the page or ask your administrator to check Project Monitoring access.</Alert> : isLoading ? <CircularProgress size={24} /> : (
           <div className="pm-table-wrap"><table className="pm-table">
             <thead><tr><th scope="col">Sr. No.</th><th scope="col">Project</th>{tab === "plant" && <th scope="col">Department</th>}<th scope="col">Sch. / Expected</th><th scope="col">Progress</th><th scope="col">Status</th><th scope="col">FY Status</th>{me?.admin && <th scope="col">Action</th>}</tr>
-              <tr><th></th><th><TextField fullWidth size="small" placeholder="Search project name" value={projectSearch} onChange={e => setProjectSearch(e.target.value)} inputProps={{"aria-label":"Search project name"}} /></th>{tab === "plant" && <th></th>}<th></th><th></th>
+              <tr><th></th><th><TextField fullWidth size="small" placeholder="Search project name" value={projectSearch} onChange={e => setProjectSearch(e.target.value)} inputProps={{"aria-label":"Search project name"}} /></th>{tab === "plant" && <th><TextField select fullWidth size="small" value={departmentFilter} onChange={e => setDepartmentFilter(e.target.value)} SelectProps={{displayEmpty:true, inputProps:{"aria-label":"Filter by department"}}} sx={{minWidth:160}}><MenuItem value="">All departments</MenuItem>{departments.map(d => <MenuItem key={d} value={d}>{d}</MenuItem>)}{categoryProjects.some(p => !p.dept) && <MenuItem value="__unassigned__">Not assigned</MenuItem>}</TextField></th>}<th></th><th></th>
                 <th><TextField select fullWidth size="small" value={statusFilter} onChange={e => setStatusFilter(e.target.value)} SelectProps={{displayEmpty:true, inputProps:{"aria-label":"Filter by status"}}} sx={{minWidth:140}}><MenuItem value="">All statuses</MenuItem>{statuses.map(s => <MenuItem key={s} value={s}>{s}</MenuItem>)}</TextField></th>
                 <th><TextField select fullWidth size="small" value={fyStatusFilter} onChange={e => setFyStatusFilter(e.target.value)} SelectProps={{displayEmpty:true, inputProps:{"aria-label":"Filter by FY status"}}} sx={{minWidth:160}}><MenuItem value="">All FY statuses</MenuItem>{fyStatuses.map(s => <MenuItem key={s} value={s}>{s}</MenuItem>)}</TextField></th>{me?.admin && <th></th>}</tr></thead>
             <tbody>{groups.map(group => <Fragment key={group.label}>
