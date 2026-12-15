@@ -118,7 +118,7 @@ def settings_of(db, org_id) -> PmSettings:
     row = db.get(PmSettings, org_id)
     if not row:
         row = PmSettings(organization_id=org_id, amr_threshold=Decimal(30), id_prefix="RSP",
-                         lock_backdated=True, appendix_lock_after_publish=True, dpr_backdate_days=7, lock_be=False, lock_re=False,
+                         lock_backdated=True, appendix_lock_after_publish=True, dpr_backdate_days=3, lock_be=False, lock_re=False,
                          notesheet_retention_days=30)
         db.add(row)
         db.flush()
@@ -913,7 +913,7 @@ class SettingsIn(Input):
     id_prefix: str = Field(min_length=1, max_length=20)
     lock_backdated: bool = True
     appendix_lock_after_publish: bool = True
-    dpr_backdate_days: int = Field(default=7, ge=0, le=365)
+    dpr_backdate_days: int = Field(default=3, ge=0, le=365)
     lock_be: bool = False
     lock_re: bool = False
     plant_contracts_enabled: bool = False
@@ -943,7 +943,7 @@ def settings_json(st: PmSettings, today=None) -> dict:
     from datetime import date as _d
     return {"amr_threshold": float(st.amr_threshold), "id_prefix": st.id_prefix,
             "lock_backdated": bool(st.lock_backdated), "appendix_lock_after_publish": bool(st.appendix_lock_after_publish),
-            "dpr_backdate_days": int(st.dpr_backdate_days if st.dpr_backdate_days is not None else 7),
+            "dpr_backdate_days": int(st.dpr_backdate_days if st.dpr_backdate_days is not None else 3),
             "fy_open": open_fys(st, today or _d.today()),
             "lock_be": bool(st.lock_be), "lock_re": bool(st.lock_re),
             "plant_contracts_enabled": bool(st.plant_contracts_enabled), "plant_dpr_enabled": bool(st.plant_dpr_enabled), "plant_scurve_enabled": bool(st.plant_scurve_enabled),

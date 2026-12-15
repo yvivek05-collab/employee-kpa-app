@@ -629,7 +629,7 @@ def dpr_view(db, a: Access, pid: str, on: date) -> dict:
     out = {"project": {"id": pid, "code": pm.business_no, "name": p.name, "stage": R.STAGES[pm.stage], "ongoing": pm.stage == R.ONGOING and not pm.dropped},
            "on": iso(on), "fy": R.fy_of(on), "plan": plan_json(plan) if plan else None, "activities": [], "entry": None,
            "backdateDays": int(st.dpr_backdate_days or 0), "admin": a.admin,
-           "canEdit": a.can_on(pid, "dpr", "edit") or a.can_on(pid, "dpr", "create"), "canDelete": a.can_on(pid, "dpr", "delete")}
+           "canEdit": a.has(R.code("dpr", "view")) and on <= a.today and (a.admin or on >= a.today - timedelta(days=int(st.dpr_backdate_days or 0))), "canDelete": a.can_on(pid, "dpr", "delete")}
     if plan:
         stats = plan_stats(db, [plan.id], on)[plan.id]
         mi = R.month_index(on)
@@ -664,7 +664,9 @@ def get_dpr(pid: str, on: date | None = None, a: Access = Depends(access), db=De
 def save_dpr(pid: str, body: DprIn, request: Request, a: Access = Depends(access), db=Depends(get_db, scope="function")):
     p, pm = require_monitorable(db, a, pid)
     entry = db.scalar(select(PmDprEntry).where(PmDprEntry.project_id == pid, PmDprEntry.on_date == body.on))
-    a.need_on(pid, "dpr", "edit" if entry else "create")
+    # Access to the project is checked by require_monitorable; any user with DPR view
+    # access may enter or correct that project's DPR within the configured window.
+    a.need("dpr", "view")
     if pm.stage != R.ONGOING or pm.dropped:
         raise HTTPException(400, "Daily progress can be recorded only for ongoing projects")
     if body.on > a.today:

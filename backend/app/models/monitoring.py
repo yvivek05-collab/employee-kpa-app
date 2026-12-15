@@ -179,7 +179,7 @@ class PmSettings(Base):
     id_prefix: Mapped[str] = mapped_column(String(20), default="RSP")
     lock_backdated: Mapped[bool] = mapped_column(Boolean, default=True)  # Plant AMR scheme: past months
     appendix_lock_after_publish: Mapped[bool] = mapped_column(Boolean, default=True)
-    dpr_backdate_days: Mapped[int] = mapped_column(Integer, default=7)
+    dpr_backdate_days: Mapped[int] = mapped_column(Integer, default=3)
     lock_be: Mapped[bool] = mapped_column(Boolean, default=False)  # BE entries of Plant Level AMR projects
     lock_re: Mapped[bool] = mapped_column(Boolean, default=False)  # RE entries of Plant Level AMR projects
     plant_contracts_enabled: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false(), nullable=False)
