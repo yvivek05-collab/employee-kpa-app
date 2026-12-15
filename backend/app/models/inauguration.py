@@ -1,5 +1,5 @@
 from datetime import datetime
-from sqlalchemy import ForeignKey, DateTime
+from sqlalchemy import ForeignKey, DateTime, JSON
 from sqlalchemy.orm import Mapped, mapped_column
 from app.db.base import Base
 
@@ -15,3 +15,5 @@ class PortalInauguration(Base):
     selected_by: Mapped[str | None] = mapped_column(ForeignKey("users.id"))
     selected_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     inaugurated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    voice_settings: Mapped[dict | None] = mapped_column(JSON, nullable=True)

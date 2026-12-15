@@ -117,6 +117,7 @@ def me(request: Request, user=Depends(current_user)):
             "must_change_password": user.must_change_password,
             # Chosen by an administrator to inaugurate the portal, not yet done.
             "inaugurate": inauguration.pending_for(object_session(user), user),
+            "inauguration_voice": inauguration.voice_settings(object_session(user), user.organization_id) if inauguration.pending_for(object_session(user), user) else None,
             # Organisation Structure create / edit right (Admin or nominated Structure Editor).
             # Menu pages (tabs) Admin restricted to other roles (Module Access → Page visibility).
             "hidden_pages": __import__("app.api.v1.home", fromlist=["hidden_pages"]).hidden_pages(object_session(user), user),

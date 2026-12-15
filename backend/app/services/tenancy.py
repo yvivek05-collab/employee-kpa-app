@@ -67,7 +67,7 @@ MODULE_RULES = [
     ("directory", WRITES, r"^/employees(/|$)"),
     ("pms", None, r"^/performance/(project-contracts|projects|project-assignments|project-masters)|^/performance/workflow/(projects|project-assignments|project-mappings|project-actuals)"),
     ("kpa", None, r"^/performance/library|^/performance/(plans|monthly|targets|actuals|role-assignments|directory)|^/performance/workflow/(monthly|my-plans|my-monthly|assigned-plans|weightages|workbook|kpa/|team)"),
-    ("admin_settings", None, r"^/performance/workflow/(policy|inauguration)$|^/audit-logs"),
+    ("admin_settings", None, r"^/performance/workflow/(policy|inauguration(?:/voice)?)$|^/audit-logs"),
     ("notifications", None, r"^/notifications"),
     ("project_monitoring", None, r"^/monitoring(/|$)"),
     ("project_mm", None, r"^/mm(/|$)"),

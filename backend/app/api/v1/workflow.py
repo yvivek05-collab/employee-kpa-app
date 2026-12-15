@@ -430,6 +430,19 @@ def inauguration_choose(data: InaugurationInput, request: Request, user=Depends(
     return ok(inauguration.choose(db, request, user, data.user_id))
 
 
+class InaugurationVoiceInput(Input):
+    mode: Literal["system", "recording"] = "system"
+    voice: str = Field(default="", max_length=300)
+    message: str = Field(min_length=1, max_length=3000)
+    audio: str | None = Field(default=None, max_length=2800000)
+
+
+@router.put("/inauguration/voice")
+def inauguration_voice(data: InaugurationVoiceInput, request: Request, user=Depends(require("admin.users", True)), db=Depends(get_db, scope="function")):
+    from app.services import inauguration
+    return ok(inauguration.save_voice(db, request, user, data))
+
+
 @router.get("/security")
 def security(user=Depends(require("admin.users", True)), db=Depends(get_db, scope="function")):
     from app.models import User, Role, Permission

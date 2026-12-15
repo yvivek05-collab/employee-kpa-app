@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { Inauguration as Ceremony, INAUGURATION_MESSAGE, type InaugurationVoice } from "../../components/Inauguration";
 import { Alert, Button, MenuItem, Tabs, Tab, TextField } from "@mui/material";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, get, errorMessage } from "../../api/client";
@@ -59,6 +60,7 @@ type Inauguration = {
   selected_at: string | null;
   inaugurated_at: string | null;
   accounts: { id: string; name: string }[];
+  voice_settings: InaugurationVoice;
 };
 
 const when = (value: string | null) =>
@@ -74,6 +76,22 @@ function PortalInauguration() {
   const [picked, setPicked] = useState<string | null>(null),
     [busy, setBusy] = useState(false),
     [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
+  const [voice, setVoice] = useState<InaugurationVoice>({mode:"system", voice:"", message:INAUGURATION_MESSAGE, audio:null});
+  const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
+  const [preview, setPreview] = useState(false);
+  useEffect(() => { if (data?.voice_settings) setVoice(data.voice_settings); }, [data?.voice_settings]);
+  useEffect(() => {
+    const synth = window.speechSynthesis;
+    if (!synth) return;
+    const update = () => setVoices(synth.getVoices());
+    update(); synth.addEventListener("voiceschanged", update);
+    return () => synth.removeEventListener("voiceschanged", update);
+  }, []);
+  const saveVoice = async () => {
+    setBusy(true); setNotice(null);
+    try { await api.put("/performance/workflow/inauguration/voice", voice); setNotice({ok:true,text:"Inauguration voice settings saved."}); await cache.invalidateQueries({queryKey:["inauguration"]}); }
+    catch(e) { setNotice({ok:false,text:errorMessage(e)}); } finally { setBusy(false); }
+  };
   const value = picked ?? data?.user_id ?? "";
   const save = async (user_id: string | null, done: string) => {
     setBusy(true);
@@ -94,9 +112,8 @@ function PortalInauguration() {
       <h2 style={{ marginTop: 0 }}>Portal Inauguration</h2>
       <p className="muted">
         Choose the user who will inaugurate the portal. The next time that user
-        signs in, flowers fall for 10 seconds and the portal announces:
-        “Together, let's build a smarter, stronger, and performance-driven
-        future! Portal successfully inaugurated.” It plays once.
+        signs in, flowers fall and the saved voice thanks them and introduces the system.
+        The ceremony plays once; use Trial run to preview it without completing the inauguration.
       </p>
       {error && <Alert severity="error">{errorMessage(error)}</Alert>}
       {notice && <Alert severity={notice.ok ? "success" : "error"} sx={{ mb: 2 }}>{notice.text}</Alert>}
@@ -120,6 +137,23 @@ function PortalInauguration() {
           <MenuItem key={a.id} value={a.id}>{a.name}</MenuItem>
         ))}
       </TextField>
+      <div style={{display:"grid", gap:12, marginTop:16}}>
+        <TextField select label="Inauguration voice" value={voice.mode} onChange={e => setVoice({...voice,mode:e.target.value as InaugurationVoice["mode"]})}>
+          <MenuItem value="system">System voice</MenuItem><MenuItem value="recording">Uploaded voice recording</MenuItem>
+        </TextField>
+        {voice.mode === "system" ? <TextField select label="System voice" value={voice.voice} onChange={e => setVoice({...voice,voice:e.target.value})} helperText="Available voices depend on the device used for the inauguration; its default is used if this voice is unavailable.">
+          <MenuItem value="">System default</MenuItem>
+          {voice.voice && !voices.some(v => v.voiceURI === voice.voice) && <MenuItem value={voice.voice}>{voice.voice} (unavailable on this device)</MenuItem>}
+          {voices.map(v => <MenuItem key={v.voiceURI} value={v.voiceURI}>{v.name} · {v.lang}</MenuItem>)}
+        </TextField> : <div><Button component="label" variant="outlined">Upload voice recording<input type="file" hidden accept="audio/mpeg,audio/wav,audio/x-wav,audio/ogg,audio/webm,audio/mp4,audio/x-m4a" onChange={e => {
+          const file = e.target.files?.[0]; e.target.value = ""; if (!file) return;
+          if (file.size > 2 * 1024 * 1024) { setNotice({ok:false,text:"Choose an audio recording of 2 MB or less."}); return; }
+          const reader = new FileReader(); reader.onload = () => setVoice(v => ({...v,audio:String(reader.result)})); reader.onerror = () => setNotice({ok:false,text:"Could not read the audio recording."}); reader.readAsDataURL(file);
+        }}/></Button> {voice.audio && <><span>Recording ready</span> <Button color="error" onClick={() => setVoice({...voice,audio:null})}>Remove recording</Button></>}<div className="muted">MP3, WAV, OGG, WebM or M4A · maximum 2 MB. The recording should include the thank-you and introduction.</div></div>}
+        <TextField label="Inauguration message" multiline minRows={4} value={voice.message} onChange={e => setVoice({...voice,message:e.target.value})} helperText="Use {name} to insert the selected person's name. For a recording, this text is shown on screen." inputProps={{maxLength:3000}} />
+        <div style={{display:"flex", gap:8, flexWrap:"wrap"}}><Button variant="outlined" disabled={busy || !voice.message.trim() || (voice.mode === "recording" && !voice.audio)} onClick={() => setPreview(true)}>Trial run</Button><Button variant="outlined" disabled={busy || !voice.message.trim() || (voice.mode === "recording" && !voice.audio)} onClick={saveVoice}>Save voice settings</Button></div>
+      </div>
+      {preview && <Ceremony preview settings={voice} person={data?.accounts.find(a => a.id === value)?.name || "the inaugurating person"} onClose={() => setPreview(false)} />}
       <div style={{ display: "flex", gap: 8, marginTop: 16, flexWrap: "wrap" }}>
         <Button
           variant="contained"

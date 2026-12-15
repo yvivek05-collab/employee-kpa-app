@@ -3,11 +3,13 @@ import { Button, IconButton } from "@mui/material";
 import { Volume2, X } from "lucide-react";
 import { api } from "../api/client";
 import { FallingFlowers } from "./FallingFlowers";
+import { useAuth } from "../context/AuthContext";
 import { useBranding } from "../context/branding";
 import "./inauguration.css";
 
 export const INAUGURATION_MESSAGE =
-  "Together, let's build a smarter, stronger, and performance-driven future! Portal successfully inaugurated.";
+  "Thank you, {name}, for inaugurating the portal. Welcome to Sutradhar PM. The system helps teams plan and monitor projects, track physical progress and expenditure, record daily progress and manpower, manage approvals and reports, and display project updates on the corridor TV. Together, let's build a smarter, stronger, and performance-driven future.";
+export type InaugurationVoice = { mode: "system" | "recording"; voice: string; message: string; audio: string | null };
 const SECONDS = 10;
 
 // Sound and the "done" record happen once per page load, even if effects run twice.
@@ -38,7 +40,7 @@ function chime() {
 }
 
 /** Speaks the message with an installed voice (Indian English when available). */
-function speak(onBlocked: () => void) {
+function speak(message: string, voiceName: string, onBlocked: () => void) {
   const synth = window.speechSynthesis;
   if (!synth || typeof SpeechSynthesisUtterance === "undefined") {
     onBlocked();
@@ -51,8 +53,8 @@ function speak(onBlocked: () => void) {
       list.find((v) => v.lang === "en-IN") ||
       list.find((v) => v.lang.startsWith("en-GB")) ||
       list.find((v) => v.lang.startsWith("en"));
-    const utterance = new SpeechSynthesisUtterance(INAUGURATION_MESSAGE);
-    const voice = pick(local) || pick(voices);
+    const utterance = new SpeechSynthesisUtterance(message);
+    const voice = voices.find(v => v.voiceURI === voiceName || v.name === voiceName) || pick(local) || pick(voices);
     if (voice) utterance.voice = voice;
     utterance.lang = voice?.lang || "en-IN";
     utterance.rate = 0.92;
@@ -82,59 +84,40 @@ function speak(onBlocked: () => void) {
  * (System Settings → Portal Inauguration): flowers fall for 10 seconds, a chime
  * plays and the message is spoken. It is recorded so it plays only once.
  */
-export function Inauguration() {
+export function Inauguration({ preview = false, settings, person, onClose }: { preview?: boolean; settings?: InaugurationVoice; person?: string; onClose?: () => void }) {
   const brand = useBranding();
+  const auth = useAuth();
+  const chosen = settings || auth.user?.inauguration_voice || { mode: "system" as const, voice: "", message: INAUGURATION_MESSAGE, audio: null };
+  const name = person || auth.user?.full_name || "the inaugurating person";
+  const message = (chosen.message || INAUGURATION_MESSAGE).replaceAll("{name}", name);
   const [visible, setVisible] = useState(true);
   const [blocked, setBlocked] = useState(false);
+  const [audio] = useState(() => chosen.mode === "recording" && chosen.audio ? new Audio(chosen.audio) : null);
   const play = () => {
     setBlocked(false);
     chime();
-    window.setTimeout(() => speak(() => setBlocked(true)), 900);
+    if (audio) { audio.currentTime = 0; audio.play().catch(() => setBlocked(true)); }
+    else speak(message, chosen.voice, () => setBlocked(true));
   };
   useEffect(() => {
-    if (!played) {
-      played = true;
+    if (preview || !played) {
+      if (!preview) { played = true; api.post("/auth/inaugurated").catch(() => undefined); }
       play();
-      api.post("/auth/inaugurated").catch(() => undefined);
     }
-    const hide = window.setTimeout(() => setVisible(false), (SECONDS + 4) * 1000);
-    return () => window.clearTimeout(hide);
+    const hide = window.setTimeout(() => { setVisible(false); onClose?.(); }, 60000);
+    return () => { window.clearTimeout(hide); audio?.pause(); window.speechSynthesis?.cancel(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  // If the browser blocked sound (no click yet on this page), play it on the first click.
-  useEffect(() => {
-    if (!blocked) return;
-    const retry = () => play();
-    window.addEventListener("pointerdown", retry, { once: true });
-    return () => window.removeEventListener("pointerdown", retry);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [blocked]);
   return (
     <>
       <FallingFlowers count={70} seconds={SECONDS} />
-      {visible && (
-        <div className="inauguration-banner" role="status" aria-live="polite">
-          <IconButton
-            size="small"
-            className="inauguration-close"
-            aria-label="Close"
-            onClick={() => {
-              window.speechSynthesis?.cancel();
-              setVisible(false);
-            }}
-          >
-            <X size={18} />
-          </IconButton>
-          <span className="inauguration-eyebrow">{brand.application_name} · {brand.short_name}</span>
-          <strong className="inauguration-title">Portal Successfully Inaugurated</strong>
-          <p>Together, let's build a smarter, stronger, and performance-driven future!</p>
-          {blocked && (
-            <Button size="small" variant="contained" startIcon={<Volume2 size={16} />} onClick={play}>
-              Play message
-            </Button>
-          )}
-        </div>
-      )}
+      {visible && <div className="inauguration-banner" role="status" aria-live="polite">
+        <IconButton size="small" className="inauguration-close" aria-label="Close" onClick={() => { audio?.pause(); window.speechSynthesis?.cancel(); setVisible(false); onClose?.(); }}><X size={18} /></IconButton>
+        <span className="inauguration-eyebrow">{preview ? "Trial run · " : ""}{brand.application_name} · {brand.short_name}</span>
+        <strong className="inauguration-title">Portal Successfully Inaugurated</strong>
+        <p>{message}</p>
+        {blocked && <Button size="small" variant="contained" startIcon={<Volume2 size={16} />} onClick={play}>Play message</Button>}
+      </div>}
     </>
   );
 }

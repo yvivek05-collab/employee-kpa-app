@@ -14,6 +14,7 @@ export interface User {
   must_change_password?: boolean;
   /** Chosen to inaugurate the portal; the ceremony plays on sign-in. */
   inaugurate?: boolean;
+  inauguration_voice?: { mode: "system" | "recording"; voice: string; message: string; audio: string | null } | null;
   /** Super Admin: full rights, and the only one who sees System Settings → Branding. */
   super_admin?: boolean;
   department_head?: boolean;
