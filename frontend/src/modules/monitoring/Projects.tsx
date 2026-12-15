@@ -1,5 +1,5 @@
 import { CompletionCertificate } from "./CompletionCertificate";
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Alert, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, LinearProgress, MenuItem, TextField } from "@mui/material";
@@ -94,6 +94,14 @@ export function OngoingProjects() {
   const fyStatuses = [...new Set(categoryProjects.map(p => p.fyClass?.label).filter(Boolean))].sort();
   const list = categoryProjects.filter(p => p.name.toLocaleLowerCase().includes(projectSearch.trim().toLocaleLowerCase())
     && (!statusFilter || p.status === statusFilter) && (!fyStatusFilter || p.fyClass?.label === fyStatusFilter));
+  const groups = [
+    { label: "Completed projects", items: list.filter(p => p.stage >= ST.COMPLETED) },
+    { label: "Ongoing · On Time", items: list.filter(p => p.stage === ST.ONGOING && p.status === "On Time") },
+    { label: "Ongoing · Delay < 1 Yr.", items: list.filter(p => p.stage === ST.ONGOING && p.status === "Delay < 1 Yr.") },
+    { label: "Ongoing · Delay > 1 Yr.", items: list.filter(p => p.stage === ST.ONGOING && p.status === "Delay > 1 Yr.") },
+    { label: "Ongoing · Other statuses", items: list.filter(p => p.stage === ST.ONGOING && !["On Time", "Delay < 1 Yr.", "Delay > 1 Yr."].includes(p.status)) },
+  ].filter(group => group.items.length > 0);
+  const serials = new Map(groups.flatMap(group => group.items).map((p, i) => [p.id, i + 1]));
   const sel = list.find((p) => p.id === params.get("id")) || null;
   const select = (p: PmProject) => setParams({ tab, id: p.id });
   const open = (path: string) => sel && nav(`${path}${path.includes("?") ? "&" : "?"}id=${sel.id}`);
@@ -168,20 +176,22 @@ export function OngoingProjects() {
       <Card title={`${cat} – ongoing and completed projects`} sub={tab === "corporate" ? "Click to select · double-click to open Contract Details" : "Click to select"}>
         {isError ? <Alert severity="error">Could not load your projects. Refresh the page or ask your administrator to check Project Monitoring access.</Alert> : isLoading ? <CircularProgress size={24} /> : (
           <div className="pm-table-wrap"><table className="pm-table">
-            <thead><tr><th scope="col">Project</th><th scope="col">Sch. / Expected</th><th scope="col">Progress</th><th scope="col">Status</th><th scope="col">FY Status</th>{me?.admin && <th scope="col">Action</th>}</tr>
-              <tr><th><TextField fullWidth size="small" placeholder="Search project name" value={projectSearch} onChange={e => setProjectSearch(e.target.value)} inputProps={{"aria-label":"Search project name"}} /></th><th></th><th></th>
+            <thead><tr><th scope="col">Sr. No.</th><th scope="col">Project</th><th scope="col">Sch. / Expected</th><th scope="col">Progress</th><th scope="col">Status</th><th scope="col">FY Status</th>{me?.admin && <th scope="col">Action</th>}</tr>
+              <tr><th></th><th><TextField fullWidth size="small" placeholder="Search project name" value={projectSearch} onChange={e => setProjectSearch(e.target.value)} inputProps={{"aria-label":"Search project name"}} /></th><th></th><th></th>
                 <th><TextField select fullWidth size="small" value={statusFilter} onChange={e => setStatusFilter(e.target.value)} SelectProps={{displayEmpty:true, inputProps:{"aria-label":"Filter by status"}}} sx={{minWidth:140}}><MenuItem value="">All statuses</MenuItem>{statuses.map(s => <MenuItem key={s} value={s}>{s}</MenuItem>)}</TextField></th>
                 <th><TextField select fullWidth size="small" value={fyStatusFilter} onChange={e => setFyStatusFilter(e.target.value)} SelectProps={{displayEmpty:true, inputProps:{"aria-label":"Filter by FY status"}}} sx={{minWidth:160}}><MenuItem value="">All FY statuses</MenuItem>{fyStatuses.map(s => <MenuItem key={s} value={s}>{s}</MenuItem>)}</TextField></th>{me?.admin && <th></th>}</tr></thead>
-            <tbody>{list.map((p) => (
+            <tbody>{groups.map(group => <Fragment key={group.label}>
+              <tr><th colSpan={me?.admin ? 7 : 6} scope="rowgroup" style={{background:"#eaf2fa", color:"#123b66"}}>{group.label} ({group.items.length})</th></tr>
+              {group.items.map((p) => (
               <tr key={p.id} className={`click ${sel?.id === p.id ? "selected" : ""}`} aria-selected={sel?.id === p.id} onClick={() => select(p)}
                 onDoubleClick={() => tab === "corporate" && can("contracts:view") && nav(`/monitoring/contract?id=${p.id}`)}>
-                <td><b>{p.name}</b><div className="pm-code">{p.code} · {p.pmName}</div>
+                <td>{serials.get(p.id)}</td><td><b>{p.name}</b><div className="pm-code">{p.code} · {p.pmName}</div>
                   {p.adminReleased && p.monitorMissing.length > 0 && <Pill tone="amber">Released by Admin · details to follow</Pill>}</td>
                 <td className="nowrap">{fmtDate(p.finish)}<div className="pm-small" style={{ color: p.delayDays > 0 ? "#b3261e" : undefined }}>{fmtDate(p.expectedFinish)}{p.delayDays > 0 ? ` (+${p.delayDays} d)` : ""}</div></td>
                 <td title={p.progressSource}><Progress v={p.progress} /><small className="pm-muted">plan {pct(p.planned)}</small></td>
                 <td><StatusBadge s={p.status} /></td><td><FyBadge fy={p.fyClass} /></td>
                 {me?.admin && <td><Button color="error" size="small" onClick={e => {e.stopPropagation(); setDeleting(p); setDeleteReason(""); setDeleteError("");}}>Delete</Button></td>}
-              </tr>))}</tbody>
+              </tr>))}</Fragment>)}</tbody>
           </table>{!list.length && <Empty>{categoryProjects.length ? "No projects match the selected filters." : projects.length ? `No visible ${cat} project is ongoing or completed and released for monitoring.` : "No projects are visible to this login. Ask your administrator to check the linked employee and assignment effective dates."}</Empty>}</div>
         )}
       </Card>
