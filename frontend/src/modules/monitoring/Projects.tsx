@@ -532,9 +532,10 @@ export function CorporateAmrMaster() {
   const nav = useNavigate();
   const mutate = usePmMutate();
   const { msg, setMsg, run } = useRun();
-  const { data } = useQuery({ queryKey: ["pm", "amr-corporate"], queryFn: () => get<{ fy: string; threshold: number; rows: CorpRow[] }>("/monitoring/amr/corporate") });
+  const { data, error, isLoading, refetch } = useQuery({ queryKey: ["pm", "amr-corporate"], queryFn: () => get<{ fy: string; threshold: number; rows: CorpRow[] }>("/monitoring/amr/corporate") });
   const [edit, setEdit] = useState<CorpRow | null>(null);
-  if (!data) return <CircularProgress size={24} />;
+  if (isLoading) return <CircularProgress size={24} />;
+  if (error || !data) return <div className="pm-page" {...page("Corporate AMR Master", "Corporate AMR master and financial tracking")}><Back /><Alert severity="error" action={<Button onClick={() => refetch()}>Retry</Button>}>Could not load Corporate AMR projects. {error ? errorMessage(error) : "Please try again."}</Alert></div>;
   const hl = params.get("id");
   const t = data.rows.reduce((a, r) => ({ cost: a.cost + r.cost, be: a.be + r.be, re: a.re + r.re, actual: a.actual + r.actual }), { cost: 0, be: 0, re: 0, actual: 0 });
   return (

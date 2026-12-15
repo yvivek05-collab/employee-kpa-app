@@ -497,19 +497,35 @@ class CorporateIn(Input):
 @router.get("/amr/corporate")
 def corporate_master(a: Access = Depends(access), db=Depends(get_db, scope="function")):
     a.need("corporate_amr", "view")
+    from app.models import PmCapex
+    fy = R.fy_short(a.today)
+    projects = portfolio(db, a, "Corporate AMR")
+    ids = [p.id for p, _, _ in projects]
+    masters = {m.project_id: m for m in db.scalars(select(PmCorporateAmr).where(PmCorporateAmr.project_id.in_(ids)))}
+    finances = {}
+    for item in db.scalars(select(PmCapex).where(PmCapex.project_id.in_(ids))):
+        finances.setdefault(item.project_id, []).append(item)
+    agencies = {}
+    for contract in db.scalars(select(PmContract).where(PmContract.project_id.in_(ids)).order_by(PmContract.award_date, PmContract.id)):
+        agencies.setdefault(contract.project_id, contract.executing_agency or contract.contractor or "")
     rows = []
-    for p, pm, s in portfolio(db, a, "Corporate AMR"):
-        m = db.get(PmCorporateAmr, p.id)
+    for p, pm, s in projects:
+        m = masters.get(p.id)
+        project_finances = finances.get(p.id, [])
+        current = next((c for c in project_finances if c.fy == fy), None)
+        financials = {"be": F(current.be) if current else 0.0, "re": F(current.re) if current else 0.0,
+                      "actual": F(current.actual) if current else 0.0,
+                      "cumActual": round(sum(float(c.actual or 0) for c in project_finances), 2)}
         rows.append({"id": p.id, "code": s["code"], "name": p.name, "dept": s["dept"], "stage": s["stageName"],
                      "status": s["status"], "delayDays": s["delayDays"], "cost": s["effectiveCost"], "costSource": s["costSource"],
                      "finish": s["finish"], "expectedFinish": s["expectedFinish"],
                      "actual_completion_date": iso(p.actual_completion_date or pm.completed_on),
-                     "executing_agency": p.contractor or (m.executing_agency if m and m.executing_agency else agency_from_contract(db, p.id)),
+                     "executing_agency": p.contractor or (m.executing_agency if m and m.executing_agency else agencies.get(p.id, "")),
                      "sanction_letter_no": m.sanction_letter_no if m else "", "sanction_date": iso(m.sanction_date) if m else None,
                      "anticipated_cost": F(m.anticipated_cost) if m else None, "remarks": m.remarks if m else "",
                      "updated": f"{m.updated_by} · {m.updated_at:%d-%b-%Y %H:%M}" if m and m.updated_by else "",
-                     **fin(db, p.id, R.fy_short(a.today)), "canEdit": a.can_on(p.id, "corporate_amr", "edit")})
-    return ok({"fy": fy, "showRe": show_re, "reEffectiveMonth": effective_month, "threshold": float(settings_of(db, a.user.organization_id).amr_threshold), "rows": rows})
+                     **financials, "canEdit": a.can_on(p.id, "corporate_amr", "edit")})
+    return ok({"fy": fy, "threshold": float(settings_of(db, a.user.organization_id).amr_threshold), "rows": rows})
 
 
 @router.put("/amr/corporate/{pid}")
