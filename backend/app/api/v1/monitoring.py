@@ -1154,6 +1154,7 @@ def display_access(user=Depends(current_user), db=Depends(get_db, scope="functio
 
 
 class CorridorPage(Input):
+    inSlideshow: bool | None = None  # Missing on existing pages means included.
     template: int | None = Field(default=None, ge=0, le=3)
     birthday: bool | None = None
     retirement: bool | None = None

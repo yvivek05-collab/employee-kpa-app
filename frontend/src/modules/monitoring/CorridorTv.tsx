@@ -12,7 +12,7 @@ import { fmtDate, pct, num } from "./pm";
 import "./corridorCountdown.css";
 import { TvRedesign } from "./TvRedesign";
 
-type DisplayPage = { title: string; text: string; birthday?: boolean; template?: number; retirement?: boolean; slideImage?: string; portrait?: string };
+type DisplayPage = { title: string; text: string; inSlideshow?: boolean; birthday?: boolean; template?: number; retirement?: boolean; slideImage?: string; portrait?: string };
 
 async function readPortrait(file: File) {
   const bitmap = await createImageBitmap(file);
@@ -265,7 +265,7 @@ export function CorridorTv() {
     key: `project:${project.id}`, label: project.name, project,
   }));
   const copies = new Map<string, number>();
-  const savedSlides: Slide[] = saved.map(page => {
+  const savedSlides: Slide[] = saved.filter(page => page.inSlideshow !== false).map(page => {
     const content = JSON.stringify([page.title, page.text]);
     const copy = copies.get(content) ?? 0;
     copies.set(content, copy + 1);
@@ -293,17 +293,26 @@ export function CorridorTv() {
     if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
   };
   const save = async () => {
+    const ready = pages.map((page, i) => {
+      const changed = !previous.includes(page);
+      if (page.inSlideshow === false && changed && (!previous[i] || previous[i].inSlideshow === false) && window.confirm(`Move “${page.title}” into the slideshow sequence?`))
+        return {...page, inSlideshow:true};
+      return page;
+    });
     setBusy(true);
     try {
-      await api.put(endpoint, {pages, previous});
+      await api.put(endpoint, {pages:ready, previous});
       await query.refetch({throwOnError:true});
       setDraft(null);
-      setMessage("Display pages saved.");
+      setMessage("Cards and slideshow sequence saved.");
     } catch (e) { setMessage(errorMessage(e)); } finally { setBusy(false); }
   };
   const move = (i: number, offset: number) => {
     const next = [...pages];
-    [next[i], next[i + offset]] = [next[i + offset], next[i]];
+    let target = i + offset;
+    while (target >= 0 && target < next.length && next[target].inSlideshow === false) target += offset;
+    if (target < 0 || target >= next.length) return;
+    [next[i], next[target]] = [next[target], next[i]];
     edit(next);
   };
   const position = index % (count || 1);
@@ -360,11 +369,14 @@ export function CorridorTv() {
         <div className="pm-actions">
           {announcementTemplates.filter(t => t.name === "Birthday" || t.name === "Retirement").map(t =>
             <Button key={t.name} disabled={draft !== null} onClick={() => setGreeting({key:t.name,page:{title:t.title,text:t.text,birthday:t.name === "Birthday",retirement:t.name === "Retirement"}})}>
-              Add {t.name.toLowerCase()} to slideshow
+              Add {t.name.toLowerCase()} card
             </Button>)}
-          <Button onClick={() => edit([...pages,{title:"Announcement",text:"Announcement"}])}>Add announcement</Button>
+          <Button onClick={() => edit([...pages,{title:"Announcement",text:"Announcement",inSlideshow:false}])}>Add announcement</Button>
         </div>
-        <h3>Saved slides shown on TV</h3>
+        <h3>Slideshow sequence</h3>
+        <p className="pm-small pm-muted">Selected projects play first, followed by the cards in this sequence. Save changes before starting the display.</p>
+        <ol>{projectSlides.filter(slide => selected.has(slide.key)).map(slide => <li key={slide.key}>{slide.label} (project)</li>)}{pages.map((page,i) => page.inSlideshow !== false && <li key={`sequence-${i}`}>{page.title}</li>)}</ol>
+        <h3>Saved cards</h3>
         {message && <div role="status">{message}</div>}
         <fieldset disabled={busy} style={{border:0, padding:0, margin:0}}>
           {pages.map((p,i) => <Stack key={i} spacing={1} sx={{mb:2}}>
@@ -394,14 +406,16 @@ export function CorridorTv() {
             <TextField label={p.birthday ? "Birthday message" : p.retirement ? "Retirement slogan" : "Information"} multiline minRows={2} value={p.text} inputProps={{maxLength:1200}}
               onChange={e => edit(pages.map((item,j) => j === i ? {...item,text:e.target.value} : item))} />
             <div className="pm-actions">
-              <Button disabled={i === 0} onClick={() => move(i,-1)}>Move up</Button>
-              <Button disabled={i === pages.length-1} onClick={() => move(i,1)}>Move down</Button>
-              <Button color="error" onClick={() => edit(pages.filter((_,j) => j !== i))}>Remove</Button>
+              <span>{p.inSlideshow === false ? "Outside slideshow" : "In slideshow"}</span>
+              <Button onClick={() => edit(pages.map((item,j) => j === i ? {...item,inSlideshow:item.inSlideshow === false} : item))}>{p.inSlideshow === false ? "Move into slideshow" : "Move out of slideshow"}</Button>
+              {p.inSlideshow !== false && <><Button disabled={!pages.slice(0,i).some(item => item.inSlideshow !== false)} onClick={() => move(i,-1)}>Move up</Button>
+              <Button disabled={!pages.slice(i+1).some(item => item.inSlideshow !== false)} onClick={() => move(i,1)}>Move down</Button></>}
+              <Button color="error" onClick={() => edit(pages.filter((_,j) => j !== i))}>Delete card</Button>
             </div>
           </Stack>)}
           <div className="pm-actions">
 
-            <Button variant="contained" disabled={!draft || pages.some(p => !p.title.trim() || !p.text.trim())} onClick={save}>Save pages</Button>
+            <Button variant="contained" disabled={!draft || pages.some(p => !p.title.trim() || !p.text.trim())} onClick={save}>Save cards and sequence</Button>
             {draft && <Button onClick={async () => {await query.refetch(); setDraft(null); setMessage("");}}>Reload saved pages</Button>}
             <Button variant="outlined" disabled={!count || draft !== null} onClick={() => {
               setIndex(0); setPlaying(true);
@@ -459,13 +473,13 @@ export function CorridorTv() {
           <Button variant="contained" disabled={busy || !greeting.page.text.trim() || !greeting.page.portrait} onClick={async () => {
             setBusy(true); setMessage("");
             try {
-              const page = {...greeting.page, title:greeting.page.title.trim() || (greeting.page.birthday ? "Happy birthday!" : "Happy retirement!")};
+              const page = {...greeting.page, inSlideshow:window.confirm("Move this card into the slideshow sequence?"), title:greeting.page.title.trim() || (greeting.page.birthday ? "Happy birthday!" : "Happy retirement!")};
               await api.put(endpoint, {pages:[...saved,page], previous:saved});
               await query.refetch({throwOnError:true});
-              setGreeting(null); setMessage("Slide saved and added to the slideshow.");
+              setGreeting(null); setMessage(page.inSlideshow ? "Card saved and moved into the slideshow." : "Card saved outside the slideshow.");
             } catch (error) { setMessage(errorMessage(error)); }
             finally { setBusy(false); }
-          }}>Save and add to slideshow</Button>
+          }}>Save card</Button>
         </div>
       </Stack>}
     </Dialog>

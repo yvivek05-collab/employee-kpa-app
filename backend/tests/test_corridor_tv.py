@@ -33,3 +33,18 @@ def test_tv_account_is_captcha_exempt_and_read_only(client, db):
     assert client.get('/api/v1/monitoring/admin/corridor-tv').status_code == 200
     assert client.put('/api/v1/monitoring/admin/corridor-tv', json={'previous': [], 'pages': []}).status_code == 403
     assert client.get('/api/v1/monitoring/projects').status_code == 403
+
+
+def test_corridor_cards_can_move_in_and_out_without_losing_content(admin):
+    path = "/api/v1/monitoring/admin/corridor-tv"
+    legacy = {"title":"Existing", "text":"Still included"}
+    card = {"title":"Birthday", "text":"Best wishes", "birthday":True, "inSlideshow":False}
+    assert admin.put(path, json={"previous":[], "pages":[legacy, card]}).status_code == 200
+    saved = admin.get(path).json()["data"]
+    assert saved == [legacy, card]
+    included = {**card, "inSlideshow":True}
+    assert admin.put(path, json={"previous":saved, "pages":[legacy, included]}).status_code == 200
+    saved = admin.get(path).json()["data"]
+    assert saved == [legacy, included]
+    assert admin.put(path, json={"previous":saved, "pages":[legacy, card]}).status_code == 200
+    assert admin.get(path).json()["data"] == [legacy, card]
