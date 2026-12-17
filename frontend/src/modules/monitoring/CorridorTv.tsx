@@ -242,7 +242,7 @@ function readTvResume(): {selected: string[]; index: number} | null {
   } catch { return null; }
 }
 
-export function CorridorTv() {
+export function CorridorTv({management = false}: {management?: boolean}) {
   const [resume] = useState(readTvResume);
   const [playing, setPlaying] = useState(!!resume);
   const [index, setIndex] = useState(resume?.index ?? 0);
@@ -343,11 +343,11 @@ export function CorridorTv() {
   }, [playing]);
   if (query.isLoading) return <CircularProgress />;
   if (query.isError && !draft) return <Alert severity="error">{errorMessage(query.error)}</Alert>;
-  return <div className="pm-page" data-page-eyebrow="Home" data-page-title="Display Unit">
-    <Card title="Display Unit" sub="Project slides show a fixed summary and scroll long activity tables automatically.">
+  return <div className="pm-page" data-page-eyebrow="Digital Display" data-page-title={management ? "Display Management" : "Live Display"}>
+    <Card title={management ? "Display Management" : "Live Display"} sub={management ? "Create and manage display cards and their slideshow sequence." : "Project slides show a fixed summary and scroll long activity tables automatically."}>
       <Stack spacing={2}>
         {progress.isError && <Alert severity="warning">{errorMessage(progress.error)}</Alert>}
-        <fieldset>
+        {!management && <fieldset>
           <legend>Projects and cards to show ({selected.size} projects, {pages.filter(page => page.inSlideshow !== false).length} cards)</legend>
           {projectSlides.length > 0 && <label style={{display:"block",fontWeight:600}}>
             <input type="checkbox" checked={projectSlides.every(slide => selected.has(slide.key))}
@@ -366,7 +366,7 @@ export function CorridorTv() {
               onChange={e => edit(pages.map((item,j) => j === i ? {...item,inSlideshow:e.target.checked} : item))} />
             {page.title || "Untitled card"}
           </label>)}
-        </fieldset>
+        </fieldset>}
         <div className="pm-actions">
           {announcementTemplates.filter(t => t.name === "Birthday" || t.name === "Retirement").map(t =>
             <Button key={t.name} disabled={draft !== null} onClick={() => setGreeting({key:t.name,page:{title:t.title,text:t.text,birthday:t.name === "Birthday",retirement:t.name === "Retirement"}})}>
@@ -374,10 +374,10 @@ export function CorridorTv() {
             </Button>)}
           <Button onClick={() => edit([...pages,{title:"Announcement",text:"Announcement",inSlideshow:true}])}>Add announcement</Button>
           <Button onClick={() => edit([...pages,{title:"Safety · Lost Time Injury Free",text:"Safety is everyone’s responsibility",safety:true,inSlideshow:true}])}>Add safety card</Button>
-          <Button variant="outlined" disabled={busy || !count || draft !== null} onClick={() => {
+          {!management && <Button variant="outlined" disabled={busy || !count || draft !== null} onClick={() => {
             setIndex(0); setPlaying(true);
             void document.documentElement.requestFullscreen?.().catch(() => {});
-          }}>Start TV display</Button>
+          }}>Start TV display</Button>}
         </div>
         <h3>Slideshow sequence</h3>
         <p className="pm-small pm-muted">Selected projects play first, followed by the checked cards. Uncheck a card to remove it from the sequence; save changes before starting the display.</p>
@@ -490,7 +490,7 @@ export function CorridorTv() {
         </div>
       </Stack>}
     </Dialog>
-    <Dialog fullScreen open={playing} onClose={stop} aria-label="Display Unit display">
+    <Dialog fullScreen open={playing} onClose={stop} aria-label="Live Display">
       <div className="tv-display-viewport" style={{height:"100%",boxSizing:"border-box",background:"linear-gradient(110deg,rgba(7,25,47,.75),rgba(7,25,47,.46)), url(/branding/corridor-steel-plant.png) center / cover",color:"white",padding:"1vh 1.5vw",display:"flex",flexDirection:"column",overflow:"hidden",overflowWrap:"anywhere"}}>
         <div style={{display:"flex",justifyContent:"space-between",alignItems:"center"}}>
           <span>{count ? `Page ${position + 1} of ${count}` : ""}</span>

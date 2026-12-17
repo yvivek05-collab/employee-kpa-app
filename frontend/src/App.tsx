@@ -191,6 +191,7 @@ function AppRoutes() {
     "/monitoring/admin/corridor-tv": <RedirectWithQuery to="/display-unit" />,
     "/admin/corridor-tv": <RedirectWithQuery to="/display-unit" />,
     "/display-unit": <CorridorTv />,
+    "/display-management": <CorridorTv management />,
     "/monitoring/admin/settings": <MonitoringSettings />,
     "/monitoring/admin/planning-access": <PlanningAccess />,
     "/monitoring/admin/selection": <MonitorSelection />,

@@ -155,7 +155,7 @@ export const companyNavigation: NavigationGroup[] = [
   { title: "Home", pages: [page("/home", "Home", LayoutGrid)] },
   { title: "Project List", pages: [managed("/projects", "Project List", BriefcaseBusiness)] },
   { title: "Organisation Structure", pages: [page("/admin/structure", "Organisation Structure", Network, "employee.view")] },
-  { title: "Display Unit", pages: [page("/display-unit", "Display Unit", LayoutDashboard)] },
+  { title: "Digital Display", pages: [page("/display-unit", "Live Display", LayoutDashboard), page("/display-management", "Display Management", Settings)] },
   { title: "Employee List", pages: [managed("/admin/employees", "Employee List", Users)] },
   {
     // Company administration, outside the modules: logins and access for every module.
@@ -182,7 +182,7 @@ export const companyNavigation: NavigationGroup[] = [
 ];
 /** Pages that show the company menu instead of the Employee Appraisal menu. */
 export const COMPANY_PATHS = new Set(["/home", "/projects", "/admin/structure", "/admin/employees", "/admin/add-employee", "/project-monitoring", "/project-mm", "/project-finance", "/admin/module-access",
-  "/display-unit", "/admin/accounts", "/admin/audit", "/admin/storage", "/admin/backups", "/admin/support-access", "/admin/settings", "/admin/custom-tables", "/custom-tables/design"]);
+  "/display-unit", "/display-management", "/admin/accounts", "/admin/audit", "/admin/storage", "/admin/backups", "/admin/support-access", "/admin/settings", "/admin/custom-tables", "/custom-tables/design"]);
 /** Published custom tables: the module menu group each menu key goes into (see /custom-tables/menu). */
 export const CUSTOM_MENU_GROUP: Record<string, string> = {
   "monitoring.projects": "Projects", "monitoring.capex": "CAPEX", "monitoring.dpr": "DPR / Progress",
@@ -360,7 +360,10 @@ export function canOpenPage(
   const companyAdminUser = !!user?.super_admin || can("admin.users", true);
   // Admin decides which roles see each page (Administration → Module Access → Page visibility).
   if (!companyAdminUser && user?.hidden_pages?.includes(item.to)) return false;
-  if (item.to === "/display-unit") return !!user?.display_unit || !!user?.super_admin || can("admin.users", true);
+  if (item.to === "/display-unit" || item.to === "/display-management") {
+    if (!companyAdminUser && user?.hidden_pages?.includes("/display-unit")) return false;
+    return !!user?.display_unit || companyAdminUser;
+  }
   if (isFinancePath(item.to)) {
     if (user && !user.super_admin && user.company?.modules.project_finance === false) return false;
     return companyAdminUser || !!user?.grants.some((g) => g.permissions.some((p) => p.startsWith("finance.capex.")));

@@ -30,3 +30,15 @@ it("adds a saved card to the sequence and lets it be removed without deleting it
   expect(state.pages[0]?.title).toBe("Announcement");
   expect(api.put).toHaveBeenCalledTimes(2);
 });
+
+
+it("provides card management on the separate Display Management page", async () => {
+  const client = new QueryClient({defaultOptions:{queries:{retry:false}}});
+  render(<QueryClientProvider client={client}><CorridorTv management /></QueryClientProvider>);
+  expect(await screen.findByText("Display Management")).toBeTruthy();
+  expect(screen.getByRole("button", {name:"Add announcement"})).toBeTruthy();
+  expect(screen.queryByRole("button", {name:"Start TV display"})).toBeNull();
+  fireEvent.click(screen.getByRole("button", {name:"Add announcement"}));
+  fireEvent.click(screen.getByRole("button", {name:"Save cards and sequence"}));
+  await waitFor(() => expect(state.pages[0]?.title).toBe("Announcement"));
+});

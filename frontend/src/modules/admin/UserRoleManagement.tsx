@@ -71,13 +71,13 @@ function PageVisibility() {
     <p className="muted">Choose which sections each user can open. Changes take effect when the user refreshes or signs in again.</p>
     {(error || loadError) && <Alert severity="error">{error || errorMessage(loadError)}</Alert>}
     {isLoading && <CircularProgress size={24} />}
-    <div className="table-scroll"><table className="preview-table"><thead><tr><th>User</th><th>Role</th><th>Dashboard</th><th>Reports &amp; Analytics</th><th>Display Unit</th></tr></thead><tbody>
+    <div className="table-scroll"><table className="preview-table"><thead><tr><th>User</th><th>Role</th><th>Dashboard</th><th>Reports &amp; Analytics</th><th>Digital Display</th></tr></thead><tbody>
       {data?.accounts.map(account => <tr key={account.id}>
         <td><strong>{account.name}</strong><br/><small>{account.email || 'Employee account'}</small></td>
         <td>{account.grants.map(grant => grant.role).join(', ') || 'No role'}</td>
         <td><Switch checked={account.show_dashboard} disabled={saving === account.id} inputProps={{ 'aria-label': `Show Dashboard to ${account.name}` }} onChange={(_, checked) => void update(account, 'show_dashboard', checked)} /></td>
         <td><Switch checked={account.show_reports} disabled={saving === account.id} inputProps={{ 'aria-label': `Show Reports and Analytics to ${account.name}` }} onChange={(_, checked) => void update(account, 'show_reports', checked)} /></td>
-        <td><Switch checked={account.display_unit} disabled={saving === account.id} inputProps={{ 'aria-label': `Nominate ${account.name} for Display Unit` }} onChange={(_, checked) => void update(account, 'display_unit', checked)} /></td>
+        <td><Switch checked={account.display_unit} disabled={saving === account.id} inputProps={{ 'aria-label': `Nominate ${account.name} for Digital Display` }} onChange={(_, checked) => void update(account, 'display_unit', checked)} /></td>
       </tr>)}
     </tbody></table></div>
   </div>;

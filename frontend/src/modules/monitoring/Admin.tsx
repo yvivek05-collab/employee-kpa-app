@@ -111,7 +111,7 @@ export function MonitoringSettings() {
           {([['plant_contracts_enabled', 'Contract Details & Appendix-2'], ['plant_dpr_enabled', 'DPR'], ['plant_scurve_enabled', 'S-Curve Planning']] as const).map(([key, label]) => <FormControlLabel key={key} className="full" control={<Checkbox checked={f[key]} disabled={!can("admin:edit")} onChange={e => setF({...f, [key]:e.target.checked})}/>} label={`Enable ${label} for Plant Level AMR projects`} />)}
           <FormControlLabel className="full" control={<Checkbox checked={f.appendix_lock_after_publish} disabled={!can("admin:edit")} onChange={(e) => setF({ ...f, appendix_lock_after_publish: e.target.checked })} />}
             label="Lock Appendix-2 once an S-Curve plan is published (Admin override)" />
-          <TextField type="number" label="Display Unit activity duration (seconds)" value={f.tv_activity_seconds} onChange={(e) => setF({ ...f, tv_activity_seconds: e.target.value })}
+          <TextField type="number" label="Live Display activity duration (seconds)" value={f.tv_activity_seconds} onChange={(e) => setF({ ...f, tv_activity_seconds: e.target.value })}
             helperText="Each activity is shown for this many seconds (1–300). Running displays update within five minutes." inputProps={{ min: 1, max: 300, step: 1 }} disabled={!can("admin:edit")} />
           <TextField type="number" label="DPR backdating allowed (days)" value={f.dpr_backdate_days} onChange={(e) => setF({ ...f, dpr_backdate_days: e.target.value })}
             helperText="Users with DPR access can update daily progress and manpower within this many days; administrators can update older entries." inputProps={{ min: 0, max: 365 }} disabled={!can("admin:edit")} />

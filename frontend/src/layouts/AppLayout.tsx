@@ -150,7 +150,7 @@ export function AppLayout() {
             const active = pages.some((page) => page.to === pathname);
             const isOpen = expanded === group.title;
             const reportGroup = ppmMenu && pages.some(page => page.to === "/ppm/reports") && !!reportMenu?.reports.length;
-            if (pages.length === 1 && !reportGroup)
+            if (pages.length === 1 && !reportGroup && group.title !== "Digital Display")
               return (
                 <NavLink
                   key={group.title}
