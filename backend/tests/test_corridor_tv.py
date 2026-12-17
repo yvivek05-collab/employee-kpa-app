@@ -48,3 +48,14 @@ def test_corridor_cards_can_move_in_and_out_without_losing_content(admin):
     assert saved == [legacy, included]
     assert admin.put(path, json={"previous":saved, "pages":[legacy, card]}).status_code == 200
     assert admin.get(path).json()["data"] == [legacy, card]
+
+
+def test_safety_card_requires_a_valid_lti_date_when_added(admin):
+    path = "/api/v1/monitoring/admin/corridor-tv"
+    draft = {"title":"Safety", "text":"Safety is everyone’s responsibility", "safety":True, "inSlideshow":False}
+    assert admin.put(path, json={"previous":[], "pages":[draft]}).status_code == 200
+    assert admin.put(path, json={"previous":[draft], "pages":[{**draft, "inSlideshow":True}]}).status_code == 422
+    assert admin.put(path, json={"previous":[draft], "pages":[{**draft, "lastLti":"2024-02-30"}]}).status_code == 422
+    ready = {**draft, "inSlideshow":True, "lastLti":"2023-08-04"}
+    assert admin.put(path, json={"previous":[draft], "pages":[ready]}).status_code == 200
+    assert admin.get(path).json()["data"] == [ready]

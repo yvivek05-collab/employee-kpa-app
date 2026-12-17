@@ -11,8 +11,9 @@ import { fmtDate, pct, num } from "./pm";
 
 import "./corridorCountdown.css";
 import { TvRedesign } from "./TvRedesign";
+import { SafetyCard } from "./SafetyCard";
 
-type DisplayPage = { title: string; text: string; inSlideshow?: boolean; birthday?: boolean; template?: number; retirement?: boolean; slideImage?: string; portrait?: string };
+type DisplayPage = { title: string; text: string; inSlideshow?: boolean; safety?: boolean; lastLti?: string; birthday?: boolean; template?: number; retirement?: boolean; slideImage?: string; portrait?: string };
 
 async function readPortrait(file: File) {
   const bitmap = await createImageBitmap(file);
@@ -295,7 +296,7 @@ export function CorridorTv() {
   const save = async () => {
     const ready = pages.map((page, i) => {
       const changed = !previous.includes(page);
-      if (page.inSlideshow === false && changed && (!previous[i] || previous[i].inSlideshow === false) && window.confirm(`Move “${page.title}” into the slideshow sequence?`))
+      if (page.inSlideshow === false && (!page.safety || page.lastLti) && changed && (!previous[i] || previous[i].inSlideshow === false) && window.confirm(`Move “${page.title}” into the slideshow sequence?`))
         return {...page, inSlideshow:true};
       return page;
     });
@@ -372,6 +373,7 @@ export function CorridorTv() {
               Add {t.name.toLowerCase()} card
             </Button>)}
           <Button onClick={() => edit([...pages,{title:"Announcement",text:"Announcement",inSlideshow:false}])}>Add announcement</Button>
+          <Button onClick={() => edit([...pages,{title:"Safety · Lost Time Injury Free",text:"Safety is everyone’s responsibility",safety:true,inSlideshow:false}])}>Add safety card</Button>
         </div>
         <h3>Slideshow sequence</h3>
         <p className="pm-small pm-muted">Selected projects play first, followed by the cards in this sequence. Save changes before starting the display.</p>
@@ -382,7 +384,7 @@ export function CorridorTv() {
           {pages.map((p,i) => <Stack key={i} spacing={1} sx={{mb:2}}>
             <TextField label={`Page ${i+1} title`} value={p.title} inputProps={{maxLength:100}}
               onChange={e => edit(pages.map((item,j) => j === i ? {...item,title:e.target.value} : item))} />
-            {<div className="pm-actions">
+            {!p.safety && <div className="pm-actions">
               {(["portrait", "slideImage"] as const).map(field => <span key={field}>
                 {p[field] && <img src={p[field]} width={64} alt={field === "portrait" ? "Selected portrait" : "Complete slide preview"} />}
                 <Button component="label">{field === "portrait" ? "Upload portrait" : "Upload complete slide (up to 2 MB)"}
@@ -403,11 +405,13 @@ export function CorridorTv() {
                 </Button>}
               </span>)}
             </div>}
-            <TextField label={p.birthday ? "Birthday message" : p.retirement ? "Retirement slogan" : "Information"} multiline minRows={2} value={p.text} inputProps={{maxLength:1200}}
-              onChange={e => edit(pages.map((item,j) => j === i ? {...item,text:e.target.value} : item))} />
+            {p.safety && <><TextField type="date" label="Last LTI date" value={p.lastLti || ""} onChange={e => edit(pages.map((item,j) => j === i ? {...item,lastLti:e.target.value || undefined} : item))} InputLabelProps={{shrink:true}} helperText="Enter the verified last lost time injury date. Safe hours are elapsed days × 24." />
+              <div aria-label="Safety card preview" style={{width:"min(100%, 760px)",aspectRatio:"1200 / 650"}}><SafetyCard lastLti={p.lastLti} serverTime={progress.data?.serverTime} serverReceivedAt={progress.data?.serverReceivedAt} /></div></>}
+            {!p.safety && <TextField label={p.birthday ? "Birthday message" : p.retirement ? "Retirement slogan" : "Information"} multiline minRows={2} value={p.text} inputProps={{maxLength:1200}}
+              onChange={e => edit(pages.map((item,j) => j === i ? {...item,text:e.target.value} : item))} />}
             <div className="pm-actions">
               <span>{p.inSlideshow === false ? "Outside slideshow" : "In slideshow"}</span>
-              <Button onClick={() => edit(pages.map((item,j) => j === i ? {...item,inSlideshow:item.inSlideshow === false} : item))}>{p.inSlideshow === false ? "Move into slideshow" : "Move out of slideshow"}</Button>
+              <Button disabled={!!p.safety && !p.lastLti && p.inSlideshow === false} onClick={() => edit(pages.map((item,j) => j === i ? {...item,inSlideshow:item.inSlideshow === false} : item))}>{p.inSlideshow === false ? "Move into slideshow" : "Move out of slideshow"}</Button>
               {p.inSlideshow !== false && <><Button disabled={!pages.slice(0,i).some(item => item.inSlideshow !== false)} onClick={() => move(i,-1)}>Move up</Button>
               <Button disabled={!pages.slice(i+1).some(item => item.inSlideshow !== false)} onClick={() => move(i,1)}>Move down</Button></>}
               <Button color="error" onClick={() => edit(pages.filter((_,j) => j !== i))}>Delete card</Button>
@@ -490,7 +494,7 @@ export function CorridorTv() {
           <Button sx={{color:"white"}} onClick={stop}>Exit display</Button>
         </div>
         <FittedSlide key={JSON.stringify([slideKey, index])} isProject={!!project} duration={duration}>
-        {project && progress.data ? (project.activities.length ? <TvRedesign project={project} data={progress.data} onComplete={() => setIndex(i => i + 1)} /> : <ProjectDashboardLegacy project={project} data={progress.data} />) : active?.slideImage ? <img className="tv-uploaded-slide" src={active.slideImage} alt={active.title} /> : (active?.birthday || active?.retirement) ? <CelebrationCard page={active} /> : <>
+        {project && progress.data ? (project.activities.length ? <TvRedesign project={project} data={progress.data} onComplete={() => setIndex(i => i + 1)} /> : <ProjectDashboardLegacy project={project} data={progress.data} />) : active?.safety ? <SafetyCard lastLti={active.lastLti} serverTime={progress.data?.serverTime} serverReceivedAt={progress.data?.serverReceivedAt} /> : active?.slideImage ? <img className="tv-uploaded-slide" src={active.slideImage} alt={active.title} /> : (active?.birthday || active?.retirement) ? <CelebrationCard page={active} /> : <>
         <h1 style={{fontSize:"clamp(28px, 4vw, 80px)",marginBottom:"1vh"}}>{active?.title ?? "No display pages"}</h1>
         <div style={{whiteSpace:"pre-wrap",fontSize:active && active.text.length > 500 ? "clamp(16px, 2.6vmin, 40px)" : "clamp(20px, 3.6vmin, 60px)"}}>{active?.text}</div></>}
         </FittedSlide>

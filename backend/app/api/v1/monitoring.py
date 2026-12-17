@@ -1154,6 +1154,19 @@ def display_access(user=Depends(current_user), db=Depends(get_db, scope="functio
 
 
 class CorridorPage(Input):
+    safety: bool | None = None
+    lastLti: str | None = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
+
+    @field_validator("lastLti")
+    @classmethod
+    def valid_lti_date(cls, value):
+        if value is not None:
+            try:
+                date.fromisoformat(value)
+            except ValueError:
+                raise ValueError("Enter a valid last LTI date")
+        return value
+
     inSlideshow: bool | None = None  # Missing on existing pages means included.
     template: int | None = Field(default=None, ge=0, le=3)
     birthday: bool | None = None
@@ -1177,6 +1190,12 @@ def corridor_playlist(a: Access = Depends(display_access), db=Depends(get_db, sc
 @router.put("/admin/corridor-tv")
 def save_corridor_playlist(body: CorridorPlaylist, request: Request, a: Access = Depends(display_access), db=Depends(get_db, scope="function")):
     performance.lock(db, a.user)
+    for page in body.pages:
+        if page.safety and page.inSlideshow is not False:
+            if not page.lastLti:
+                raise HTTPException(422, "Enter the last LTI date before adding the safety card to the slideshow")
+            if date.fromisoformat(page.lastLti) > a.today:
+                raise HTTPException(422, "The last LTI date cannot be in the future")
     settings = settings_of(db, a.user.organization_id)
     previous = settings.corridor_pages or []
     if previous != [page.model_dump(exclude_none=True) for page in body.previous]:
