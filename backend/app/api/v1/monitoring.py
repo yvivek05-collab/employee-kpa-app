@@ -1154,6 +1154,21 @@ def display_access(user=Depends(current_user), db=Depends(get_db, scope="functio
 
 
 class CorridorPage(Input):
+    inauguration: bool | None = None
+    eventDate: str | None = Field(default=None, max_length=80)
+    eventTime: str | None = Field(default=None, max_length=80)
+    inauguratedBy: str | None = Field(default=None, max_length=200)
+    eventDepartment: str | None = Field(default=None, max_length=150)
+    projectPhotos: list[str | None] | None = Field(default=None, max_length=3)
+
+    @field_validator("projectPhotos")
+    @classmethod
+    def valid_project_photos(cls, photos):
+        import re
+        if photos and any(photo is not None and (len(photo) > 180000 or not re.fullmatch(r"data:image/jpeg;base64,[A-Za-z0-9+/]+=*", photo)) for photo in photos):
+            raise ValueError("Invalid project photo")
+        return photos
+
     safety: bool | None = None
     lastLti: str | None = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
 

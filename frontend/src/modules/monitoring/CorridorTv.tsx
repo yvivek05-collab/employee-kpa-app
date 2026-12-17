@@ -13,7 +13,21 @@ import "./corridorCountdown.css";
 import { TvRedesign } from "./TvRedesign";
 import { SafetyCard } from "./SafetyCard";
 
-type DisplayPage = { title: string; text: string; inSlideshow?: boolean; safety?: boolean; lastLti?: string; birthday?: boolean; template?: number; retirement?: boolean; slideImage?: string; portrait?: string };
+type DisplayPage = { title: string; text: string; inSlideshow?: boolean; safety?: boolean; lastLti?: string; birthday?: boolean; template?: number; retirement?: boolean; slideImage?: string; portrait?: string; inauguration?: boolean; eventDate?: string; eventTime?: string; inauguratedBy?: string; eventDepartment?: string; projectPhotos?: (string | null)[] };
+
+function InaugurationCard({page}: {page: DisplayPage}) {
+  return <article className="tv-inauguration" aria-label="Inauguration card preview">
+    <header><strong>ROURKELA STEEL PLANT</strong><span>{page.eventDepartment || "INTEGRATED PROJECTS DEPARTMENT"}</span></header>
+    <main><div className="tv-inauguration-details">
+      <div className="tv-inauguration-banner">INAUGURATION CEREMONY</div>
+      <h1>{page.title}</h1><p>{page.text}</p>
+      <div className="tv-inauguration-date">{page.eventDate || "EVENT DATE"} <em>|</em> {page.eventTime || "EVENT TIME"}</div>
+      <div className="tv-inauguration-ribbon" aria-hidden="true">✂</div>
+      <div className="tv-inauguration-by">{page.inauguratedBy || "Inauguration by"}</div>
+    </div><div className="tv-inauguration-photos">{[0,1,2].map(i => <div key={i}>{page.projectPhotos?.[i] ? <img src={page.projectPhotos[i]!} alt={`Project photo ${i+1}`} /> : <span>PROJECT PHOTO {i+1}</span>}</div>)}</div></main>
+    <footer>{page.eventDepartment || "INTEGRATED PROJECTS DEPARTMENT"}</footer>
+  </article>;
+}
 
 async function readPortrait(file: File) {
   const bitmap = await createImageBitmap(file);
@@ -380,6 +394,7 @@ export function CorridorTv({management = false}: {management?: boolean}) {
               Add {t.name.toLowerCase()} card
             </Button>)}
           <Button onClick={() => edit([...pages,{title:"Announcement",text:"Announcement",inSlideshow:true}])}>Add announcement</Button>
+          <Button onClick={() => edit([...pages,{title:"Project name",text:"You are invited to attend the inauguration ceremony.",inauguration:true,eventDepartment:"INTEGRATED PROJECTS DEPARTMENT",eventDate:"",eventTime:"",inauguratedBy:"Inauguration by",inSlideshow:true}])}>Add inauguration card</Button>
           <Button onClick={() => edit([...pages,{title:"Safety · Lost Time Injury Free",text:"Safety is everyone’s responsibility",safety:true,inSlideshow:true}])}>Add safety card</Button>
         </div>
         <h3>Slideshow sequence</h3>
@@ -398,7 +413,19 @@ export function CorridorTv({management = false}: {management?: boolean}) {
               <div aria-label="Safety card preview" className="tv-safety-editor-preview"><SafetyCard lastLti={p.lastLti} serverTime={progress.data?.serverTime} serverReceivedAt={progress.data?.serverReceivedAt} /></div>
             </div> : <TextField label={`Page ${i+1} title`} value={p.title} inputProps={{maxLength:100}}
               onChange={e => edit(pages.map((item,j) => j === i ? {...item,title:e.target.value} : item))} />}
-            {!p.safety && <div className="pm-actions">
+            {p.inauguration && <>
+              <TextField label="Department" value={p.eventDepartment || ""} inputProps={{maxLength:150}} onChange={e => edit(pages.map((item,j) => j === i ? {...item,eventDepartment:e.target.value} : item))} />
+              <TextField label="Event date" value={p.eventDate || ""} inputProps={{maxLength:80}} onChange={e => edit(pages.map((item,j) => j === i ? {...item,eventDate:e.target.value} : item))} />
+              <TextField label="Event time" value={p.eventTime || ""} inputProps={{maxLength:80}} onChange={e => edit(pages.map((item,j) => j === i ? {...item,eventTime:e.target.value} : item))} />
+              <TextField label="Inauguration by" value={p.inauguratedBy || ""} inputProps={{maxLength:200}} onChange={e => edit(pages.map((item,j) => j === i ? {...item,inauguratedBy:e.target.value} : item))} />
+              <div className="pm-actions">{[0,1,2].map(photoIndex => <span key={photoIndex}><Button component="label">Upload project photo {photoIndex+1}<input hidden type="file" accept="image/jpeg,image/png,image/webp" onChange={async e => {
+                const file = e.target.files?.[0]; e.target.value = ""; if (!file) return;
+                setBusy(true); try { const photo = await readPortrait(file); const photos = [...(p.projectPhotos || [null,null,null])]; photos[photoIndex] = photo; edit(pages.map((item,j) => j === i ? {...item,projectPhotos:photos} : item)); }
+                catch (err) { setMessage(err instanceof Error ? err.message : "Could not read the image."); } finally { setBusy(false); }
+              }} /></Button>{p.projectPhotos?.[photoIndex] && <Button onClick={() => { const photos = [...(p.projectPhotos || [])]; photos[photoIndex] = null; edit(pages.map((item,j) => j === i ? {...item,projectPhotos:photos} : item)); }}>Remove photo {photoIndex+1}</Button>}</span>)}</div>
+              <div className="tv-inauguration-preview"><InaugurationCard page={p} /></div>
+            </>}
+            {!p.safety && !p.inauguration && <div className="pm-actions">
               {(["portrait", "slideImage"] as const).map(field => <span key={field}>
                 {p[field] && <img src={p[field]} width={64} alt={field === "portrait" ? "Selected portrait" : "Complete slide preview"} />}
                 <Button component="label">{field === "portrait" ? "Upload portrait" : "Upload complete slide (up to 2 MB)"}
@@ -419,7 +446,7 @@ export function CorridorTv({management = false}: {management?: boolean}) {
                 </Button>}
               </span>)}
             </div>}
-            {!p.safety && <TextField label={p.birthday ? "Birthday message" : p.retirement ? "Retirement slogan" : "Information"} multiline minRows={2} value={p.text} inputProps={{maxLength:1200}}
+            {!p.safety && <TextField label={p.inauguration ? "Invitation message" : p.birthday ? "Birthday message" : p.retirement ? "Retirement slogan" : "Information"} multiline minRows={2} value={p.text} inputProps={{maxLength:1200}}
               onChange={e => edit(pages.map((item,j) => j === i ? {...item,text:e.target.value} : item))} />}
             <div className="pm-actions">
               <span>{p.inSlideshow === false ? "Not ready for display" : "Ready for Display"}</span>
@@ -504,7 +531,7 @@ export function CorridorTv({management = false}: {management?: boolean}) {
           <Button sx={{color:"white"}} onClick={stop}>Exit display</Button>
         </div>
         <FittedSlide key={JSON.stringify([slideKey, index])} isProject={!!project} duration={duration}>
-        {project && progress.data ? (project.activities.length ? <TvRedesign project={project} data={progress.data} onComplete={() => setIndex(i => i + 1)} /> : <ProjectDashboardLegacy project={project} data={progress.data} />) : active?.safety ? <SafetyCard lastLti={active.lastLti} serverTime={progress.data?.serverTime} serverReceivedAt={progress.data?.serverReceivedAt} /> : active?.slideImage ? <img className="tv-uploaded-slide" src={active.slideImage} alt={active.title} /> : (active?.birthday || active?.retirement) ? <CelebrationCard page={active} /> : <>
+        {project && progress.data ? (project.activities.length ? <TvRedesign project={project} data={progress.data} onComplete={() => setIndex(i => i + 1)} /> : <ProjectDashboardLegacy project={project} data={progress.data} />) : active?.safety ? <SafetyCard lastLti={active.lastLti} serverTime={progress.data?.serverTime} serverReceivedAt={progress.data?.serverReceivedAt} /> : active?.inauguration ? <InaugurationCard page={active} /> : active?.slideImage ? <img className="tv-uploaded-slide" src={active.slideImage} alt={active.title} /> : (active?.birthday || active?.retirement) ? <CelebrationCard page={active} /> : <>
         <h1 style={{fontSize:"clamp(28px, 4vw, 80px)",marginBottom:"1vh"}}>{active?.title ?? "No display pages"}</h1>
         <div style={{whiteSpace:"pre-wrap",fontSize:active && active.text.length > 500 ? "clamp(16px, 2.6vmin, 40px)" : "clamp(20px, 3.6vmin, 60px)"}}>{active?.text}</div></>}
         </FittedSlide>

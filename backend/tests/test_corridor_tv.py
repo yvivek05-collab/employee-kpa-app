@@ -50,6 +50,15 @@ def test_corridor_cards_can_move_in_and_out_without_losing_content(admin):
     assert admin.get(path).json()["data"] == [legacy, card]
 
 
+def test_inauguration_card_retains_editable_content(admin):
+    path = "/api/v1/monitoring/admin/corridor-tv"
+    card = {"title": "TS-2 Project", "text": "Please join us", "inauguration": True,
+            "eventDate": "18 December", "eventTime": "11:00 AM", "inauguratedBy": "Honourable DIC",
+            "eventDepartment": "Projects", "projectPhotos": [None, None, None], "inSlideshow": True}
+    assert admin.put(path, json={"previous": [], "pages": [card]}).status_code == 200
+    assert admin.get(path).json()["data"] == [card]
+
+
 def test_safety_card_requires_a_valid_lti_date_when_added(admin):
     path = "/api/v1/monitoring/admin/corridor-tv"
     draft = {"title":"Safety", "text":"Safety is everyone’s responsibility", "safety":True, "inSlideshow":False}
