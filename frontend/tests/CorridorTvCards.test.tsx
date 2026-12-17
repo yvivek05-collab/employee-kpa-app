@@ -22,7 +22,7 @@ it("manages card inclusion without deleting the saved card", async () => {
   fireEvent.click(screen.getByRole("button", {name:"Save cards and sequence"}));
   await waitFor(() => expect(state.pages[0]?.inSlideshow).toBe(true));
   await waitFor(() => expect((screen.getByRole("button", {name:"Save cards and sequence"}) as HTMLButtonElement).disabled).toBe(true));
-  fireEvent.click(screen.getByRole("button", {name:"Move out of slideshow"}));
+  fireEvent.click(screen.getByRole("button", {name:"Remove from ready"}));
   fireEvent.click(screen.getByRole("button", {name:"Save cards and sequence"}));
   await waitFor(() => expect(state.pages[0]?.inSlideshow).toBe(false));
   expect(state.pages[0]?.title).toBe("Announcement");
@@ -34,18 +34,30 @@ it("keeps Live Display limited to selecting items and starting playback", async 
   const client = new QueryClient({defaultOptions:{queries:{retry:false}}});
   render(<QueryClientProvider client={client}><CorridorTv /></QueryClientProvider>);
   const safety = await screen.findByRole("checkbox", {name:"Safety"}) as HTMLInputElement;
-  const birthday = screen.getByRole("checkbox", {name:"Birthday"}) as HTMLInputElement;
   expect(safety.checked).toBe(true);
-  expect(birthday.checked).toBe(false);
+  expect(screen.queryByRole("checkbox", {name:"Birthday"})).toBeNull();
   expect(screen.getByRole("button", {name:"Start TV display"})).toBeTruthy();
   expect(screen.queryByRole("button", {name:"Add announcement"})).toBeNull();
   expect(screen.queryByText("Slideshow sequence")).toBeNull();
   fireEvent.click(safety);
   expect((screen.getByRole("button", {name:"Start TV display"}) as HTMLButtonElement).disabled).toBe(true);
-  fireEvent.click(birthday);
+  fireEvent.click(safety);
   expect((screen.getByRole("button", {name:"Start TV display"}) as HTMLButtonElement).disabled).toBe(false);
   expect(api.put).not.toHaveBeenCalled();
   expect(state.pages[0].inSlideshow).toBe(true);
+});
+
+it("shows a saved card in Live Display when management marks it ready", async () => {
+  state.pages = [{title:"Birthday", text:"Best wishes", inSlideshow:false}];
+  const client = new QueryClient({defaultOptions:{queries:{retry:false}}});
+  const view = render(<QueryClientProvider client={client}><CorridorTv management /></QueryClientProvider>);
+  fireEvent.click(await screen.findByRole("button", {name:"Mark ready for display"}));
+  fireEvent.click(screen.getByRole("button", {name:"Save cards and sequence"}));
+  await waitFor(() => expect(state.pages[0]?.inSlideshow).toBe(true));
+  view.unmount();
+  const liveClient = new QueryClient({defaultOptions:{queries:{retry:false}}});
+  render(<QueryClientProvider client={liveClient}><CorridorTv /></QueryClientProvider>);
+  expect((await screen.findByRole("checkbox", {name:"Birthday"}) as HTMLInputElement).checked).toBe(true);
 });
 
 it("provides card management on the separate Display Management page", async () => {

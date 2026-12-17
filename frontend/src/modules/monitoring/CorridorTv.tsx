@@ -267,7 +267,7 @@ export function CorridorTv({management = false}: {management?: boolean}) {
     key: `project:${project.id}`, label: project.name, project,
   }));
   const copies = new Map<string, number>();
-  const savedSlides: Slide[] = saved.map(page => {
+  const savedSlides: Slide[] = saved.filter(page => page.inSlideshow !== false).map(page => {
     const content = JSON.stringify([page.title, page.text]);
     const copy = copies.get(content) ?? 0;
     copies.set(content, copy + 1);
@@ -362,7 +362,7 @@ export function CorridorTv({management = false}: {management?: boolean}) {
             }} />
             {slide.label}
           </label>)}
-          {savedSlides.length > 0 && <div style={{marginTop:8,fontWeight:600}}>Saved cards</div>}
+          {savedSlides.length > 0 && <div style={{marginTop:8,fontWeight:600}}>Ready for Display</div>}
           {savedSlides.map(slide => <label key={slide.key} style={{display:"block",marginLeft:20}}>
             <input type="checkbox" checked={cardSelected(slide)} disabled={!!slide.page?.safety && !slide.page.lastLti}
               onChange={e => setCardChoices(current => ({...current, [slide.key]:e.target.checked}))} />
@@ -383,12 +383,14 @@ export function CorridorTv({management = false}: {management?: boolean}) {
           <Button onClick={() => edit([...pages,{title:"Safety · Lost Time Injury Free",text:"Safety is everyone’s responsibility",safety:true,inSlideshow:true}])}>Add safety card</Button>
         </div>
         <h3>Slideshow sequence</h3>
-        <p className="pm-small pm-muted">Selected projects play first, followed by the checked cards. Uncheck a card to remove it from the sequence; save changes before starting the display.</p>
+        <p className="pm-small pm-muted">Ready cards appear in Live Display after saving. Projects play first, followed by the selected ready cards.</p>
         <ol>{projectSlides.filter(slide => selected.has(slide.key)).map(slide => <li key={slide.key}>{slide.label} (project)</li>)}{pages.map((page,i) => page.inSlideshow !== false && <li key={`sequence-${i}`}>{page.title}</li>)}</ol>
         <h3>Saved cards</h3>
         {message && <div role="status">{message}</div>}
         <fieldset disabled={busy} style={{border:0, padding:0, margin:0}}>
-          {pages.map((p,i) => <Stack key={i} spacing={1} sx={{mb:2}}>
+          {[true, false].map(ready => <section key={String(ready)}>
+          <h4>{ready ? "Ready for Display" : "Not ready for display"} ({pages.filter(p => (p.inSlideshow !== false) === ready).length})</h4>
+          {pages.map((p,i) => (p.inSlideshow !== false) === ready && <Stack key={i} spacing={1} sx={{mb:2}}>
             {p.safety ? <div className="tv-safety-editor">
               <TextField label={`Page ${i+1} title`} value={p.title} inputProps={{maxLength:100}}
                 onChange={e => edit(pages.map((item,j) => j === i ? {...item,title:e.target.value} : item))} />
@@ -420,13 +422,14 @@ export function CorridorTv({management = false}: {management?: boolean}) {
             {!p.safety && <TextField label={p.birthday ? "Birthday message" : p.retirement ? "Retirement slogan" : "Information"} multiline minRows={2} value={p.text} inputProps={{maxLength:1200}}
               onChange={e => edit(pages.map((item,j) => j === i ? {...item,text:e.target.value} : item))} />}
             <div className="pm-actions">
-              <span>{p.inSlideshow === false ? "Outside slideshow" : "In slideshow"}</span>
-              <Button disabled={!!p.safety && !p.lastLti && p.inSlideshow === false} onClick={() => edit(pages.map((item,j) => j === i ? {...item,inSlideshow:item.inSlideshow === false} : item))}>{p.inSlideshow === false ? "Move into slideshow" : "Move out of slideshow"}</Button>
+              <span>{p.inSlideshow === false ? "Not ready for display" : "Ready for Display"}</span>
+              <Button disabled={!!p.safety && !p.lastLti && p.inSlideshow === false} onClick={() => edit(pages.map((item,j) => j === i ? {...item,inSlideshow:item.inSlideshow === false} : item))}>{p.inSlideshow === false ? "Mark ready for display" : "Remove from ready"}</Button>
               {p.inSlideshow !== false && <><Button disabled={!pages.slice(0,i).some(item => item.inSlideshow !== false)} onClick={() => move(i,-1)}>Move up</Button>
               <Button disabled={!pages.slice(i+1).some(item => item.inSlideshow !== false)} onClick={() => move(i,1)}>Move down</Button></>}
               <Button color="error" onClick={() => edit(pages.filter((_,j) => j !== i))}>Delete card</Button>
             </div>
           </Stack>)}
+          </section>)}
           <div className="pm-actions">
 
             <Button variant="contained" disabled={!draft || pages.some(p => !p.title.trim() || !p.text.trim() || (!!p.safety && p.inSlideshow !== false && !p.lastLti))} onClick={save}>Save cards and sequence</Button>
