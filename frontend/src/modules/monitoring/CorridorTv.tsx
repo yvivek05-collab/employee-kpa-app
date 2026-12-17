@@ -294,15 +294,9 @@ export function CorridorTv() {
     if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
   };
   const save = async () => {
-    const ready = pages.map((page, i) => {
-      const changed = !previous.includes(page);
-      if (page.inSlideshow === false && (!page.safety || page.lastLti) && changed && (!previous[i] || previous[i].inSlideshow === false) && window.confirm(`Move “${page.title}” into the slideshow sequence?`))
-        return {...page, inSlideshow:true};
-      return page;
-    });
     setBusy(true);
     try {
-      await api.put(endpoint, {pages:ready, previous});
+      await api.put(endpoint, {pages, previous});
       await query.refetch({throwOnError:true});
       setDraft(null);
       setMessage("Cards and slideshow sequence saved.");
@@ -354,7 +348,7 @@ export function CorridorTv() {
       <Stack spacing={2}>
         {progress.isError && <Alert severity="warning">{errorMessage(progress.error)}</Alert>}
         <fieldset>
-          <legend>Projects to show ({selected.size} selected)</legend>
+          <legend>Projects and cards to show ({selected.size} projects, {pages.filter(page => page.inSlideshow !== false).length} cards)</legend>
           {projectSlides.length > 0 && <label style={{display:"block",fontWeight:600}}>
             <input type="checkbox" checked={projectSlides.every(slide => selected.has(slide.key))}
               onChange={e => choose(projectSlides.map(slide => slide.key), e.target.checked)} />
@@ -366,17 +360,23 @@ export function CorridorTv() {
             }} />
             {slide.label}
           </label>)}
+          {pages.length > 0 && <div style={{marginTop:8,fontWeight:600}}>Saved cards</div>}
+          {pages.map((page, i) => <label key={`show-card-${i}`} style={{display:"block",marginLeft:20}}>
+            <input type="checkbox" checked={page.inSlideshow !== false} disabled={busy || (!!page.safety && !page.lastLti && page.inSlideshow === false)}
+              onChange={e => edit(pages.map((item,j) => j === i ? {...item,inSlideshow:e.target.checked} : item))} />
+            {page.title || "Untitled card"}
+          </label>)}
         </fieldset>
         <div className="pm-actions">
           {announcementTemplates.filter(t => t.name === "Birthday" || t.name === "Retirement").map(t =>
             <Button key={t.name} disabled={draft !== null} onClick={() => setGreeting({key:t.name,page:{title:t.title,text:t.text,birthday:t.name === "Birthday",retirement:t.name === "Retirement"}})}>
               Add {t.name.toLowerCase()} card
             </Button>)}
-          <Button onClick={() => edit([...pages,{title:"Announcement",text:"Announcement",inSlideshow:false}])}>Add announcement</Button>
-          <Button onClick={() => edit([...pages,{title:"Safety · Lost Time Injury Free",text:"Safety is everyone’s responsibility",safety:true,inSlideshow:false}])}>Add safety card</Button>
+          <Button onClick={() => edit([...pages,{title:"Announcement",text:"Announcement",inSlideshow:true}])}>Add announcement</Button>
+          <Button onClick={() => edit([...pages,{title:"Safety · Lost Time Injury Free",text:"Safety is everyone’s responsibility",safety:true,inSlideshow:true}])}>Add safety card</Button>
         </div>
         <h3>Slideshow sequence</h3>
-        <p className="pm-small pm-muted">Selected projects play first, followed by the cards in this sequence. Save changes before starting the display.</p>
+        <p className="pm-small pm-muted">Selected projects play first, followed by the checked cards. Uncheck a card to remove it from the sequence; save changes before starting the display.</p>
         <ol>{projectSlides.filter(slide => selected.has(slide.key)).map(slide => <li key={slide.key}>{slide.label} (project)</li>)}{pages.map((page,i) => page.inSlideshow !== false && <li key={`sequence-${i}`}>{page.title}</li>)}</ol>
         <h3>Saved cards</h3>
         {message && <div role="status">{message}</div>}
@@ -419,7 +419,7 @@ export function CorridorTv() {
           </Stack>)}
           <div className="pm-actions">
 
-            <Button variant="contained" disabled={!draft || pages.some(p => !p.title.trim() || !p.text.trim())} onClick={save}>Save cards and sequence</Button>
+            <Button variant="contained" disabled={!draft || pages.some(p => !p.title.trim() || !p.text.trim() || (!!p.safety && p.inSlideshow !== false && !p.lastLti))} onClick={save}>Save cards and sequence</Button>
             {draft && <Button onClick={async () => {await query.refetch(); setDraft(null); setMessage("");}}>Reload saved pages</Button>}
             <Button variant="outlined" disabled={!count || draft !== null} onClick={() => {
               setIndex(0); setPlaying(true);
@@ -477,10 +477,10 @@ export function CorridorTv() {
           <Button variant="contained" disabled={busy || !greeting.page.text.trim() || !greeting.page.portrait} onClick={async () => {
             setBusy(true); setMessage("");
             try {
-              const page = {...greeting.page, inSlideshow:window.confirm("Move this card into the slideshow sequence?"), title:greeting.page.title.trim() || (greeting.page.birthday ? "Happy birthday!" : "Happy retirement!")};
+              const page = {...greeting.page, inSlideshow:true, title:greeting.page.title.trim() || (greeting.page.birthday ? "Happy birthday!" : "Happy retirement!")};
               await api.put(endpoint, {pages:[...saved,page], previous:saved});
               await query.refetch({throwOnError:true});
-              setGreeting(null); setMessage(page.inSlideshow ? "Card saved and moved into the slideshow." : "Card saved outside the slideshow.");
+              setGreeting(null); setMessage("Card saved and added to the slideshow.");
             } catch (error) { setMessage(errorMessage(error)); }
             finally { setBusy(false); }
           }}>Save card</Button>

@@ -1,0 +1,32 @@
+// @vitest-environment jsdom
+import { afterEach, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+
+const state = vi.hoisted(() => ({ pages: [] as Array<Record<string, unknown>> }));
+vi.mock("../src/api/client", () => ({
+  get: vi.fn(async (path: string) => path.includes("corridor-tv") ? state.pages : { projects: [], fy:"2026-27", months:[], reportMonth:null, portfolio:[], groups:[] }),
+  api: { put: vi.fn(async (_path: string, body: {pages: Array<Record<string, unknown>>}) => { state.pages = body.pages; return {data:{data:state.pages}}; }) },
+  errorMessage: (error: unknown) => String(error),
+}));
+vi.mock("../src/modules/monitoring/TvRedesign", () => ({ TvRedesign: () => null }));
+import { CorridorTv } from "../src/modules/monitoring/CorridorTv";
+import { api } from "../src/api/client";
+
+afterEach(() => { cleanup(); state.pages = []; vi.clearAllMocks(); });
+
+it("adds a saved card to the sequence and lets it be removed without deleting it", async () => {
+  const client = new QueryClient({defaultOptions:{queries:{retry:false}}});
+  render(<QueryClientProvider client={client}><CorridorTv /></QueryClientProvider>);
+  fireEvent.click(await screen.findByRole("button", {name:"Add announcement"}));
+  const card = screen.getByRole("checkbox", {name:"Announcement"}) as HTMLInputElement;
+  expect(card.checked).toBe(true);
+  fireEvent.click(screen.getByRole("button", {name:"Save cards and sequence"}));
+  await waitFor(() => expect(state.pages[0]?.inSlideshow).toBe(true));
+  await waitFor(() => expect(screen.getByRole("checkbox", {name:"Announcement"})).toBeTruthy());
+  fireEvent.click(screen.getByRole("checkbox", {name:"Announcement"}));
+  fireEvent.click(screen.getByRole("button", {name:"Save cards and sequence"}));
+  await waitFor(() => expect(state.pages[0]?.inSlideshow).toBe(false));
+  expect(state.pages[0]?.title).toBe("Announcement");
+  expect(api.put).toHaveBeenCalledTimes(2);
+});
