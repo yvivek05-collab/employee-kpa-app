@@ -232,7 +232,7 @@ function FittedSlide({ children, isProject, duration }: { children: ReactNode; i
 }
 
 const TV_RESUME_KEY = "corridor-tv-deployment-resume";
-function readTvResume(): {selected: string[]; index: number} | null {
+function readTvResume(): {selected: string[]; index: number; cardChoices?: Record<string, boolean>} | null {
   try {
     const saved = sessionStorage.getItem(TV_RESUME_KEY);
     sessionStorage.removeItem(TV_RESUME_KEY);
@@ -258,21 +258,23 @@ export function CorridorTv({management = false}: {management?: boolean}) {
     refetchInterval: playing ? 60000 : false, refetchIntervalInBackground: true });
   const projects = progress.data?.projects.filter(project => project.activities.length) ?? [];
   const [selected, setSelected] = useState<Set<string>>(() => new Set(resume?.selected ?? []));
+  const [cardChoices, setCardChoices] = useState<Record<string, boolean>>(() => resume?.cardChoices ?? {});
 
-  const resumeState = useRef({selected, index});
-  resumeState.current = {selected, index};
+  const resumeState = useRef({selected, index, cardChoices});
+  resumeState.current = {selected, index, cardChoices};
   const [greeting, setGreeting] = useState<{key:string; page:DisplayPage} | null>(null);
   const projectSlides: Slide[] = projects.map(project => ({
     key: `project:${project.id}`, label: project.name, project,
   }));
   const copies = new Map<string, number>();
-  const savedSlides: Slide[] = saved.filter(page => page.inSlideshow !== false).map(page => {
+  const savedSlides: Slide[] = saved.map(page => {
     const content = JSON.stringify([page.title, page.text]);
     const copy = copies.get(content) ?? 0;
     copies.set(content, copy + 1);
     return {key: `saved:${content}:${copy}`, label: page.title, page};
   });
-  const playlist = [...projectSlides.filter(slide => selected.has(slide.key)), ...savedSlides];
+  const cardSelected = (slide: Slide) => !!slide.page && !(slide.page.safety && !slide.page.lastLti) && (cardChoices[slide.key] ?? (slide.page.inSlideshow !== false));
+  const playlist = [...projectSlides.filter(slide => selected.has(slide.key)), ...savedSlides.filter(cardSelected)];
   const count = playlist.length;
   const choose = (keys: string[], checked: boolean) => setSelected(current => {
     const next = new Set(current);
@@ -331,7 +333,7 @@ export function CorridorTv({management = false}: {management?: boolean}) {
         const asset = (doc: Document) => doc.querySelector<HTMLScriptElement>('script[type="module"][src]')?.getAttribute("src");
         const current = asset(document), next = asset(html);
         if (!cancelled && current && next && current !== next) {
-          try { sessionStorage.setItem(TV_RESUME_KEY, JSON.stringify({selected:[...resumeState.current.selected], index:resumeState.current.index})); }
+          try { sessionStorage.setItem(TV_RESUME_KEY, JSON.stringify({selected:[...resumeState.current.selected], index:resumeState.current.index, cardChoices:resumeState.current.cardChoices})); }
           catch { return; }
           window.location.reload();
         }
@@ -348,7 +350,7 @@ export function CorridorTv({management = false}: {management?: boolean}) {
       <Stack spacing={2}>
         {progress.isError && <Alert severity="warning">{errorMessage(progress.error)}</Alert>}
         {!management && <fieldset>
-          <legend>Projects and cards to show ({selected.size} projects, {pages.filter(page => page.inSlideshow !== false).length} cards)</legend>
+          <legend>Projects and cards to show ({selected.size} projects, {savedSlides.filter(cardSelected).length} cards)</legend>
           {projectSlides.length > 0 && <label style={{display:"block",fontWeight:600}}>
             <input type="checkbox" checked={projectSlides.every(slide => selected.has(slide.key))}
               onChange={e => choose(projectSlides.map(slide => slide.key), e.target.checked)} />
@@ -360,13 +362,18 @@ export function CorridorTv({management = false}: {management?: boolean}) {
             }} />
             {slide.label}
           </label>)}
-          {pages.length > 0 && <div style={{marginTop:8,fontWeight:600}}>Saved cards</div>}
-          {pages.map((page, i) => <label key={`show-card-${i}`} style={{display:"block",marginLeft:20}}>
-            <input type="checkbox" checked={page.inSlideshow !== false} disabled={busy || (!!page.safety && !page.lastLti && page.inSlideshow === false)}
-              onChange={e => edit(pages.map((item,j) => j === i ? {...item,inSlideshow:e.target.checked} : item))} />
-            {page.title || "Untitled card"}
+          {savedSlides.length > 0 && <div style={{marginTop:8,fontWeight:600}}>Saved cards</div>}
+          {savedSlides.map(slide => <label key={slide.key} style={{display:"block",marginLeft:20}}>
+            <input type="checkbox" checked={cardSelected(slide)} disabled={!!slide.page?.safety && !slide.page.lastLti}
+              onChange={e => setCardChoices(current => ({...current, [slide.key]:e.target.checked}))} />
+            {slide.label || "Untitled card"}
           </label>)}
         </fieldset>}
+        {!management && <Button variant="outlined" sx={{alignSelf:"flex-start"}} disabled={!count} onClick={() => {
+          setIndex(0); setPlaying(true);
+          void document.documentElement.requestFullscreen?.().catch(() => {});
+        }}>Start TV display</Button>}
+        {management && <>
         <div className="pm-actions">
           {announcementTemplates.filter(t => t.name === "Birthday" || t.name === "Retirement").map(t =>
             <Button key={t.name} disabled={draft !== null} onClick={() => setGreeting({key:t.name,page:{title:t.title,text:t.text,birthday:t.name === "Birthday",retirement:t.name === "Retirement"}})}>
@@ -374,10 +381,6 @@ export function CorridorTv({management = false}: {management?: boolean}) {
             </Button>)}
           <Button onClick={() => edit([...pages,{title:"Announcement",text:"Announcement",inSlideshow:true}])}>Add announcement</Button>
           <Button onClick={() => edit([...pages,{title:"Safety · Lost Time Injury Free",text:"Safety is everyone’s responsibility",safety:true,inSlideshow:true}])}>Add safety card</Button>
-          {!management && <Button variant="outlined" disabled={busy || !count || draft !== null} onClick={() => {
-            setIndex(0); setPlaying(true);
-            void document.documentElement.requestFullscreen?.().catch(() => {});
-          }}>Start TV display</Button>}
         </div>
         <h3>Slideshow sequence</h3>
         <p className="pm-small pm-muted">Selected projects play first, followed by the checked cards. Uncheck a card to remove it from the sequence; save changes before starting the display.</p>
@@ -430,6 +433,7 @@ export function CorridorTv({management = false}: {management?: boolean}) {
             {draft && <Button onClick={async () => {await query.refetch(); setDraft(null); setMessage("");}}>Reload saved pages</Button>}
           </div>
         </fieldset>
+        </>}
       </Stack>
     </Card>
     <Dialog open={!!greeting} onClose={() => { if (!busy) setGreeting(null); }} fullWidth maxWidth="sm" aria-label="Personalize greeting">

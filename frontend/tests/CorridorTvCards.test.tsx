@@ -15,22 +15,38 @@ import { api } from "../src/api/client";
 
 afterEach(() => { cleanup(); state.pages = []; vi.clearAllMocks(); });
 
-it("adds a saved card to the sequence and lets it be removed without deleting it", async () => {
+it("manages card inclusion without deleting the saved card", async () => {
   const client = new QueryClient({defaultOptions:{queries:{retry:false}}});
-  render(<QueryClientProvider client={client}><CorridorTv /></QueryClientProvider>);
+  render(<QueryClientProvider client={client}><CorridorTv management /></QueryClientProvider>);
   fireEvent.click(await screen.findByRole("button", {name:"Add announcement"}));
-  const card = screen.getByRole("checkbox", {name:"Announcement"}) as HTMLInputElement;
-  expect(card.checked).toBe(true);
   fireEvent.click(screen.getByRole("button", {name:"Save cards and sequence"}));
   await waitFor(() => expect(state.pages[0]?.inSlideshow).toBe(true));
-  await waitFor(() => expect(screen.getByRole("checkbox", {name:"Announcement"})).toBeTruthy());
-  fireEvent.click(screen.getByRole("checkbox", {name:"Announcement"}));
+  await waitFor(() => expect((screen.getByRole("button", {name:"Save cards and sequence"}) as HTMLButtonElement).disabled).toBe(true));
+  fireEvent.click(screen.getByRole("button", {name:"Move out of slideshow"}));
   fireEvent.click(screen.getByRole("button", {name:"Save cards and sequence"}));
   await waitFor(() => expect(state.pages[0]?.inSlideshow).toBe(false));
   expect(state.pages[0]?.title).toBe("Announcement");
   expect(api.put).toHaveBeenCalledTimes(2);
 });
 
+it("keeps Live Display limited to selecting items and starting playback", async () => {
+  state.pages = [{title:"Safety", text:"Safety message", inSlideshow:true}, {title:"Birthday", text:"Best wishes", inSlideshow:false}];
+  const client = new QueryClient({defaultOptions:{queries:{retry:false}}});
+  render(<QueryClientProvider client={client}><CorridorTv /></QueryClientProvider>);
+  const safety = await screen.findByRole("checkbox", {name:"Safety"}) as HTMLInputElement;
+  const birthday = screen.getByRole("checkbox", {name:"Birthday"}) as HTMLInputElement;
+  expect(safety.checked).toBe(true);
+  expect(birthday.checked).toBe(false);
+  expect(screen.getByRole("button", {name:"Start TV display"})).toBeTruthy();
+  expect(screen.queryByRole("button", {name:"Add announcement"})).toBeNull();
+  expect(screen.queryByText("Slideshow sequence")).toBeNull();
+  fireEvent.click(safety);
+  expect((screen.getByRole("button", {name:"Start TV display"}) as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.click(birthday);
+  expect((screen.getByRole("button", {name:"Start TV display"}) as HTMLButtonElement).disabled).toBe(false);
+  expect(api.put).not.toHaveBeenCalled();
+  expect(state.pages[0].inSlideshow).toBe(true);
+});
 
 it("provides card management on the separate Display Management page", async () => {
   const client = new QueryClient({defaultOptions:{queries:{retry:false}}});
