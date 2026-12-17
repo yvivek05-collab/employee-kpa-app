@@ -76,9 +76,9 @@ it("saves an editable inauguration card ready for display", async () => {
   render(<QueryClientProvider client={client}><CorridorTv management /></QueryClientProvider>);
   fireEvent.click(await screen.findByRole("button", {name:"Add inauguration card"}));
   fireEvent.change(screen.getByLabelText("Page 1 title"), {target:{value:"TS-2 Project"}});
-  fireEvent.change(screen.getByLabelText("Event date"), {target:{value:"18 December"}});
-  fireEvent.change(screen.getByLabelText("Event time"), {target:{value:"11:00 AM"}});
+  fireEvent.change(screen.getByLabelText("Event date"), {target:{value:"2026-12-18"}});
+  fireEvent.change(screen.getByLabelText("Event time"), {target:{value:"11:00"}});
   fireEvent.change(screen.getByLabelText("Inauguration by"), {target:{value:"Honourable DIC"}});
   fireEvent.click(screen.getByRole("button", {name:"Save cards and sequence"}));
-  await waitFor(() => expect(state.pages[0]).toMatchObject({title:"TS-2 Project", inauguration:true, eventDate:"18 December", eventTime:"11:00 AM", inauguratedBy:"Honourable DIC", inSlideshow:true}));
+  await waitFor(() => expect(state.pages[0]).toMatchObject({title:"TS-2 Project", inauguration:true, eventDate:"2026-12-18", eventTime:"11:00", inauguratedBy:"Honourable DIC", inSlideshow:true}));
 });

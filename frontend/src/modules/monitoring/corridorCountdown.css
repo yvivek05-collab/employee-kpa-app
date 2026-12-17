@@ -246,6 +246,8 @@
 @media (max-width: 800px) { .tv-safety-editor { grid-template-columns:minmax(0, 1fr); } }
 
 .tv-inauguration-preview { width:100%; max-width:850px; }
+.tv-inauguration-datetime { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+@media (max-width:500px) { .tv-inauguration-datetime { grid-template-columns:1fr; } }
 .tv-inauguration { container-type:inline-size; width:100%; aspect-ratio:1186 / 650; overflow:hidden; display:flex; flex-direction:column; color:#061a42; background:linear-gradient(#edf6f9dc,#e5f1f9df),url('/branding/corridor-steel-plant.png') center / cover; border-radius:1.8cqw; text-align:center; font-family:Arial,sans-serif; font-weight:800; }
 .tv-inauguration header { height:15%; background:linear-gradient(145deg,#061e48,#074f90); color:white; display:flex; flex-direction:column; justify-content:center; text-transform:uppercase; }
 .tv-inauguration header strong { font-size:2.9cqw; letter-spacing:.05em; }

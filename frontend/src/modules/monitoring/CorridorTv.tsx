@@ -16,12 +16,14 @@ import { SafetyCard } from "./SafetyCard";
 type DisplayPage = { title: string; text: string; inSlideshow?: boolean; safety?: boolean; lastLti?: string; birthday?: boolean; template?: number; retirement?: boolean; slideImage?: string; portrait?: string; inauguration?: boolean; eventDate?: string; eventTime?: string; inauguratedBy?: string; eventDepartment?: string; projectPhotos?: (string | null)[] };
 
 function InaugurationCard({page}: {page: DisplayPage}) {
+  const date = page.eventDate && /^\d{4}-\d{2}-\d{2}$/.test(page.eventDate) ? new Date(`${page.eventDate}T00:00:00`).toLocaleDateString("en-IN", {day:"numeric",month:"long",year:"numeric"}) : page.eventDate;
+  const time = page.eventTime && /^\d{2}:\d{2}$/.test(page.eventTime) ? new Date(`2000-01-01T${page.eventTime}:00`).toLocaleTimeString("en-IN", {hour:"numeric",minute:"2-digit",hour12:true}) : page.eventTime;
   return <article className="tv-inauguration" aria-label="Inauguration card preview">
     <header><strong>ROURKELA STEEL PLANT</strong><span>{page.eventDepartment || "INTEGRATED PROJECTS DEPARTMENT"}</span></header>
     <main><div className="tv-inauguration-details">
       <div className="tv-inauguration-banner">INAUGURATION CEREMONY</div>
       <h1>{page.title}</h1><p>{page.text}</p>
-      <div className="tv-inauguration-date">{page.eventDate || "EVENT DATE"} <em>|</em> {page.eventTime || "EVENT TIME"}</div>
+      <div className="tv-inauguration-date">{date || "EVENT DATE"} <em>|</em> {time || "EVENT TIME"}</div>
       <div className="tv-inauguration-ribbon" aria-hidden="true">✂</div>
       <div className="tv-inauguration-by">{page.inauguratedBy || "Inauguration by"}</div>
     </div><div className="tv-inauguration-photos">{[0,1,2].map(i => <div key={i}>{page.projectPhotos?.[i] ? <img src={page.projectPhotos[i]!} alt={`Project photo ${i+1}`} /> : <span>PROJECT PHOTO {i+1}</span>}</div>)}</div></main>
@@ -415,8 +417,10 @@ export function CorridorTv({management = false}: {management?: boolean}) {
               onChange={e => edit(pages.map((item,j) => j === i ? {...item,title:e.target.value} : item))} />}
             {p.inauguration && <>
               <TextField label="Department" value={p.eventDepartment || ""} inputProps={{maxLength:150}} onChange={e => edit(pages.map((item,j) => j === i ? {...item,eventDepartment:e.target.value} : item))} />
-              <TextField label="Event date" value={p.eventDate || ""} inputProps={{maxLength:80}} onChange={e => edit(pages.map((item,j) => j === i ? {...item,eventDate:e.target.value} : item))} />
-              <TextField label="Event time" value={p.eventTime || ""} inputProps={{maxLength:80}} onChange={e => edit(pages.map((item,j) => j === i ? {...item,eventTime:e.target.value} : item))} />
+              <div className="tv-inauguration-datetime">
+                <TextField type="date" label="Event date" InputLabelProps={{shrink:true}} value={p.eventDate && /^\d{4}-\d{2}-\d{2}$/.test(p.eventDate) ? p.eventDate : ""} helperText={p.eventDate && !/^\d{4}-\d{2}-\d{2}$/.test(p.eventDate) ? `Saved: ${p.eventDate}` : undefined} onChange={e => edit(pages.map((item,j) => j === i ? {...item,eventDate:e.target.value} : item))} />
+                <TextField type="time" label="Event time" InputLabelProps={{shrink:true}} value={p.eventTime && /^\d{2}:\d{2}$/.test(p.eventTime) ? p.eventTime : ""} helperText={p.eventTime && !/^\d{2}:\d{2}$/.test(p.eventTime) ? `Saved: ${p.eventTime}` : undefined} onChange={e => edit(pages.map((item,j) => j === i ? {...item,eventTime:e.target.value} : item))} />
+              </div>
               <TextField label="Inauguration by" value={p.inauguratedBy || ""} inputProps={{maxLength:200}} onChange={e => edit(pages.map((item,j) => j === i ? {...item,inauguratedBy:e.target.value} : item))} />
               <div className="pm-actions">{[0,1,2].map(photoIndex => <span key={photoIndex}><Button component="label">Upload project photo {photoIndex+1}<input hidden type="file" accept="image/jpeg,image/png,image/webp" onChange={async e => {
                 const file = e.target.files?.[0]; e.target.value = ""; if (!file) return;
