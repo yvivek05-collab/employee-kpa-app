@@ -239,3 +239,8 @@
   .tv-recovery-metrics strong { font-size:1.25em; }
   .tv-checkpoints > strong,.tv-checkpoints > div { padding:3px; }
 }
+
+/* Safety title, date and preview share one row where there is room. */
+.tv-safety-editor { display:grid; grid-template-columns:minmax(150px, 1fr) minmax(175px, 1fr) minmax(260px, 1.5fr); gap:12px; align-items:start; }
+.tv-safety-editor-preview { width:100%; max-width:520px; aspect-ratio:1200 / 650; }
+@media (max-width: 800px) { .tv-safety-editor { grid-template-columns:minmax(0, 1fr); } }

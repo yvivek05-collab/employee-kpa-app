@@ -374,6 +374,10 @@ export function CorridorTv() {
             </Button>)}
           <Button onClick={() => edit([...pages,{title:"Announcement",text:"Announcement",inSlideshow:true}])}>Add announcement</Button>
           <Button onClick={() => edit([...pages,{title:"Safety · Lost Time Injury Free",text:"Safety is everyone’s responsibility",safety:true,inSlideshow:true}])}>Add safety card</Button>
+          <Button variant="outlined" disabled={busy || !count || draft !== null} onClick={() => {
+            setIndex(0); setPlaying(true);
+            void document.documentElement.requestFullscreen?.().catch(() => {});
+          }}>Start TV display</Button>
         </div>
         <h3>Slideshow sequence</h3>
         <p className="pm-small pm-muted">Selected projects play first, followed by the checked cards. Uncheck a card to remove it from the sequence; save changes before starting the display.</p>
@@ -382,8 +386,13 @@ export function CorridorTv() {
         {message && <div role="status">{message}</div>}
         <fieldset disabled={busy} style={{border:0, padding:0, margin:0}}>
           {pages.map((p,i) => <Stack key={i} spacing={1} sx={{mb:2}}>
-            <TextField label={`Page ${i+1} title`} value={p.title} inputProps={{maxLength:100}}
-              onChange={e => edit(pages.map((item,j) => j === i ? {...item,title:e.target.value} : item))} />
+            {p.safety ? <div className="tv-safety-editor">
+              <TextField label={`Page ${i+1} title`} value={p.title} inputProps={{maxLength:100}}
+                onChange={e => edit(pages.map((item,j) => j === i ? {...item,title:e.target.value} : item))} />
+              <TextField type="date" label="Last LTI date" value={p.lastLti || ""} onChange={e => edit(pages.map((item,j) => j === i ? {...item,lastLti:e.target.value || undefined} : item))} InputLabelProps={{shrink:true}} helperText="Enter the verified last LTI date. Safe hours are elapsed days × 24." />
+              <div aria-label="Safety card preview" className="tv-safety-editor-preview"><SafetyCard lastLti={p.lastLti} serverTime={progress.data?.serverTime} serverReceivedAt={progress.data?.serverReceivedAt} /></div>
+            </div> : <TextField label={`Page ${i+1} title`} value={p.title} inputProps={{maxLength:100}}
+              onChange={e => edit(pages.map((item,j) => j === i ? {...item,title:e.target.value} : item))} />}
             {!p.safety && <div className="pm-actions">
               {(["portrait", "slideImage"] as const).map(field => <span key={field}>
                 {p[field] && <img src={p[field]} width={64} alt={field === "portrait" ? "Selected portrait" : "Complete slide preview"} />}
@@ -405,8 +414,6 @@ export function CorridorTv() {
                 </Button>}
               </span>)}
             </div>}
-            {p.safety && <><TextField type="date" label="Last LTI date" value={p.lastLti || ""} onChange={e => edit(pages.map((item,j) => j === i ? {...item,lastLti:e.target.value || undefined} : item))} InputLabelProps={{shrink:true}} helperText="Enter the verified last lost time injury date. Safe hours are elapsed days × 24." />
-              <div aria-label="Safety card preview" style={{width:"min(100%, 760px)",aspectRatio:"1200 / 650"}}><SafetyCard lastLti={p.lastLti} serverTime={progress.data?.serverTime} serverReceivedAt={progress.data?.serverReceivedAt} /></div></>}
             {!p.safety && <TextField label={p.birthday ? "Birthday message" : p.retirement ? "Retirement slogan" : "Information"} multiline minRows={2} value={p.text} inputProps={{maxLength:1200}}
               onChange={e => edit(pages.map((item,j) => j === i ? {...item,text:e.target.value} : item))} />}
             <div className="pm-actions">
@@ -421,10 +428,6 @@ export function CorridorTv() {
 
             <Button variant="contained" disabled={!draft || pages.some(p => !p.title.trim() || !p.text.trim() || (!!p.safety && p.inSlideshow !== false && !p.lastLti))} onClick={save}>Save cards and sequence</Button>
             {draft && <Button onClick={async () => {await query.refetch(); setDraft(null); setMessage("");}}>Reload saved pages</Button>}
-            <Button variant="outlined" disabled={!count || draft !== null} onClick={() => {
-              setIndex(0); setPlaying(true);
-              void document.documentElement.requestFullscreen?.().catch(() => {});
-            }}>Start TV display</Button>
           </div>
         </fieldset>
       </Stack>
