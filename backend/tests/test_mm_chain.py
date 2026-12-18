@@ -128,3 +128,17 @@ def test_project_reference_switches_after_stage_two():
     assert project.business_no == "AT-30"
     project.linked_at_no = None
     assert project.business_no == ""
+
+def test_registration_saves_and_preserves_contract_type(admin):
+    dept, spoc_dept, spoc = setup(admin)
+    body = reg_body(dept, spoc_dept, spoc, contract_type="BOO")
+    created = post(admin, B + "/projects", body)
+    pid = created["project_id"]
+    assert created["contract_type"] == "BOO"
+    assert admin.get(B + "/projects/" + pid).json()["data"]["contract_type"] == "BOO"
+    changed = admin.put(B + "/projects/" + pid, json={**body, "contract_type":"COM"})
+    assert changed.status_code == 200, changed.text
+    assert changed.json()["data"]["contract_type"] == "COM"
+    unchanged = {key: value for key, value in body.items() if key != "contract_type"}
+    assert admin.put(B + "/projects/" + pid, json=unchanged).status_code == 200
+    assert admin.get(B + "/projects/" + pid).json()["data"]["contract_type"] == "COM"

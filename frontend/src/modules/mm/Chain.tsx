@@ -23,7 +23,7 @@ type Estimate = { uses_itc: boolean; net: number | null; gross: number | null; s
 type Activity = { no: string; key: string; name: string; stage: string; target: string | null } | null;
 type Proj = { project_id: string; sl_no: number; business_no: string; reg_no: string | null; indent_no: string; name: string; description: string; indenting_department: string;
   spoc_department_id: string | null; spoc_department: string | null; spoc_employee_id: string | null; spoc_name: string | null; spoc_mobile: string | null; spoc_email: string | null;
-  project_type: string; tender_mode: string; sanction_type: string; estimate_itc: number | null; basic_estimate: number; gst_category: string; received_date: string; dealing_officer_id: string | null; dealing_officer: string | null;
+  project_type: string; contract_type: string | null; tender_mode: string; sanction_type: string; estimate_itc: number | null; basic_estimate: number; gst_category: string; received_date: string; dealing_officer_id: string | null; dealing_officer: string | null;
   route: string; route_name: string; monitoring_stage: string | null; dropped: boolean; estimate: Estimate; current_activity: Activity; current_stage: string;
   milestones_done: number; milestones_total: number; overdue: number; delay_days: number; nit_date: string | null; offer_opening_date: string | null; ra_date: string | null;
   sch_tod: string | null; act_tod: string | null; bid_validity_date: string | null; at_records: number; at_issued: number; at_status: string; order_net: number | null;
@@ -84,9 +84,9 @@ function EstimateCard({ e }: { e: Estimate }) {
 
 // ------------------------------------------------------------------ 1. Project Registration
 type RegForm = { indent_no: string; name: string; description: string; indenting_department_id: string; spoc_department_id: string; spoc_employee_id: string;
-  project_type: string; tender_mode: string; sanction_type: string; estimate_itc: string; basic_estimate: string; gst_category: string; received_date: string; dealing_officer_id: string; remarks: string; project_id: string };
+  project_type: string; contract_type: string; tender_mode: string; sanction_type: string; estimate_itc: string; basic_estimate: string; gst_category: string; received_date: string; dealing_officer_id: string; remarks: string; project_id: string };
 const EMPTY_REG: RegForm = { indent_no: "", name: "", description: "", indenting_department_id: "", spoc_department_id: "", spoc_employee_id: "", project_type: "Plant AMR",
-  tender_mode: "", sanction_type: "", estimate_itc: "0", basic_estimate: "", gst_category: "Standard", received_date: "", dealing_officer_id: "", remarks: "", project_id: "" };
+  contract_type: "", tender_mode: "", sanction_type: "", estimate_itc: "0", basic_estimate: "", gst_category: "Standard", received_date: "", dealing_officer_id: "", remarks: "", project_id: "" };
 
 export function MmRegistration() {
   const [displayUnit, setDisplayUnit] = useState<AmountUnit>("Rupees");
@@ -152,7 +152,7 @@ function RegistrationDialog({ meta, rec, onClose, onSaved }: { meta: Meta; rec: 
   const deptId = (name: string) => meta.departments.find((d) => d.name === name)?.id || "";
   const [f, setF] = useState<RegForm>(() => rec ? {
     indent_no: rec.indent_no, name: rec.name, description: rec.description, indenting_department_id: deptId(rec.indenting_department), spoc_department_id: rec.spoc_department_id || "",
-    spoc_employee_id: rec.spoc_employee_id || "", project_type: rec.project_type, tender_mode: rec.tender_mode || "", sanction_type: rec.sanction_type, estimate_itc: String(rec.estimate_itc ?? ((rec.estimate.initial_gross ?? rec.basic_estimate) - rec.basic_estimate).toFixed(2)), basic_estimate: String(rec.basic_estimate), gst_category: rec.gst_category,
+    spoc_employee_id: rec.spoc_employee_id || "", project_type: rec.project_type, contract_type: rec.contract_type || "", tender_mode: rec.tender_mode || "", sanction_type: rec.sanction_type, estimate_itc: String(rec.estimate_itc ?? ((rec.estimate.initial_gross ?? rec.basic_estimate) - rec.basic_estimate).toFixed(2)), basic_estimate: String(rec.basic_estimate), gst_category: rec.gst_category,
     received_date: rec.received_date, dealing_officer_id: rec.dealing_officer_id || "", remarks: rec.remarks || "", project_id: "" }
     : { ...EMPTY_REG, dealing_officer_id: meta.officers.some((o) => o.id === meta.userId) ? meta.userId : "" });
   const [err, setErr] = useState(""), [busy, setBusy] = useState(false);
@@ -160,7 +160,7 @@ function RegistrationDialog({ meta, rec, onClose, onSaved }: { meta: Meta; rec: 
   const { data: spocs } = useQuery({ queryKey: ["mm", "chain", "spoc", f.spoc_department_id], enabled: !!f.spoc_department_id,
     queryFn: () => get<{ id: string; name: string; number: string; mobile: string | null; email: string | null }[]>("/mm/chain/spoc", { department_id: f.spoc_department_id }) });
   const { data: existing } = useQuery({ queryKey: ["mm", "chain", "unregistered"], enabled: !rec,
-    queryFn: () => get<{ id: string; reg_no: string; name: string; description: string; pr_no: string | null; department_id: string | null; stage: string; cost: number | null }[]>("/mm/chain/unregistered") });
+    queryFn: () => get<{ id: string; reg_no: string; name: string; description: string; pr_no: string | null; department_id: string | null; stage: string; cost: number | null; contract_type: string | null }[]>("/mm/chain/unregistered") });
   useEffect(() => { if (spocs && spocs.length === 1 && !f.spoc_employee_id) setF((x) => ({ ...x, spoc_employee_id: spocs[0].id })); }, [spocs]); // eslint-disable-line react-hooks/exhaustive-deps
   const spoc = spocs?.find((s) => s.id === f.spoc_employee_id);
   const [unit, setUnit] = useState<AmountUnit>("Rupees");
@@ -179,7 +179,7 @@ function RegistrationDialog({ meta, rec, onClose, onSaved }: { meta: Meta; rec: 
       setErr("Enter non-negative amounts within 16 rupee digits and two decimal places"); return;
     }
     setBusy(true); setErr("");
-    const body = { ...f, tender_mode: f.tender_mode || null, estimate_itc: itc || "0", basic_estimate: basic, spoc_employee_id: f.spoc_employee_id || null,
+    const body = { ...f, contract_type: f.contract_type || undefined, tender_mode: f.tender_mode || null, estimate_itc: itc || "0", basic_estimate: basic, spoc_employee_id: f.spoc_employee_id || null,
       dealing_officer_id: f.dealing_officer_id || null, project_id: f.project_id || null, ...(rec ? { version: rec.version, project_id: undefined } : {}) };
     try { const r = rec ? await api.put(`/mm/chain/projects/${rec.project_id}`, body) : await api.post("/mm/chain/projects", body); onSaved(r.data.message); }
     catch (e) { setErr(clean(e)); } finally { setBusy(false); }
@@ -197,7 +197,7 @@ function RegistrationDialog({ meta, rec, onClose, onSaved }: { meta: Meta; rec: 
             <Autocomplete className="full" options={existing} getOptionLabel={(p) => `${p.name}${p.pr_no ? ` · PR ${p.pr_no}` : ""} (${p.stage})`}
               value={existing.find((p) => p.id === f.project_id) || null}
               onChange={(_, p) => setF((x) => p ? { ...x, project_id: p.id, name: p.name, description: p.description, indent_no: x.indent_no || p.pr_no || "",
-                spoc_department_id: p.department_id || x.indenting_department_id, spoc_employee_id: "", indenting_department_id: p.department_id || x.indenting_department_id, basic_estimate: x.basic_estimate || (p.cost != null ? shiftAmount(String(p.cost), -unitPlaces[unit]) || "" : "") } : { ...x, project_id: "" })}
+                spoc_department_id: p.department_id || x.indenting_department_id, spoc_employee_id: "", indenting_department_id: p.department_id || x.indenting_department_id, contract_type: p.contract_type || "", basic_estimate: x.basic_estimate || (p.cost != null ? shiftAmount(String(p.cost), -unitPlaces[unit]) || "" : "") } : { ...x, project_id: "" })}
               renderInput={(p) => <TextField {...p} label="Register an existing project instead of a new one" helperText="Its stage values, A/T records and monitoring data stay linked" />} />
           </div></>}
         <h3 className="pm-subhead">Manual entry</h3>
@@ -212,6 +212,7 @@ function RegistrationDialog({ meta, rec, onClose, onSaved }: { meta: Meta; rec: 
           <TextField label="SPOC Mobile" value={spoc?.mobile || ""} InputProps={{ readOnly: true }} />
           <TextField label="SPOC Email" value={spoc?.email || ""} InputProps={{ readOnly: true }} />
           {sel("project_type", "Project Type", meta.projectTypes.map((t) => ({ v: t, l: t })), true, "Sets the approval route of the Stage Master")}
+          {sel("contract_type", "Contract Type", ["BOO", "COM", "EPC", "BOM"].map(v => ({v, l:v})), false)}
           {sel("sanction_type", "Type of Sanction", meta.sanctionTypes.map((t) => ({ v: t, l: t })))}
           {sel("tender_mode", "Mode of Tender", Array.from(new Set([...meta.tenderModes, ...(rec?.tender_mode ? [rec.tender_mode] : [])])).map(v => ({v, l:v})), false)}
           <TextField select label="Amount unit" value={unit} onChange={e => changeUnit(e.target.value as AmountUnit)}>

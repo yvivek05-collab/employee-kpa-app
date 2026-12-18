@@ -273,7 +273,7 @@ def row(ctx: Ctx, mp: MmProject, full: bool = False) -> dict:
         "indenting_department": mp.indenting_department, "spoc_department_id": mp.spoc_department_id,
         "spoc_department": ctx.depts.get(mp.spoc_department_id), "spoc_employee_id": mp.spoc_employee_id,
         "spoc_name": (spoc.full_name or spoc.employee_number) if spoc else None, "spoc_mobile": spoc.mobile if spoc else None,
-        "spoc_email": spoc.email if spoc else None, "project_type": mp.project_type, "sanction_type": mp.sanction_type,
+        "spoc_email": spoc.email if spoc else None, "project_type": mp.project_type, "contract_type": p.contract_type if p else None, "sanction_type": mp.sanction_type,
         "tender_mode": mp.tender_mode, "estimate_itc": F(mp.estimate_itc), "basic_estimate": F(mp.basic_estimate), "gst_category": mp.gst_category, "received_date": iso(mp.received_date),
         "dealing_officer_id": mp.dealing_officer_id, "dealing_officer": ctx.names.get(mp.dealing_officer_id),
         "route": route, "route_name": R.ROUTES.get(route, route),
@@ -450,6 +450,7 @@ class RegistrationIn(Input):
     spoc_department_id: str
     spoc_employee_id: str | None = None
     project_type: Literal["Plant AMR", "Corporate AMR"]
+    contract_type: Literal["EPC", "COM", "BOM", "BOO"] | None = None
     sanction_type: str = Field(min_length=1, max_length=30)
     estimate_itc: Decimal | None = Field(default=None, ge=0, max_digits=18, decimal_places=2)
     basic_estimate: Decimal = Field(ge=0, max_digits=18, decimal_places=2)
@@ -531,7 +532,7 @@ def unregistered(a: MmAccess = Depends(mm_access), db=Depends(get_db, scope="fun
         .order_by(PmProject.project_no)).all()
     return ok([{"id": p.id, "reg_no": m.project_no, "name": p.name, "description": p.description or "", "pr_no": m.pr_no,
                 "department_id": p.department_id, "stage": R.STAGES[m.stage],
-                "cost": F(p.project_value)} for p, m in rows if p.id not in have])
+                "cost": F(p.project_value), "contract_type": p.contract_type} for p, m in rows if p.id not in have])
 
 
 @router.post("/projects", status_code=201)
@@ -571,6 +572,8 @@ def register(body: RegistrationIn, request: Request, a: MmAccess = Depends(mm_ac
         db.flush()
         db.add(PmHistory(organization_id=a.org, project_id=p.id, on_date=a.today, from_stage="", to_stage=R.STAGES[R.REGISTRATION],
                          action="Project registered (Project MM)", by_name=a.name, remark=f"Indent / PR No. {body.indent_no}"))
+    if body.contract_type is not None:
+        p.contract_type = body.contract_type
     pm.route, pm.pr_no, pm.dept_name = _route(pm, body.project_type), body.indent_no, dept.name
     sl = (db.scalar(select(func.max(MmProject.sl_no)).where(MmProject.organization_id == a.org)) or 0) + 1
     officer = body.dealing_officer_id or (a.id if a.has("mm.atr.edit") else None)
@@ -620,6 +623,8 @@ def update_registration(pid: str, body: RegistrationIn, request: Request, a: MmA
         old["estimate_itc"] = F(mp.estimate_itc)
         new["estimate_itc"] = F(body.estimate_itc)
         mp.estimate_itc = body.estimate_itc
+    if "contract_type" in body.model_fields_set and body.contract_type is not None:
+        old["contract_type"], new["contract_type"] = p.contract_type, body.contract_type
     changes = {k: [old[k], new[k]] for k in old if old[k] != new[k]}
     if not changes:
         return ok(detail(db, a, pid), "No changes")
@@ -630,6 +635,8 @@ def update_registration(pid: str, body: RegistrationIn, request: Request, a: MmA
     mp.remarks = body.remarks.strip() or None
     mp.updated_at, mp.updated_by, mp.version = now(), a.id, mp.version + 1
     p.name, p.description, p.department_id, p.plant_id, p.updated_by = body.name, body.description.strip() or None, dept.id, dept.parent_id, a.id
+    if "contract_type" in changes:
+        p.contract_type = body.contract_type
     if pm:
         pm.pr_no, pm.dept_name, pm.route = body.indent_no, dept.name, _route(pm, body.project_type)
     hist(db, a, pid, "Registration updated", changes)
