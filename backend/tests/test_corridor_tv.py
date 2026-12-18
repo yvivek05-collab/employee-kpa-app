@@ -35,6 +35,25 @@ def test_tv_account_is_captcha_exempt_and_read_only(client, db):
     assert client.get('/api/v1/monitoring/projects').status_code == 403
 
 
+def test_digital_account_has_read_only_live_display_access(client, db):
+    from sqlalchemy import select
+    from app.core.security import hasher
+    from app.models import Organization, User
+
+    org = db.scalar(select(Organization))
+    user = User(email="digital", full_name="Digital Display", organization_id=org.id,
+                password_hash=hasher.hash("1234"), display_unit=True)
+    db.add(user)
+    db.commit()
+    response = client.post('/api/v1/auth/login', json={'identifier': 'Digital', 'password': '1234'})
+    assert response.status_code == 200
+    client.headers['Authorization'] = 'Bearer ' + response.json()['data']['access_token']
+    assert client.get('/api/v1/auth/me').json()['data']['tv_only'] is True
+    assert client.get('/api/v1/monitoring/admin/corridor-tv').status_code == 200
+    assert client.put('/api/v1/monitoring/admin/corridor-tv', json={'previous': [], 'pages': []}).status_code == 403
+    assert client.get('/api/v1/monitoring/projects').status_code == 403
+
+
 def test_corridor_cards_can_move_in_and_out_without_losing_content(admin):
     path = "/api/v1/monitoring/admin/corridor-tv"
     legacy = {"title":"Existing", "text":"Still included"}
