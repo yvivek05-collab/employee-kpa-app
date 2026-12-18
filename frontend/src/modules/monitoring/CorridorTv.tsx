@@ -19,16 +19,13 @@ function InaugurationCard({page}: {page: DisplayPage}) {
   const date = page.eventDate && /^\d{4}-\d{2}-\d{2}$/.test(page.eventDate) ? new Date(`${page.eventDate}T00:00:00`).toLocaleDateString("en-IN", {day:"numeric",month:"long",year:"numeric"}) : page.eventDate;
   const time = page.eventTime && /^\d{2}:\d{2}$/.test(page.eventTime) ? new Date(`2000-01-01T${page.eventTime}:00`).toLocaleTimeString("en-IN", {hour:"numeric",minute:"2-digit",hour12:true}) : page.eventTime;
   return <article className="tv-inauguration" aria-label="Inauguration card preview">
-    <header><strong>ROURKELA STEEL PLANT</strong><span>{page.eventDepartment || "INTEGRATED PROJECTS DEPARTMENT"}</span></header>
     <main><div className="tv-inauguration-details">
+      <header><strong>ROURKELA STEEL PLANT</strong><span>{page.eventDepartment || "INTEGRATED PROJECTS DEPARTMENT"}</span></header>
       <div className="tv-inauguration-banner">Inauguration Ceremony</div>
       <h1>{page.title}</h1><p>{page.text}</p>
-      <div className="tv-inauguration-ornament" aria-hidden="true">✦</div>
       <div className="tv-inauguration-date">{date || "EVENT DATE"} <em>•</em> {time || "EVENT TIME"}</div>
-      <div className="tv-inauguration-ribbon" aria-hidden="true">✂</div>
       <div className="tv-inauguration-by"><span>Inaugurated by</span><strong>{page.inauguratedBy && page.inauguratedBy !== "Inauguration by" ? page.inauguratedBy : "Guest of honour"}</strong></div>
     </div><div className="tv-inauguration-photos">{[0,1,2].map(i => <div key={i}>{page.projectPhotos?.[i] ? <img src={page.projectPhotos[i]!} alt={`Project photo ${i+1}`} /> : <span>PROJECT PHOTO {i+1}</span>}</div>)}</div></main>
-    <footer aria-hidden="true" />
   </article>;
 }
 

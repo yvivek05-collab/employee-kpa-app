@@ -290,3 +290,26 @@
 .tv-inauguration-photos { gap:.55cqw; }
 .tv-inauguration-photos div { border:.2cqw solid #bd8821; border-radius:.5cqw; background:#e9debe; }
 .tv-inauguration footer { background:#001a3d; border-top:.15cqw solid #c59027; height:.7cqw; }
+
+/* Dark inauguration invitation with a large photograph and two smaller photographs. */
+.tv-inauguration { position:relative; background:radial-gradient(ellipse at 22% 74%,#063c78 0%,transparent 24%),linear-gradient(145deg,#001632,#00102a 60%,#063467); border:.8cqw solid #001027; outline:.25cqw double #e6b84e; outline-offset:-1.4cqw; border-radius:2cqw; color:#fff9ed; }
+.tv-inauguration::before,.tv-inauguration::after { content:'❧'; position:absolute; left:1.5%; color:#efc45c; font-size:4.5cqw; line-height:1; z-index:1; }
+.tv-inauguration::before { top:1%; }
+.tv-inauguration::after { bottom:1%; transform:scaleY(-1); }
+.tv-inauguration main { flex:1; grid-template-columns:minmax(0,57%) minmax(0,43%); gap:1.2cqw; padding:1.3cqw 1.4cqw 1.3cqw 2cqw; }
+.tv-inauguration-details { justify-content:space-around; gap:.1cqw; min-height:0; }
+.tv-inauguration header { width:90%; height:auto; background:transparent; border:0; border-bottom:.15cqw solid #d6a83c; padding-bottom:.7cqw; }
+.tv-inauguration header::before,.tv-inauguration header::after { content:none; }
+.tv-inauguration header strong { font-size:2.7cqw; letter-spacing:.1em; }
+.tv-inauguration header span { font-size:1.5cqw; letter-spacing:.2em; }
+.tv-inauguration-banner { width:100%; border:0; padding:0; background:transparent; color:#f4ca60; font-size:5cqw; line-height:1.05; white-space:normal; text-shadow:0 .12cqw #9d680c; }
+.tv-inauguration h1 { color:#fff9ed; font-size:4.25cqw; line-height:1; }
+.tv-inauguration p { color:#fff9ed; font-size:1.95cqw; }
+.tv-inauguration-date { width:94%; border:0; border-top:.16cqw solid #e4b747; border-bottom:.16cqw solid #e4b747; border-radius:0; background:transparent; font-size:3cqw; padding:.5cqw 0; white-space:nowrap; }
+.tv-inauguration-by { border:0; background:transparent; color:#fff9ed; padding:0; }
+.tv-inauguration-by span { font-size:2.1cqw; }
+.tv-inauguration-by strong { color:#f4c65b; font-size:4.7cqw; }
+.tv-inauguration-photos { position:relative; grid-template-columns:repeat(2,minmax(0,1fr)); grid-template-rows:58% 42%; gap:.2cqw; border:.3cqw double #e8b94e; padding:.25cqw; border-radius:1cqw; overflow:hidden; }
+.tv-inauguration-photos div { border:.1cqw solid #c89731; border-radius:0; color:#17304a; }
+.tv-inauguration-photos div:first-child { grid-column:1 / -1; }
+.tv-inauguration-photos::after { content:''; pointer-events:none; position:absolute; right:-2%; bottom:1%; width:100%; height:5%; background:linear-gradient(#ee1d2d,#a00011 65%,#69000b); border-top:.16cqw solid #e8b94e; transform:rotate(-6deg) translateY(25%); transform-origin:right center; }
