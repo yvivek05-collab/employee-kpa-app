@@ -10,10 +10,11 @@ vi.mock("../src/api/client", () => ({
   errorMessage: (error: unknown) => String(error),
 }));
 vi.mock("../src/modules/monitoring/TvRedesign", () => ({ TvRedesign: () => null }));
+vi.mock("../src/context/AuthContext", () => ({useAuth: () => ({user:{super_admin:true}, can: () => false})}));
 import { CorridorTv } from "../src/modules/monitoring/CorridorTv";
 import { api } from "../src/api/client";
 
-afterEach(() => { cleanup(); state.pages = []; vi.clearAllMocks(); });
+afterEach(() => { cleanup(); state.pages = []; localStorage.removeItem("corridor-tv-slide-order"); vi.clearAllMocks(); });
 
 it("manages card inclusion without deleting the saved card", async () => {
   const client = new QueryClient({defaultOptions:{queries:{retry:false}}});
@@ -58,6 +59,19 @@ it("shows a saved card in Live Display when management marks it ready", async ()
   const liveClient = new QueryClient({defaultOptions:{queries:{retry:false}}});
   render(<QueryClientProvider client={liveClient}><CorridorTv /></QueryClientProvider>);
   expect((await screen.findByRole("checkbox", {name:"Birthday"}) as HTMLInputElement).checked).toBe(true);
+});
+
+it("saves the administrator's display sequence in the browser", async () => {
+  state.pages = [{title:"Safety",text:"Safety message",inSlideshow:true},{title:"Birthday",text:"Best wishes",inSlideshow:true}];
+  const client = new QueryClient({defaultOptions:{queries:{retry:false}}});
+  const view = render(<QueryClientProvider client={client}><CorridorTv /></QueryClientProvider>);
+  fireEvent.click(await screen.findByRole("button", {name:"Move Birthday up"}));
+  const list = screen.getByRole("region", {name:"Display sequence"}).querySelectorAll("li");
+  expect(list[0].textContent).toContain("Birthday");
+  view.unmount();
+  render(<QueryClientProvider client={client}><CorridorTv /></QueryClientProvider>);
+  await screen.findByRole("button", {name:"Move Birthday down"});
+  expect(screen.getByRole("region", {name:"Display sequence"}).querySelectorAll("li")[0].textContent).toContain("Birthday");
 });
 
 it("provides card management on the separate Display Management page", async () => {

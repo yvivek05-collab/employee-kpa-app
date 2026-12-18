@@ -12,6 +12,7 @@ import { fmtDate, pct, num } from "./pm";
 import "./corridorCountdown.css";
 import { TvRedesign } from "./TvRedesign";
 import { SafetyCard } from "./SafetyCard";
+import { useAuth } from "../../context/AuthContext";
 
 type DisplayPage = { title: string; text: string; inSlideshow?: boolean; safety?: boolean; lastLti?: string; birthday?: boolean; template?: number; retirement?: boolean; slideImage?: string; portrait?: string; inauguration?: boolean; eventDate?: string; eventTime?: string; inauguratedBy?: string; eventDepartment?: string; projectPhotos?: (string | null)[] };
 
@@ -257,6 +258,8 @@ function readTvResume(): {selected: string[]; index: number; cardChoices?: Recor
 }
 
 export function CorridorTv({management = false}: {management?: boolean}) {
+  const auth = useAuth();
+  const canArrange = !!auth.user?.super_admin || auth.can("admin.users", true);
   const [resume] = useState(readTvResume);
   const [playing, setPlaying] = useState(!!resume);
   const [index, setIndex] = useState(resume?.index ?? 0);
@@ -273,6 +276,10 @@ export function CorridorTv({management = false}: {management?: boolean}) {
   const projects = progress.data?.projects.filter(project => project.activities.length) ?? [];
   const [selected, setSelected] = useState<Set<string>>(() => new Set(resume?.selected ?? []));
   const [cardChoices, setCardChoices] = useState<Record<string, boolean>>(() => resume?.cardChoices ?? {});
+  const [slideOrder, setSlideOrder] = useState<string[]>(() => {
+    try { const order = JSON.parse(localStorage.getItem("corridor-tv-slide-order") || "[]"); return Array.isArray(order) ? order.filter((key): key is string => typeof key === "string") : []; }
+    catch { return []; }
+  });
 
   const resumeState = useRef({selected, index, cardChoices});
   resumeState.current = {selected, index, cardChoices};
@@ -288,7 +295,20 @@ export function CorridorTv({management = false}: {management?: boolean}) {
     return {key: `saved:${content}:${copy}`, label: page.title, page};
   });
   const cardSelected = (slide: Slide) => !!slide.page && !(slide.page.safety && !slide.page.lastLti) && (cardChoices[slide.key] ?? (slide.page.inSlideshow !== false));
-  const playlist = [...projectSlides.filter(slide => selected.has(slide.key)), ...savedSlides.filter(cardSelected)];
+  const chosenSlides = [...projectSlides.filter(slide => selected.has(slide.key)), ...savedSlides.filter(cardSelected)];
+  const playlist = [...chosenSlides].sort((a,b) => {
+    const ai = slideOrder.indexOf(a.key), bi = slideOrder.indexOf(b.key);
+    return (ai < 0 ? Number.MAX_SAFE_INTEGER : ai) - (bi < 0 ? Number.MAX_SAFE_INTEGER : bi);
+  });
+  const moveSlide = (position: number, direction: number) => {
+    const next = playlist.map(slide => slide.key);
+    const target = position + direction;
+    if (target < 0 || target >= next.length) return;
+    [next[position], next[target]] = [next[target], next[position]];
+    const all = [...next, ...slideOrder.filter(key => !next.includes(key))];
+    setSlideOrder(all);
+    try { localStorage.setItem("corridor-tv-slide-order", JSON.stringify(all)); } catch { /* Current order remains available for this session. */ }
+  };
   const count = playlist.length;
   const choose = (keys: string[], checked: boolean) => setSelected(current => {
     const next = new Set(current);
@@ -383,6 +403,15 @@ export function CorridorTv({management = false}: {management?: boolean}) {
             {slide.label || "Untitled card"}
           </label>)}
         </fieldset>}
+        {!management && canArrange && playlist.length > 0 && <section aria-label="Display sequence">
+          <h3>Display sequence</h3>
+          <p className="pm-small pm-muted">Arrange the selected projects and cards for this display. The order is saved in this browser.</p>
+          <ol>{playlist.map((slide,i) => <li key={slide.key}>
+            {slide.label} {slide.project ? "(project)" : "(card)"}
+            <Button aria-label={`Move ${slide.label} up`} disabled={i === 0} onClick={() => moveSlide(i,-1)}>Move up</Button>
+            <Button aria-label={`Move ${slide.label} down`} disabled={i === playlist.length - 1} onClick={() => moveSlide(i,1)}>Move down</Button>
+          </li>)}</ol>
+        </section>}
         {!management && <Button variant="outlined" sx={{alignSelf:"flex-start"}} disabled={!count} onClick={() => {
           setIndex(0); setPlaying(true);
           void document.documentElement.requestFullscreen?.().catch(() => {});
