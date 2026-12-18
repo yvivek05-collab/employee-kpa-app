@@ -764,6 +764,12 @@ def progress_summary(fy: str | None = None, a: Access = Depends(access), db=Depe
 
 @router.get("/display-unit/progress")
 def display_unit_progress(a: Access = Depends(display_access), db=Depends(get_db, scope="function")):
+    # The dedicated Digital account has no project assignments, but its display
+    # must show the organisation's eligible projects just as an administrator's does.
+    # This scope is limited to this read-only display endpoint.
+    from app.services.auth import tv_only
+    if tv_only(a.user) and (a.user.email or "").casefold() == "digital":
+        a.all_projects = True
     return _progress_summary(None, a, db)
 
 

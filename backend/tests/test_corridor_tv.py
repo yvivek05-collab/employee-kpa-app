@@ -35,7 +35,7 @@ def test_tv_account_is_captcha_exempt_and_read_only(client, db):
     assert client.get('/api/v1/monitoring/projects').status_code == 403
 
 
-def test_digital_account_has_read_only_live_display_access(client, db):
+def test_digital_account_has_read_only_live_display_access(client, db, monkeypatch):
     from sqlalchemy import select
     from app.core.security import hasher
     from app.models import Organization, User
@@ -50,6 +50,11 @@ def test_digital_account_has_read_only_live_display_access(client, db):
     client.headers['Authorization'] = 'Bearer ' + response.json()['data']['access_token']
     assert client.get('/api/v1/auth/me').json()['data']['tv_only'] is True
     assert client.get('/api/v1/monitoring/admin/corridor-tv').status_code == 200
+    from app.api.v1 import monitoring_planning
+    monkeypatch.setattr(monitoring_planning, "_progress_summary", lambda fy, access, db: {"all_projects": access.all_projects, "organization_id": access.user.organization_id})
+    display = client.get('/api/v1/monitoring/display-unit/progress')
+    assert display.status_code == 200
+    assert display.json() == {"all_projects": True, "organization_id": org.id}
     assert client.put('/api/v1/monitoring/admin/corridor-tv', json={'previous': [], 'pages': []}).status_code == 403
     assert client.get('/api/v1/monitoring/projects').status_code == 403
 
