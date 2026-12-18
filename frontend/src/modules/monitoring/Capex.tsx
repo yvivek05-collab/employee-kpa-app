@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Alert, Button, CircularProgress, MenuItem, TextField } from "@mui/material";
@@ -140,7 +140,7 @@ function CapexOverview({ data }: { data: Overview }) {
   );
 }
 
-type Row = { id: string | null; level: number; label: string; project_id: string | null; months: (number | string)[]; category?: string | null };
+type Row = { id: string | null; level: number; label: string; project_id: string | null; months: (number | string)[]; category?: string | null; viewKey?: string };
 type PlanData = { projectFacts: Record<string, {name:string; gross:number|null; opening:number; canEditOpening:boolean}>; plan: Plan; rows: (Row & { total: number })[]; months: string[]; monthly: number[]; total: number; canEdit: boolean; plantRowsLocked: boolean;
   canApprove: boolean; canMakeEffective: boolean; canLock: boolean; canUnlock: boolean; canDelete: boolean };
 
@@ -191,8 +191,10 @@ function PlanEditor({ planId, onBack }: { planId: string; onBack: () => void }) 
   const { msg, setMsg, run } = useRun();
   const { data } = useQuery({ queryKey: ["pm", "capex-plan", planId], queryFn: () => get<PlanData>(`/monitoring/capex/plans/${planId}`) });
   const [rows, setRows] = useState<Row[]>([]), [sel, setSel] = useState(0), [dirty, setDirty] = useState(false);
+  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+  const nextViewKey = useRef(0);
   const [openings, setOpenings] = useState<Record<string,string>>({});
-  useEffect(() => { if (data && !dirty) setRows(data.rows.map((r) => ({ id: r.id, level: r.level, label: r.label, project_id: r.project_id, months: [...r.months], category: r.category }))); }, [data, dirty]);
+  useEffect(() => { if (data && !dirty) setRows(data.rows.map((r) => ({ id: r.id, level: r.level, label: r.label, project_id: r.project_id, months: [...r.months], category: r.category, viewKey: r.id || `new-${nextViewKey.current++}` }))); }, [data, dirty]);
   if (!data) return <CircularProgress size={24} />;
   const ed = data.canEdit;
   const isParent = (i: number, r = rows) => i + 1 < r.length && r[i + 1].level > r[i].level;
@@ -214,7 +216,7 @@ function PlanEditor({ planId, onBack }: { planId: string; onBack: () => void }) 
   const add = (project?: string) => upd((r) => {
     const lvl = r[sel] ? r[sel].level + (isParent(sel, r) ? 1 : 0) : 0, at = r[sel] ? sel + 1 : 0;
     const p = projects.find((x) => x.id === project);
-    r.splice(at, 0, { id: null, level: lvl, label: p ? p.name : "New row", project_id: project || null, months: Array(12).fill(0), category: p?.category });
+    r.splice(at, 0, { id: null, level: lvl, label: p ? p.name : "New row", project_id: project || null, months: Array(12).fill(0), category: p?.category, viewKey: `new-${nextViewKey.current++}` });
     setSel(at); return r;
   });
   const remove = () => upd((r) => { r.splice(sel, subtree(r, sel) - sel); setSel(Math.max(0, sel - 1)); return r; });
@@ -234,6 +236,13 @@ function PlanEditor({ planId, onBack }: { planId: string; onBack: () => void }) 
   }
   const grand = Array(12).fill(0);
   rows.forEach((r, i) => { if (r.level === 0) totals[i].forEach((v: number, m: number) => { grand[m] += v; }); });
+  const hidden = new Set<number>();
+  let collapsedLevel: number | null = null;
+  rows.forEach((row, i) => {
+    if (collapsedLevel !== null && row.level <= collapsedLevel) collapsedLevel = null;
+    if (collapsedLevel !== null) hidden.add(i);
+    else if (row.viewKey && collapsed.has(row.viewKey) && isParent(i)) collapsedLevel = row.level;
+  });
   const save = async () => {
     const r = await run(() => mutate("put", `/capex/plans/${planId}/rows`, { openings: Object.fromEntries(Object.entries(openings).filter(([,v]) => v !== "").map(([id,v]) => [id, Number(v)])), rows: rows.map((x) => ({ id: x.id, level: x.level, label: x.label, project_id: x.project_id, months: x.months.map((v) => Number(v) || 0) })) }));
     if (r) { setOpenings({}); setDirty(false); }
@@ -276,9 +285,10 @@ function PlanEditor({ planId, onBack }: { planId: string; onBack: () => void }) 
           <thead><tr><th>Scheme / project name</th><th>Gross cost (₹ Cr)</th><th>Actual till last FY (₹ Cr)</th>{data.months.map((m) => <th key={m} className="num">{m}</th>)}<th className="num">Total</th></tr></thead>
           <tbody>{rows.map((r, i) => {
             const parent = isParent(i), locked = data.plantRowsLocked && r.category === "Plant Level AMR";
+            if (hidden.has(i)) return null;
             return (
-              <tr key={r.id || `n${i}`} className={`${parent ? "pm-group-row" : ""} ${i === sel ? "selected" : ""}`} onClick={() => setSel(i)}>
-                <td style={{ paddingLeft: 8 + r.level * 18 }}>{r.project_id ? (data.projectFacts[r.project_id]?.name || "Project") : ed ? <input value={r.label} onChange={(e) => upd((x) => { x[i].label = e.target.value; return x; })} style={{ minWidth: 220 }} /> : r.label}{locked && " 🔒"}</td>
+              <tr key={r.viewKey} className={`${parent ? "pm-group-row" : ""} ${i === sel ? "selected" : ""}`} onClick={() => setSel(i)}>
+                <td style={{ paddingLeft: 8 + r.level * 18 }}>{parent && <button type="button" aria-label={`${collapsed.has(r.viewKey!) ? "Expand" : "Collapse"} ${r.label}`} aria-expanded={!collapsed.has(r.viewKey!)} onClick={e => { e.stopPropagation(); setSel(i); setCollapsed(current => { const next = new Set(current); if (next.has(r.viewKey!)) next.delete(r.viewKey!); else next.add(r.viewKey!); return next; }); }} style={{border:0,background:"transparent",cursor:"pointer",color:"#174a78",padding:"2px 6px"}}>{collapsed.has(r.viewKey!) ? "▶" : "▼"}</button>}{r.project_id ? (data.projectFacts[r.project_id]?.name || "Project") : ed ? <input value={r.label} onChange={(e) => upd((x) => { x[i].label = e.target.value; return x; })} style={{ minWidth: 220 }} /> : r.label}{locked && " 🔒"}</td>
                 <td className="num">{referenceTotal(i, subtree(rows,i), "gross")}</td>
                 <td className="num">{ed && !locked && !parent && r.project_id && data.projectFacts[r.project_id]?.canEditOpening
                   ? <input aria-label={`Actual till last FY for ${data.projectFacts[r.project_id].name}`} type="number" min="0" step="0.01" style={{width:80}}
