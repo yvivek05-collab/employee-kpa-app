@@ -21,11 +21,12 @@ function InaugurationCard({page}: {page: DisplayPage}) {
   return <article className="tv-inauguration" aria-label="Inauguration card preview">
     <header><strong>ROURKELA STEEL PLANT</strong><span>{page.eventDepartment || "INTEGRATED PROJECTS DEPARTMENT"}</span></header>
     <main><div className="tv-inauguration-details">
-      <div className="tv-inauguration-banner">INAUGURATION CEREMONY</div>
+      <div className="tv-inauguration-banner">Inauguration Ceremony</div>
       <h1>{page.title}</h1><p>{page.text}</p>
-      <div className="tv-inauguration-date">{date || "EVENT DATE"} <em>|</em> {time || "EVENT TIME"}</div>
+      <div className="tv-inauguration-ornament" aria-hidden="true">✦</div>
+      <div className="tv-inauguration-date">{date || "EVENT DATE"} <em>•</em> {time || "EVENT TIME"}</div>
       <div className="tv-inauguration-ribbon" aria-hidden="true">✂</div>
-      <div className="tv-inauguration-by">{page.inauguratedBy || "Inauguration by"}</div>
+      <div className="tv-inauguration-by"><span>Inaugurated by</span><strong>{page.inauguratedBy && page.inauguratedBy !== "Inauguration by" ? page.inauguratedBy : "Guest of honour"}</strong></div>
     </div><div className="tv-inauguration-photos">{[0,1,2].map(i => <div key={i}>{page.projectPhotos?.[i] ? <img src={page.projectPhotos[i]!} alt={`Project photo ${i+1}`} /> : <span>PROJECT PHOTO {i+1}</span>}</div>)}</div></main>
     <footer aria-hidden="true" />
   </article>;
@@ -396,7 +397,7 @@ export function CorridorTv({management = false}: {management?: boolean}) {
               Add {t.name.toLowerCase()} card
             </Button>)}
           <Button onClick={() => edit([...pages,{title:"Announcement",text:"Announcement",inSlideshow:true}])}>Add announcement</Button>
-          <Button onClick={() => edit([...pages,{title:"Project name",text:"You are invited to attend the inauguration ceremony.",inauguration:true,eventDepartment:"INTEGRATED PROJECTS DEPARTMENT",eventDate:"",eventTime:"",inauguratedBy:"Inauguration by",inSlideshow:true}])}>Add inauguration card</Button>
+          <Button onClick={() => edit([...pages,{title:"Project name",text:"You are invited to attend the inauguration ceremony.",inauguration:true,eventDepartment:"INTEGRATED PROJECTS DEPARTMENT",eventDate:"",eventTime:"",inauguratedBy:"",inSlideshow:true}])}>Add inauguration card</Button>
           <Button onClick={() => edit([...pages,{title:"Safety · Lost Time Injury Free",text:"Safety is everyone’s responsibility",safety:true,inSlideshow:true}])}>Add safety card</Button>
         </div>
         <h3>Slideshow sequence</h3>
