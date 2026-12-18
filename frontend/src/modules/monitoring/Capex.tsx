@@ -147,10 +147,10 @@ type PlanData = { projectFacts: Record<string, {name:string; gross:number|null; 
 function Plans({ fy, overview, planId, setPlan }: { fy: string; overview: Overview; planId: string; setPlan: (id: string) => void }) {
   const mutate = usePmMutate();
   const { msg, setMsg, run } = useRun();
-  const [f, setF] = useState({ type: "BE", copy: "projects", remarks: "" });
+  const [f, setF] = useState({ type: "BE", remarks: "" });
   if (planId && overview.plans.some((p) => p.id === planId)) return <PlanEditor planId={planId} onBack={() => setPlan("")} />;
   const create = async () => {
-    const r = await run(() => mutate<PlanData>("post", "/capex/plans", { fy, plan_type: f.type, copy_from: f.copy || null, remarks: f.remarks }));
+    const r = await run(() => mutate<PlanData>("post", "/capex/plans", { fy, plan_type: f.type, remarks: f.remarks }));
     if (r) setPlan((r.data as PlanData).plan.id);
   };
   return (
@@ -172,10 +172,7 @@ function Plans({ fy, overview, planId, setPlan }: { fy: string; overview: Overvi
           <div className="pm-form-grid">
             <TextField select label="Plan type" value={f.type} onChange={(e) => setF({ ...f, type: e.target.value })}>
               <MenuItem value="BE">Budget Estimate (BE)</MenuItem><MenuItem value="RE">Revised Estimate (RE)</MenuItem></TextField>
-            <TextField select label="Start from" value={f.copy} onChange={(e) => setF({ ...f, copy: e.target.value })} SelectProps={{ displayEmpty: true }} InputLabelProps={{ shrink: true }}>
-              <MenuItem value="projects">Project portfolio (phased by S-curve)</MenuItem>
-              {overview.plans.map((p) => <MenuItem key={p.id} value={p.id}>Copy of {p.name}</MenuItem>)}
-              <MenuItem value="">Blank plan</MenuItem></TextField>
+            <p className="pm-small pm-muted">Eligible projects are added automatically. Enter monthly allocations for the new plan.</p>
             <TextField className="full" label="Remarks" value={f.remarks} onChange={(e) => setF({ ...f, remarks: e.target.value })} />
           </div>
           <Button variant="contained" sx={{ mt: 2 }} onClick={create}>Create version</Button>
@@ -296,7 +293,7 @@ function PlanEditor({ planId, onBack }: { planId: string; onBack: () => void }) 
                       onChange={e => { setOpenings({...openings, [r.project_id!]: e.target.value}); setDirty(true); }} />
                   : referenceTotal(i, subtree(rows,i), "opening")}</td>
                 {totals[i].map((v: number, m: number) => <td key={m} className="num">{ed && !parent && !locked
-                  ? <input type="number" min="0" step="0.01" value={r.months[m]} onChange={(e) => upd((x) => { x[i].months[m] = e.target.value; return x; })} style={{ width: 72 }} /> : num(v)}</td>)}
+                  ? <input type="number" min="0" step="0.01" placeholder="0" value={r.months[m] === 0 ? "" : r.months[m]} onChange={(e) => upd((x) => { x[i].months[m] = e.target.value; return x; })} style={{ width: 72 }} /> : num(v)}</td>)}
                 <td className="num"><b>{num(totals[i].reduce((a: number, b: number) => a + b, 0))}</b></td>
               </tr>);
           })}</tbody>

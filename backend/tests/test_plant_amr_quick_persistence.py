@@ -88,3 +88,38 @@ def test_plant_project_details_edit_updates_master_and_rejects_duplicate_at(admi
     assert (row['at_no'], row['executing_agency'], row['scheme_no'], row['remarks']) == ('EDIT-NEW', 'New Agency', 'preserve', 'keep')
     duplicate = admin.put(path + '/' + first['id'], json={**data, 'version':result['version'], 'at_no':'EDIT-2'})
     assert duplicate.status_code == 409
+
+def test_new_capex_plan_seeds_requested_projects_with_zero_months(monkeypatch):
+    from types import SimpleNamespace
+    from app.api.v1 import monitoring_capex as capex
+    from app.services import monitoring_rules as rules
+
+    class FakeDb:
+        def __init__(self):
+            self.rows = []
+        def add(self, row):
+            self.rows.append(row)
+        def flush(self):
+            for index, row in enumerate(self.rows):
+                if not row.id:
+                    row.id = str(index + 1)
+
+    def project(pid, category, stage, contract=None, completed=False, dropped=False):
+        p = SimpleNamespace(id=pid, name=pid, contract_type=contract, actual_completion_date='2026-01-01' if completed else None)
+        m = SimpleNamespace(stage=stage, dropped=dropped, po_no=None)
+        return p, m, {'code':pid, 'category':category}
+
+    items = [project('corporate', 'Corporate AMR', rules.ONGOING),
+             project('completed-corporate', 'Corporate AMR', rules.COMPLETED, completed=True),
+             project('corporate-com', 'Corporate AMR', rules.ONGOING, contract='COM'),
+             project('corporate-bom', 'Corporate AMR', rules.ONGOING, contract='BOM'),
+             project('plant', 'Plant Level AMR', rules.ONGOING),
+             project('completed-plant', 'Plant Level AMR', rules.COMPLETED, completed=True),
+             project('new', 'Plant Level AMR', rules.FORMULATION),
+             project('dropped', 'Corporate AMR', rules.ONGOING, dropped=True)]
+    monkeypatch.setattr(capex, 'portfolio', lambda db, access: items)
+    db = FakeDb()
+    capex.seed_rows_from_projects(db, None, SimpleNamespace(id='plan', fy='2026-27', plan_type='BE'))
+    project_rows = [row for row in db.rows if row.project_id]
+    assert {row.project_id for row in project_rows} == {'corporate', 'completed-corporate', 'plant', 'new'}
+    assert all(row.months == [0.0] * 12 for row in project_rows)

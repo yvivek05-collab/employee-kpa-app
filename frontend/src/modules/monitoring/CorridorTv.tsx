@@ -259,7 +259,7 @@ function readTvResume(): {selected: string[]; index: number; cardChoices?: Recor
 
 export function CorridorTv({management = false}: {management?: boolean}) {
   const auth = useAuth();
-  const canArrange = !!auth.user?.super_admin || auth.can("admin.users", true);
+  const canArrange = !!auth.user?.super_admin || auth.can("admin.users", true) || (!!auth.user?.tv_only && auth.user.email?.toLowerCase() === "digital");
   const [resume] = useState(readTvResume);
   const [playing, setPlaying] = useState(!!resume);
   const [index, setIndex] = useState(resume?.index ?? 0);

@@ -3,18 +3,18 @@ import { afterEach, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
-const state = vi.hoisted(() => ({ pages: [] as Array<Record<string, unknown>> }));
+const state = vi.hoisted(() => ({ pages: [] as Array<Record<string, unknown>>, user: {super_admin:true, tv_only:false, email:"admin"} }));
 vi.mock("../src/api/client", () => ({
   get: vi.fn(async (path: string) => path.includes("corridor-tv") ? state.pages : { projects: [], fy:"2026-27", months:[], reportMonth:null, portfolio:[], groups:[] }),
   api: { put: vi.fn(async (_path: string, body: {pages: Array<Record<string, unknown>>}) => { state.pages = body.pages; return {data:{data:state.pages}}; }) },
   errorMessage: (error: unknown) => String(error),
 }));
 vi.mock("../src/modules/monitoring/TvRedesign", () => ({ TvRedesign: () => null }));
-vi.mock("../src/context/AuthContext", () => ({useAuth: () => ({user:{super_admin:true}, can: () => false})}));
+vi.mock("../src/context/AuthContext", () => ({useAuth: () => ({user:state.user, can: () => false})}));
 import { CorridorTv } from "../src/modules/monitoring/CorridorTv";
 import { api } from "../src/api/client";
 
-afterEach(() => { cleanup(); state.pages = []; localStorage.removeItem("corridor-tv-slide-order"); vi.clearAllMocks(); });
+afterEach(() => { cleanup(); state.pages = []; state.user = {super_admin:true, tv_only:false, email:"admin"}; localStorage.removeItem("corridor-tv-slide-order"); vi.clearAllMocks(); });
 
 it("manages card inclusion without deleting the saved card", async () => {
   const client = new QueryClient({defaultOptions:{queries:{retry:false}}});
@@ -72,6 +72,17 @@ it("saves the administrator's display sequence in the browser", async () => {
   render(<QueryClientProvider client={client}><CorridorTv /></QueryClientProvider>);
   await screen.findByRole("button", {name:"Move Birthday down"});
   expect(screen.getByRole("region", {name:"Display sequence"}).querySelectorAll("li")[0].textContent).toContain("Birthday");
+});
+
+it("allows the Digital account to arrange the display without editing cards", async () => {
+  state.user = {super_admin:false, tv_only:true, email:"digital"};
+  state.pages = [{title:"Safety",text:"Safety message",inSlideshow:true},{title:"Birthday",text:"Best wishes",inSlideshow:true}];
+  const client = new QueryClient({defaultOptions:{queries:{retry:false}}});
+  render(<QueryClientProvider client={client}><CorridorTv /></QueryClientProvider>);
+  fireEvent.click(await screen.findByRole("button", {name:"Move Birthday up"}));
+  expect(screen.getByRole("region", {name:"Display sequence"}).querySelectorAll("li")[0].textContent).toContain("Birthday");
+  expect(screen.queryByRole("button", {name:"Add announcement"})).toBeNull();
+  expect(api.put).not.toHaveBeenCalled();
 });
 
 it("provides card management on the separate Display Management page", async () => {

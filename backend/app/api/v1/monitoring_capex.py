@@ -87,7 +87,7 @@ def load_rows(db, plan_id, amr_categories=None, scheme_projects=None) -> list[di
                 if row["parent_id"] in group_ids and target and target[0] in groups:
                     row["parent_id"] = groups[target[0]]["id"]
             for pid, (key, name) in (scheme_projects or {}).items():
-                if pid not in existing and key in ("B1", "B2"):
+                if pid not in existing and key == "B1":
                     rows.append({"id": f"completed-{pid}", "parent_id": groups[key]["id"], "sort": len(rows),
                                  "label": name, "project_id": pid, "months": [0.0] * 12})
             positions = {groups[k]["id"]: i for i, k in enumerate(("B1","B2","B3","B4"))}
@@ -132,7 +132,8 @@ def categories(db, a: Access) -> dict[str, str]:
 def plan_payload(db, a: Access, plan: PmCapexPlan) -> dict:
     from app.api.v1.finance import opening_derived, opening_locked
     port = [item for item in portfolio(db, a) if item[0].contract_type != "COM"]
-    scheme_projects = {p.id: (scheme_group(p, m, summary), p.name) for p, m, summary in port}
+    scheme_projects = {p.id: (scheme_group(p, m, summary), p.name) for p, m, summary in port
+                       if not m.dropped and not (summary["category"] == "Corporate AMR" and p.contract_type in ("COM", "BOM"))}
     rows = load_rows(db, plan.id, {p.id: summary["category"] for p, _, summary in port}, scheme_projects)
     ids = [p.id for p, _, _ in port]
     opening = opening_derived(db, ids, plan.fy)
@@ -227,7 +228,6 @@ class RowsIn(Input):
 
 
 def seed_rows_from_projects(db, a: Access, plan: PmCapexPlan) -> None:
-    col = "be" if plan.plan_type == "BE" else "re"
     port = sorted(portfolio(db, a), key=lambda item: item[2]["code"])
     parents = {}
     sort = 0
@@ -239,13 +239,12 @@ def seed_rows_from_projects(db, a: Access, plan: PmCapexPlan) -> None:
         parents[key] = group.id
         sort += 1
         for p, m, summary in port:
-            if p.contract_type == "COM" or m.dropped or scheme_group(p, m, summary) != key:
+            if (m.dropped or p.contract_type == "COM"
+                    or (summary["category"] == "Corporate AMR" and p.contract_type == "BOM")
+                    or key == "B2" or scheme_group(p, m, summary) != key):
                 continue
-            annual = db.get(PmCapex, (p.id, plan.fy))
-            amount = f(getattr(annual, col)) if annual else 0
-            months = R.monthly_split(amount, plan.fy, p.start_date, p.planned_completion_date) if p.start_date and p.planned_completion_date else [0.0] * 12
             db.add(PmCapexRow(plan_id=plan.id, parent_id=group.id, sort=sort,
-                              label=f"{summary['code']} · {p.name}", project_id=p.id, months=months))
+                              label=f"{summary['code']} · {p.name}", project_id=p.id, months=[0.0] * 12))
             sort += 1
     db.flush()
 
@@ -261,17 +260,7 @@ def create_plan(body: PlanCreateIn, request: Request, a: Access = Depends(access
                        status="draft", effective=False, created_by=a.name, remarks=body.remarks.strip())
     db.add(plan)
     db.flush()
-    if body.copy_from and body.copy_from != "projects":
-        src = plan_or_404(db, a, body.copy_from)
-        idmap: dict = {}
-        for r in load_rows(db, src.id, categories(db, a)):
-            row = PmCapexRow(plan_id=plan.id, parent_id=idmap.get(r["parent_id"]), sort=r["sort"], label=r["label"], project_id=r["project_id"],
-                             months=[0.0] * 12 if r["is_group"] else r["months"])
-            db.add(row)
-            db.flush()
-            idmap[r["id"]] = row.id
-    elif body.copy_from == "projects":
-        seed_rows_from_projects(db, a, plan)
+    seed_rows_from_projects(db, a, plan)
     record(db, request, a.user, "monitoring.capex_plan_created", plan, new=plan_json(plan))
     return ok(plan_payload(db, a, plan), "Plan version created")
 
