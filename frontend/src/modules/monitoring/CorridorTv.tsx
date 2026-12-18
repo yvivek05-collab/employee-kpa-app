@@ -27,7 +27,7 @@ function InaugurationCard({page}: {page: DisplayPage}) {
       <div className="tv-inauguration-ribbon" aria-hidden="true">✂</div>
       <div className="tv-inauguration-by">{page.inauguratedBy || "Inauguration by"}</div>
     </div><div className="tv-inauguration-photos">{[0,1,2].map(i => <div key={i}>{page.projectPhotos?.[i] ? <img src={page.projectPhotos[i]!} alt={`Project photo ${i+1}`} /> : <span>PROJECT PHOTO {i+1}</span>}</div>)}</div></main>
-    <footer>{page.eventDepartment || "INTEGRATED PROJECTS DEPARTMENT"}</footer>
+    <footer aria-hidden="true" />
   </article>;
 }
 
