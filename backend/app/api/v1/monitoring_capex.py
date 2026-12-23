@@ -271,6 +271,134 @@ def get_plan(plan_id: str, a: Access = Depends(access), db=Depends(get_db, scope
     return ok(plan_payload(db, a, plan_or_404(db, a, plan_id)))
 
 
+def _sheet_signature(payload):
+    import hashlib, json
+    rows = [(r["id"], r["level"], r["label"], r["project_id"], r["months"], r["is_group"]) for r in payload["rows"]]
+    value = [payload["plan"]["id"], payload["plan"]["status"], rows]
+    return hashlib.sha256(json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode()).hexdigest()
+
+
+@router.get("/plans/{plan_id}/spreadsheet")
+def download_plan_sheet(plan_id: str, a: Access = Depends(access), db=Depends(get_db, scope="function")):
+    from io import BytesIO
+    from fastapi.responses import Response
+    from openpyxl import Workbook
+    from openpyxl.styles import Font, PatternFill, Alignment
+    a.need("capex", "view")
+    plan = plan_or_404(db, a, plan_id)
+    payload = plan_payload(db, a, plan)
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.title = "CAPEX plan"
+    sheet.append(["Scheme / project name", "Gross cost (₹ Cr)", "Actual till last FY (₹ Cr)", *payload["months"], "Total", "Row ID"])
+    for index, row in enumerate(payload["rows"]):
+        facts = payload["projectFacts"].get(row["project_id"], {})
+        end = index + 1
+        while end < len(payload["rows"]) and payload["rows"][end]["level"] > row["level"]:
+            end += 1
+        project_ids = {item["project_id"] for item in payload["rows"][index:end] if item["project_id"]}
+        totals = {field: [payload["projectFacts"].get(pid, {}).get(field) for pid in project_ids] for field in ("gross", "opening")}
+        summary = {field: sum(v for v in values if v is not None) if any(v is not None for v in values) else None for field, values in totals.items()}
+        sheet.append([row.get("project_name") or row["label"], summary["gross"] if row["is_group"] else facts.get("gross"), summary["opening"] if row["is_group"] else facts.get("opening"), *row["months"], row["total"], row["id"]])
+        sheet.cell(sheet.max_row, 1).data_type = "s"
+        sheet.cell(sheet.max_row, 1).alignment = Alignment(indent=min(row["level"], 15))
+        if row["is_group"]:
+            for cell in sheet[sheet.max_row]:
+                cell.font = Font(bold=True, color="14395B")
+                cell.fill = PatternFill("solid", fgColor="E8F2F8")
+    for cell in sheet[1]:
+        cell.font = Font(bold=True, color="FFFFFF")
+        cell.fill = PatternFill("solid", fgColor="104878")
+    sheet.freeze_panes = "D2"
+    sheet.column_dimensions["A"].width = 48
+    for col in range(2, 18):
+        sheet.column_dimensions[__import__("openpyxl").utils.get_column_letter(col)].width = 18
+    sheet.column_dimensions["Q"].hidden = True
+    meta = workbook.create_sheet("Plan details")
+    meta.append(["Plan ID", plan.id])
+    meta.append(["Plan signature", _sheet_signature(payload)])
+    meta.append(["Instructions", "Edit monthly values and eligible project opening actuals. Blank cells keep existing values; enter 0 to clear an amount."])
+    meta.sheet_state = "hidden"
+    output = BytesIO()
+    workbook.save(output)
+    return Response(output.getvalue(), media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition": f'attachment; filename="CAPEX_{plan.fy}_{plan.plan_type}.xlsx"'})
+
+
+@router.post("/plans/{plan_id}/spreadsheet")
+async def upload_plan_sheet(plan_id: str, request: Request, a: Access = Depends(access), db=Depends(get_db, scope="function")):
+    from io import BytesIO
+    from math import isfinite
+    from openpyxl import load_workbook
+    if not a.admin:
+        raise HTTPException(403, "Only administrators can upload CAPEX plans")
+    a.need("capex", "edit")
+    plan = plan_or_404(db, a, plan_id)
+    fy_open_check(db, a, plan.fy)
+    if plan.status not in ("draft", "approved"):
+        raise HTTPException(403, "This plan is locked")
+    content = await request.body()
+    if len(content) > 5 * 1024 * 1024:
+        raise HTTPException(413, "File exceeds 5 MB")
+    try:
+        workbook = load_workbook(BytesIO(content), read_only=True, data_only=False)
+        sheet, meta = workbook["CAPEX plan"], workbook["Plan details"]
+        plan_ref, signature = meta["B1"].value, meta["B2"].value
+        spreadsheet = list(sheet.iter_rows(values_only=True))
+    except Exception:
+        raise HTTPException(422, "Upload the completed CAPEX plan Excel file")
+    payload = plan_payload(db, a, plan)
+    expected_headers = ["Scheme / project name", "Gross cost (₹ Cr)", "Actual till last FY (₹ Cr)", *payload["months"], "Total", "Row ID"]
+    if plan_ref != plan.id or signature != _sheet_signature(payload):
+        raise HTTPException(409, "The plan has changed or this file belongs to another plan. Download a fresh file.")
+    if not spreadsheet or list(spreadsheet[0][:17]) != expected_headers or len(spreadsheet) != len(payload["rows"]) + 1:
+        raise HTTPException(422, "The workbook rows or column headings were changed. Download a fresh file.")
+    updates, openings = [], []
+    for number, (cells, row) in enumerate(zip(spreadsheet[1:], payload["rows"]), start=2):
+        if len(cells) < 17 or cells[16] != row["id"] or cells[0] != (row.get("project_name") or row["label"]):
+            raise HTTPException(422, f"Row {number}: project or row order was changed")
+        if row["is_group"]:
+            continue
+        if row["project_id"]:
+            facts = payload["projectFacts"].get(row["project_id"], {})
+            opening = cells[2]
+            if opening not in (None, ""):
+                if isinstance(opening, bool) or not isinstance(opening, (int, float)) or not isfinite(opening) or opening < 0:
+                    raise HTTPException(422, f"Row {number}: actual till last FY must be a non-negative number")
+                if round(opening, 4) != round(facts.get("opening", 0), 4):
+                    if not facts.get("canEditOpening"):
+                        raise HTTPException(403, f"Row {number}: actual till last FY is locked")
+                    openings.append((row["project_id"], D(opening), facts.get("opening", 0)))
+        values = []
+        for month, original in enumerate(row["months"]):
+            value = cells[3 + month]
+            if value is None or value == "":
+                values.append(original)
+                continue
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not isfinite(value) or value < 0:
+                raise HTTPException(422, f"Row {number}: monthly amounts must be non-negative numbers")
+            values.append(round(value, 2))
+        if values != row["months"]:
+            stored = db.get(PmCapexRow, row["id"])
+            if not stored or stored.plan_id != plan.id:
+                raise HTTPException(422, f"Row {number}: save this project in the plan before editing it in Excel")
+            updates.append((stored, values))
+    for row, values in updates:
+        row.months = values
+    for project_id, amount, before in openings:
+        summary = db.get(PmCapex, (project_id, plan.fy)) or PmCapex(project_id=project_id, fy=plan.fy, be=0, re=0, actual=0)
+        summary.opening = amount
+        db.add(summary)
+        record(db, request, a.user, "monitoring.capex_opening_saved", plan,
+               old={"project_id": project_id, "opening": before},
+               new={"project_id": project_id, "fy": plan.fy, "opening": float(amount)})
+    db.flush()
+    if plan.effective:
+        sync_summary(db, plan)
+    record(db, request, a.user, "monitoring.capex_spreadsheet_uploaded", plan, new={"rows_updated": len(updates)})
+    return ok(plan_payload(db, a, plan), f"CAPEX plan uploaded successfully. {len(updates)} monthly rows and {len(openings)} opening actuals updated.")
+
+
 @router.put("/plans/{plan_id}/rows")
 def save_rows(plan_id: str, body: RowsIn, request: Request, a: Access = Depends(access), db=Depends(get_db, scope="function")):
     plan = plan_or_404(db, a, plan_id)

@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Alert, Button, CircularProgress, MenuItem, TextField } from "@mui/material";
 import { Bar, BarChart, CartesianGrid, Legend, Line, ComposedChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { get } from "../../api/client";
+import { api, errorMessage, get } from "../../api/client";
+import { download } from "../../api/download";
 import { Card, Empty, Kpi, Pill } from "./components";
 import { cr, fmtDate, num, pct, usePmMe, usePmMutate, useProjects } from "./pm";
 
@@ -184,6 +185,9 @@ function Plans({ fy, overview, planId, setPlan }: { fy: string; overview: Overvi
 
 function PlanEditor({ planId, onBack }: { planId: string; onBack: () => void }) {
   const mutate = usePmMutate();
+  const queryClient = useQueryClient();
+  const { me } = usePmMe();
+  const [sheetBusy, setSheetBusy] = useState(false);
   const { data: projects = [] } = useProjects();
   const { msg, setMsg, run } = useRun();
   const { data } = useQuery({ queryKey: ["pm", "capex-plan", planId], queryFn: () => get<PlanData>(`/monitoring/capex/plans/${planId}`) });
@@ -257,6 +261,24 @@ function PlanEditor({ planId, onBack }: { planId: string; onBack: () => void }) 
             {data.plantRowsLocked && <div className="pm-small" style={{ color: "#a8600c" }}>🔒 {data.plan.plan_type} entries of Plant Level AMR projects are locked by Admin</div>}
           </div>
           <div className="pm-actions">
+            <Button size="small" variant="outlined" disabled={dirty || sheetBusy} onClick={async () => {
+              setMsg(null); setSheetBusy(true);
+              try { await download(`/monitoring/capex/plans/${planId}/spreadsheet`, `CAPEX_${data.plan.fy}_${data.plan.plan_type}.xlsx`); }
+              catch (e) { setMsg({ok:false,text:errorMessage(e)}); } finally { setSheetBusy(false); }
+            }}>Download Excel</Button>
+            {me?.admin && ed && <Button component="label" size="small" variant="outlined" disabled={dirty || sheetBusy}>
+              Upload completed Excel
+              <input hidden type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={async e => {
+                const file = e.target.files?.[0]; e.target.value = ""; if (!file) return;
+                setMsg(null); setSheetBusy(true);
+                try {
+                  const response = await api.post(`/monitoring/capex/plans/${planId}/spreadsheet`, file, {headers:{"Content-Type":"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}});
+                  await queryClient.invalidateQueries({queryKey:["pm", "capex-plan", planId]});
+                  await queryClient.invalidateQueries({queryKey:["pm", "capex"]});
+                  setMsg({ok:true,text:response.data.message || "CAPEX plan uploaded successfully."});
+                } catch (err) { setMsg({ok:false,text:errorMessage(err)}); } finally { setSheetBusy(false); }
+              }} />
+            </Button>}
             {ed && <Button size="small" variant="contained" onClick={save} disabled={!dirty}>Save</Button>}
             {data.canApprove && <Button size="small" variant="contained" color="secondary" onClick={() => action("approve", dirty ? "Unsaved changes will be lost. Approve the saved version?" : undefined)}>Approve</Button>}
             {data.canMakeEffective && <Button size="small" variant="contained" color="secondary" onClick={() => action("effective", `Make ${data.plan.name} the effective ${data.plan.plan_type} plan? Project ${data.plan.plan_type} figures will be updated.`)}>Make effective</Button>}
@@ -275,6 +297,7 @@ function PlanEditor({ planId, onBack }: { planId: string; onBack: () => void }) 
           </TextField>
           <Button size="small" color="error" onClick={remove} disabled={!rows.length}>Remove row</Button>
         </div>}
+        {dirty && <div className="pm-small pm-muted">Save your changes before downloading or uploading an Excel plan.</div>}
       </Card>
       <Notice m={msg} onClose={() => setMsg(null)} />
       <Card title="Monthly allocations (₹ Cr)" sub="Parent rows roll up their children; enter values on leaf rows">
