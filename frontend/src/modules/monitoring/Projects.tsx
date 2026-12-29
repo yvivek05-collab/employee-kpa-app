@@ -471,6 +471,8 @@ const STATUSES = ["Pending", "Due", "Completed", "Billed", "Paid"];
 
 function Billing({ pid }: { pid: string }) {
   const mutate = usePmMutate();
+  const qc = useQueryClient();
+  const [fileBusy, setFileBusy] = useState(false);
   const { msg, setMsg, run } = useRun();
   const { data } = useQuery({ queryKey: ["pm", "billing", pid], queryFn: () => get<BillingData>(`/monitoring/projects/${pid}/billing`) });
   const [rows, setRows] = useState<Milestone[]>([]), [dirty, setDirty] = useState(false);
@@ -497,9 +499,12 @@ function Billing({ pid }: { pid: string }) {
         <Kpi label="Overdue" value={data.summary.overdue} foot="Pending / due past the due date" tone="red" />
       </div>
       <Card title="Billing schedule" sub={contractValue ? `Contract value ${cr(contractValue)} · Template values are in ₹` : "Template values are in ₹; milestone amount is in ₹ Cr"}
-        actions={ed && <><Button size="small" onClick={() => { setDirty(true); setRows((x) => [...x, { id: null, name: "New milestone", weight: 0, amount: 0, status: "Pending", contract_id: data.contracts[0]?.id || null, due_date: null, completion_date: null, billed_date: null, paid_date: null, remarks: "" }]); }}>＋ Milestone</Button>
-          <Button size="small" variant="contained" onClick={save} disabled={!dirty}>Save</Button></>}>
+        actions={<><Button size="small" disabled={dirty || fileBusy} onClick={async () => {setFileBusy(true); setMsg(null); try {await download(`/monitoring/projects/${pid}/billing/spreadsheet`, "billing_schedule.xlsx");} catch (err) {setMsg({ok:false,text:errorMessage(err)});} finally {setFileBusy(false);}}}>Download Excel</Button>
+          {ed && <><Button component="label" size="small" disabled={dirty || fileBusy}>Upload Excel<input hidden type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={async e => {const file = e.target.files?.[0]; e.target.value=""; if (!file) return; setFileBusy(true); setMsg(null); try {const response=await api.post(`/monitoring/projects/${pid}/billing/spreadsheet`, file, {headers:{"Content-Type":"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}}); await qc.invalidateQueries({queryKey:["pm", "billing", pid]}); setMsg({ok:true,text:response.data.message || "Billing schedule uploaded successfully."});} catch (err) {setMsg({ok:false,text:errorMessage(err)});} finally {setFileBusy(false);}}} /></Button>
+          <Button size="small" onClick={() => { setDirty(true); setRows((x) => [...x, { id: null, name: "New milestone", weight: 0, amount: 0, status: "Pending", contract_id: data.contracts[0]?.id || null, due_date: null, completion_date: null, billed_date: null, paid_date: null, remarks: "" }]); }}>＋ Milestone</Button>
+          <Button size="small" variant="contained" onClick={save} disabled={!dirty}>Save</Button></>}</>}>
         <Msg m={msg} onClose={() => setMsg(null)} />
+        {dirty && <p className="pm-small pm-muted">Save your changes before downloading or uploading the Excel file.</p>}
         <div className="pm-table-wrap"><table className="pm-table pm-approval">
           <thead><tr><th>S.No.</th><th>Name</th><th>Code</th><th>Description</th><th>UOM</th><th>Total Bud. (₹)</th><th>Quantity</th><th>Unit Rate (₹)</th><th>Value (₹)</th><th className="num">Weight %</th><th className="num">Amount (₹ Cr)</th><th>Due</th><th>Completed</th><th>Status</th><th>Billed</th><th>Paid</th><th>Remarks</th>{ed && <th />}</tr></thead>
           <tbody>{rows.map((m, i) => (

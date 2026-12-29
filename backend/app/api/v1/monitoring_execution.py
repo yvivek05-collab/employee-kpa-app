@@ -322,6 +322,119 @@ def get_billing(pid: str, a: Access = Depends(access), db=Depends(get_db, scope=
     return ok(billing_view(db, a, pid))
 
 
+BILLING_XLSX_COLUMNS = [
+    ("S.No.", None), ("Name", "name"), ("Code", "billing_code"), ("Description", "description"),
+    ("UOM", "uom"), ("Total Bud. (₹)", "total_budget"), ("Quantity", "quantity"),
+    ("Unit Rate (₹)", "unit_rate"), ("Value (₹)", "line_value"), ("Indent level", "indent_level"),
+    ("Weight %", "weight"), ("Amount (₹ Cr)", "amount"), ("Due date", "due_date"),
+    ("Completion date", "completion_date"), ("Status", "status"), ("Billed date", "billed_date"),
+    ("Paid date", "paid_date"), ("Remarks", "remarks"), ("Contract ID", "contract_id"), ("Row ID", "id"),
+]
+
+
+def _billing_signature(data):
+    import hashlib, json
+    return hashlib.sha256(json.dumps(data["milestones"], sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode()).hexdigest()
+
+
+@router.get("/projects/{pid}/billing/spreadsheet")
+def download_billing_spreadsheet(pid: str, a: Access = Depends(access), db=Depends(get_db, scope="function")):
+    from io import BytesIO
+    from fastapi.responses import Response
+    from openpyxl import Workbook
+    from openpyxl.styles import Font, PatternFill, Alignment
+    from openpyxl.utils import get_column_letter
+    a.need("billing", "view")
+    data = billing_view(db, a, pid)
+    book = Workbook()
+    sheet = book.active
+    sheet.title = "Billing Schedule"
+    sheet.merge_cells(start_row=1, start_column=1, end_row=1, end_column=len(BILLING_XLSX_COLUMNS))
+    sheet.cell(1, 1, f"{data['project']['code']} - {data['project']['name']}")
+    sheet.append([label for label, _ in BILLING_XLSX_COLUMNS])
+    for index, row in enumerate(data["milestones"], 1):
+        sheet.append([index if field is None else row.get(field) for _, field in BILLING_XLSX_COLUMNS])
+        sheet.cell(index + 2, 2).alignment = Alignment(indent=min(row.get("indent_level") or 0, 15))
+        for cell in sheet[index + 2]:
+            if isinstance(cell.value, str) and cell.data_type == "f":
+                cell.data_type = "s"
+    for row in (sheet[1], sheet[2]):
+        for cell in row:
+            cell.fill = PatternFill("solid", fgColor="214F81")
+            cell.font = Font(bold=True, color="FFFFFF")
+    for index in range(1, len(BILLING_XLSX_COLUMNS)+1):
+        sheet.column_dimensions[get_column_letter(index)].width = 20 if index != 4 else 38
+    sheet.column_dimensions["S"].hidden = True
+    sheet.column_dimensions["T"].hidden = True
+    sheet.freeze_panes = "C3"
+    meta = book.create_sheet("Schedule details")
+    meta.append(["Project ID", pid])
+    meta.append(["Schedule signature", _billing_signature(data)])
+    meta.append(["Instructions", "Keep existing row IDs and headings. Add rows below the schedule. Blank fields preserve existing values; enter 0 to clear a number."])
+    meta.sheet_state = "hidden"
+    output = BytesIO()
+    book.save(output)
+    return Response(output.getvalue(), media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition": 'attachment; filename="billing_schedule.xlsx"'})
+
+
+@router.post("/projects/{pid}/billing/spreadsheet")
+async def upload_billing_spreadsheet(pid: str, request: Request, a: Access = Depends(access), db=Depends(get_db, scope="function")):
+    from io import BytesIO
+    from itertools import islice
+    from datetime import datetime
+    from openpyxl import load_workbook
+    from pydantic import ValidationError
+    a.need_on(pid, "billing", "edit")
+    current = billing_view(db, a, pid)
+    content = await request.body()
+    if len(content) > 5 * 1024 * 1024:
+        raise HTTPException(413, "Excel file exceeds 5 MB")
+    try:
+        book = load_workbook(BytesIO(content), read_only=True, data_only=False)
+        sheet, meta = book["Billing Schedule"], book["Schedule details"]
+        project_id, signature = meta["B1"].value, meta["B2"].value
+        rows = list(islice(sheet.iter_rows(min_row=2, values_only=True), 5002))
+    except Exception:
+        raise HTTPException(422, "Upload a valid Billing Schedule Excel file downloaded from this project")
+    if project_id != pid or signature != _billing_signature(current):
+        raise HTTPException(409, "The schedule changed or the file belongs to another project. Download a fresh template.")
+    if not rows or list(rows[0][:len(BILLING_XLSX_COLUMNS)]) != [label for label, _ in BILLING_XLSX_COLUMNS] or len(rows) > 5001:
+        raise HTTPException(422, "Keep the template headings and use no more than 5,000 rows")
+    original = {row["id"]: row for row in current["milestones"]}
+    changes = {}
+    additions = []
+    for number, cells in enumerate(rows[1:], 3):
+        cells = list(cells) + [None] * max(0, len(BILLING_XLSX_COLUMNS) - len(cells))
+        if not any(value not in (None, "") for value in cells[1:]):
+            continue
+        row_id = cells[19]
+        if row_id and (row_id not in original or row_id in changes):
+            raise HTTPException(422, f"Row {number}: row ID is invalid or duplicated")
+        value = {k: v for k, v in (original.get(row_id) or {}).items() if k != "overdue"}
+        if not row_id:
+            value.update({"weight":0, "amount":0, "status":"Pending", "remarks":""})
+        for index, (_, field) in enumerate(BILLING_XLSX_COLUMNS):
+            cell = cells[index]
+            if field in (None, "id") or cell in (None, ""):
+                continue
+            if isinstance(cell, str) and cell.startswith("="):
+                raise HTTPException(422, f"Row {number}: formulas are not supported; enter values")
+            value[field] = cell.date() if isinstance(cell, datetime) else cell
+        try:
+            entry = MilestoneIn.model_validate(value)
+        except (ValidationError, ValueError, TypeError):
+            raise HTTPException(422, f"Row {number}: check the name, dates and non-negative numeric values")
+        if row_id:
+            changes[row_id] = entry
+        else:
+            additions.append(entry)
+    combined = [changes.get(row["id"]) or MilestoneIn.model_validate({k:v for k,v in row.items() if k != "overdue"}) for row in current["milestones"]] + additions
+    result = save_billing(pid, BillingIn(milestones=combined), request, a, db)
+    result["message"] = f"Billing schedule uploaded successfully: {len(changes)} updated, {len(additions)} added."
+    return result
+
+
 @router.get("/projects/{pid}/export/{section}/{format}")
 def export_contract_section(pid: str, section: Literal["contract", "appendix", "billing"], format: Literal["pdf", "docx"],
                             a: Access = Depends(access), db=Depends(get_db, scope="function")):
