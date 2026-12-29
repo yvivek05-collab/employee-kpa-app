@@ -272,6 +272,14 @@ class MilestoneIn(Input):
     id: str | None = None
     contract_id: str | None = None
     name: str = Field(min_length=1, max_length=160)
+    billing_code: str | None = Field(default=None, max_length=100)
+    description: str | None = Field(default=None, max_length=4000)
+    uom: str | None = Field(default=None, max_length=40)
+    total_budget: Decimal | None = Field(default=None, ge=0, max_digits=20, decimal_places=2)
+    quantity: Decimal | None = Field(default=None, ge=0, max_digits=18, decimal_places=4)
+    unit_rate: Decimal | None = Field(default=None, ge=0, max_digits=20, decimal_places=2)
+    line_value: Decimal | None = Field(default=None, ge=0, max_digits=20, decimal_places=2)
+    indent_level: int = Field(default=0, ge=0, le=6)
     weight: float = Field(ge=0, le=100)
     amount: float = Field(ge=0, default=0)
     due_date: date | None = None
@@ -291,6 +299,10 @@ def billing_view(db, a: Access, pid) -> dict:
     rows = []
     for m in db.scalars(select(PmBillingMilestone).where(PmBillingMilestone.project_id == pid).order_by(PmBillingMilestone.sort, PmBillingMilestone.due_date)):
         rows.append({"id": m.id, "contract_id": m.contract_id, "name": m.name, "weight": F(m.weight), "amount": F(m.amount),
+                     "billing_code": m.billing_code, "description": m.description, "uom": m.uom,
+                     "total_budget": F(m.total_budget) if m.total_budget is not None else None,
+                     "quantity": F(m.quantity) if m.quantity is not None else None, "unit_rate": F(m.unit_rate) if m.unit_rate is not None else None,
+                     "line_value": F(m.line_value) if m.line_value is not None else None, "indent_level": m.indent_level,
                      "due_date": iso(m.due_date), "completion_date": iso(m.completion_date), "status": m.status,
                      "billed_date": iso(m.billed_date), "paid_date": iso(m.paid_date), "remarks": m.remarks,
                      "overdue": m.status in ("Pending", "Due") and bool(m.due_date) and m.due_date < a.today})
@@ -452,6 +464,9 @@ def save_billing(pid: str, body: BillingIn, request: Request, a: Access = Depend
             row = PmBillingMilestone(project_id=pid)
             db.add(row)
         row.contract_id, row.name, row.weight, row.amount = m.contract_id, m.name.strip(), D(m.weight), D(m.amount)
+        for field in ("billing_code", "description", "uom", "total_budget", "quantity", "unit_rate", "line_value", "indent_level"):
+            if field in m.model_fields_set:
+                setattr(row, field, getattr(m, field))
         row.due_date, row.completion_date, row.status = m.due_date, m.completion_date, m.status
         row.billed_date, row.paid_date, row.remarks, row.sort = m.billed_date, m.paid_date, m.remarks.strip(), i
     db.flush()

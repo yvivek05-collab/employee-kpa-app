@@ -465,7 +465,7 @@ function AppendixEditor({ pid, data }: { pid: string; data: ContractsData }) {
   );
 }
 
-type Milestone = { id: string | null; contract_id: string | null; name: string; weight: number | string; amount: number | string; due_date: string | null; completion_date: string | null; status: string; billed_date: string | null; paid_date: string | null; remarks: string; overdue?: boolean };
+type Milestone = { id: string | null; contract_id: string | null; name: string; billing_code?: string | null; description?: string | null; uom?: string | null; total_budget?: number | string | null; quantity?: number | string | null; unit_rate?: number | string | null; line_value?: number | string | null; indent_level?: number; weight: number | string; amount: number | string; due_date: string | null; completion_date: string | null; status: string; billed_date: string | null; paid_date: string | null; remarks: string; overdue?: boolean };
 type BillingData = { milestones: Milestone[]; canEdit: boolean; contracts: { id: string; contract_no: string; value: number }[]; summary: { weight: number; amount: number; completedWeight: number; billed: number; paid: number; overdue: number } };
 const STATUSES = ["Pending", "Due", "Completed", "Billed", "Paid"];
 
@@ -482,7 +482,9 @@ function Billing({ pid }: { pid: string }) {
   const totalW = rows.reduce((s, m) => s + (Number(m.weight) || 0), 0);
   const save = () => run(async () => {
     const r = await mutate("put", `/projects/${pid}/billing`, { milestones: rows.map((m) => ({ id: m.id || null, contract_id: m.contract_id || null, name: m.name, weight: Number(m.weight) || 0,
-      amount: Number(m.amount) || 0, due_date: m.due_date || null, completion_date: m.completion_date || null, status: m.status, billed_date: m.billed_date || null,
+      amount: Number(m.amount) || 0, billing_code:m.billing_code || null, description:m.description || null, uom:m.uom || null,
+      total_budget:m.total_budget === "" || m.total_budget == null ? null : Number(m.total_budget), quantity:m.quantity === "" || m.quantity == null ? null : Number(m.quantity), unit_rate:m.unit_rate === "" || m.unit_rate == null ? null : Number(m.unit_rate), line_value:m.line_value === "" || m.line_value == null ? null : Number(m.line_value), indent_level:m.indent_level || 0,
+      due_date: m.due_date || null, completion_date: m.completion_date || null, status: m.status, billed_date: m.billed_date || null,
       paid_date: m.paid_date || null, remarks: m.remarks || "" })) });
     setDirty(false); return r;
   });
@@ -494,15 +496,17 @@ function Billing({ pid }: { pid: string }) {
         <Kpi label="Billed" value={cr(data.summary.billed)} foot={`Paid ${cr(data.summary.paid)}`} tone="accent" />
         <Kpi label="Overdue" value={data.summary.overdue} foot="Pending / due past the due date" tone="red" />
       </div>
-      <Card title="Milestones, dates, weightage and status" sub={contractValue ? `Contract value ${cr(contractValue)}` : "Add a contract in Contract Details to link milestones"}
+      <Card title="Billing schedule" sub={contractValue ? `Contract value ${cr(contractValue)} · Template values are in ₹` : "Template values are in ₹; milestone amount is in ₹ Cr"}
         actions={ed && <><Button size="small" onClick={() => { setDirty(true); setRows((x) => [...x, { id: null, name: "New milestone", weight: 0, amount: 0, status: "Pending", contract_id: data.contracts[0]?.id || null, due_date: null, completion_date: null, billed_date: null, paid_date: null, remarks: "" }]); }}>＋ Milestone</Button>
           <Button size="small" variant="contained" onClick={save} disabled={!dirty}>Save</Button></>}>
         <Msg m={msg} onClose={() => setMsg(null)} />
         <div className="pm-table-wrap"><table className="pm-table pm-approval">
-          <thead><tr><th>Milestone</th><th className="num">Weight %</th><th className="num">Amount (₹ Cr)</th><th>Due</th><th>Completed</th><th>Status</th><th>Billed</th><th>Paid</th><th>Remarks</th>{ed && <th />}</tr></thead>
+          <thead><tr><th>S.No.</th><th>Name</th><th>Code</th><th>Description</th><th>UOM</th><th>Total Bud. (₹)</th><th>Quantity</th><th>Unit Rate (₹)</th><th>Value (₹)</th><th className="num">Weight %</th><th className="num">Amount (₹ Cr)</th><th>Due</th><th>Completed</th><th>Status</th><th>Billed</th><th>Paid</th><th>Remarks</th>{ed && <th />}</tr></thead>
           <tbody>{rows.map((m, i) => (
             <tr key={m.id || `n${i}`}>
-              <td><input value={m.name} disabled={!ed} onChange={(e) => set(i, "name", e.target.value)} style={{ minWidth: 180 }} />{m.overdue && <div className="pm-small" style={{ color: "#b3261e" }}>Overdue</div>}</td>
+              <td>{i+1}</td><td><input value={m.name} disabled={!ed} onChange={(e) => set(i, "name", e.target.value)} style={{ minWidth: 180, marginLeft:(m.indent_level || 0)*12 }} />{ed && <div><Button size="small" disabled={!m.indent_level} onClick={() => {setDirty(true);setRows(x => x.map((row,j) => j === i ? {...row,indent_level:Math.max(0,(row.indent_level || 0)-1)} : row));}}>←</Button><Button size="small" disabled={(m.indent_level || 0)>=6} onClick={() => {setDirty(true);setRows(x => x.map((row,j) => j === i ? {...row,indent_level:(row.indent_level || 0)+1} : row));}}>→</Button></div>}{m.overdue && <div className="pm-small" style={{ color: "#b3261e" }}>Overdue</div>}</td>
+              {(["billing_code", "description", "uom"] as const).map(field => <td key={field}><input aria-label={`${field} ${i+1}`} value={m[field] || ""} disabled={!ed} onChange={e => set(i, field, e.target.value)} style={{width:field === "description" ? 180 : 110}} /></td>)}
+              {(["total_budget", "quantity", "unit_rate", "line_value"] as const).map(field => <td key={field}><input aria-label={`${field} ${i+1}`} type="number" min="0" step={field === "quantity" ? "0.0001" : "0.01"} value={m[field] ?? ""} disabled={!ed} onChange={e => set(i, field, e.target.value)} style={{width:105}} /></td>)}
               <td><input type="number" min="0" max="100" step="0.01" value={m.weight} disabled={!ed} style={{ width: 75 }}
                 onChange={(e) => { set(i, "weight", e.target.value); if (contractValue) set(i, "amount", String(Math.round(contractValue * (Number(e.target.value) || 0)) / 100)); }} /></td>
               <td><input type="number" min="0" step="0.01" value={m.amount} disabled={!ed} onChange={(e) => set(i, "amount", e.target.value)} style={{ width: 95 }} /></td>
@@ -514,7 +518,7 @@ function Billing({ pid }: { pid: string }) {
               <td><input value={m.remarks || ""} disabled={!ed} onChange={(e) => set(i, "remarks", e.target.value)} /></td>
               {ed && <td><Button size="small" color="error" onClick={() => { setDirty(true); setRows((x) => x.filter((_, j) => j !== i)); }}>✕</Button></td>}
             </tr>))}</tbody>
-          <tfoot><tr className="pm-total-row"><td>Total</td><td className="num" style={{ color: totalW > 100.0001 ? "#b3261e" : undefined }}>{num(totalW)}</td>
+          <tfoot><tr className="pm-total-row"><td colSpan={9}>Total</td><td className="num" style={{ color: totalW > 100.0001 ? "#b3261e" : undefined }}>{num(totalW)}</td>
             <td className="num">{num(rows.reduce((s, m) => s + (Number(m.amount) || 0), 0))}</td><td colSpan={ed ? 7 : 6} /></tr></tfoot>
         </table>{!rows.length && <Empty>No milestones</Empty>}</div>
       </Card>
