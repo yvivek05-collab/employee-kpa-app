@@ -1,16 +1,13 @@
 # Gmail SMTP setup
 
-The SMTP configuration is global to this installation. Have the server administrator set these values in the application's existing server environment file, without replacing any other settings:
+Sign in as Super Admin and open **System Settings → Mail Service** over HTTPS. Select **Use Gmail settings**, then enter:
 
-```dotenv
-SMTP_HOST=smtp.gmail.com
-SMTP_PORT=587
-SMTP_SECURITY=starttls
-SMTP_USERNAME=sutradharpm.vamansh@gmail.com
-SMTP_FROM=sutradharpm.vamansh@gmail.com
-SMTP_PASSWORD=<enter-the-Google-app-password-privately>
-```
+- SMTP server: `smtp.gmail.com`
+- Port: `587`
+- Security: `STARTTLS`
+- Username and sender: `sutradharpm.vamansh@gmail.com`
+- App password: enter the Google app password privately in the password field.
 
-Create the Google app password in the Google Account's security settings if the account supports it. The account owner should enter the app password directly on the server; do not add it to source control or send it in chat. Restart the application service after updating the server environment, then use System Settings > Mail Service > Send test email. The administrator's application account needs an email address to receive the test.
+Save the settings, enter a test recipient, and select **Send test email**. Do not send the app password in chat or commit it to source control. Google may require two-step verification before an app password can be created.
 
-The server must be able to reach smtp.gmail.com on port 587. Password reset, one-time sign-in codes, and eligible backup notifications use this service. Existing Gmail account settings and application data are not modified by this setup.
+The server must be able to reach `smtp.gmail.com` on port 587. Mail settings apply to the entire installation and are stored in a server-private file under the evidence directory; the password is not returned to the browser. Server environment SMTP settings remain the fallback until settings are saved on this page. Password reset, one-time sign-in codes and eligible backup notifications use this service.

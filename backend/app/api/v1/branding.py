@@ -11,6 +11,7 @@
 """
 import base64
 import re
+from typing import Literal
 from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, Query
 from pydantic import Field
@@ -75,30 +76,59 @@ def super_admin(user=Depends(current_user)):
 
 @router.get("/admin/smtp")
 def smtp_status(user=Depends(super_admin)):
-    cfg = settings()
+    from app.services.mail import mail_settings
+    cfg = mail_settings()
     return ok({"configured": bool(cfg.smtp_host), "host": cfg.smtp_host, "port": cfg.smtp_port,
                "security": cfg.smtp_security, "username": cfg.smtp_username, "sender": cfg.smtp_from,
                "password_set": bool(cfg.smtp_password), "test_recipient": user.email if user.email and "@" in user.email else None})
 
 
+class SmtpConfig(Input):
+    host: str = Field(min_length=1, max_length=253, pattern=r"^[A-Za-z0-9.-]+$")
+    port: int = Field(ge=1, le=65535)
+    security: Literal["starttls", "ssl"]
+    username: str = Field(default="", max_length=254, pattern=r"^[^\r\n]*$")
+    sender: str = Field(max_length=254, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+    password: str | None = Field(default=None, max_length=1024, pattern=r"^[^\r\n]*$")
+
+
+@router.put("/admin/smtp")
+def smtp_save(body: SmtpConfig, request: Request, user=Depends(super_admin), db=Depends(get_db, scope="function")):
+    from app.services.mail import mail_settings, save_mail_settings
+    if body.password and request.url.scheme != "https" and request.url.hostname not in ("localhost", "127.0.0.1", "::1"):
+        raise HTTPException(400, "Use HTTPS to enter the SMTP password securely")
+    old = mail_settings()
+    values = {"smtp_host": body.host.strip(), "smtp_port": body.port, "smtp_security": body.security,
+              "smtp_username": body.username.strip(), "smtp_from": body.sender.strip(),
+              "smtp_password": body.password if body.password else old.smtp_password}
+    try:
+        save_mail_settings(values)
+    except OSError:
+        raise HTTPException(503, "Could not save mail settings on the server")
+    record(db, request, user, "admin.smtp_updated", user, new={"host": values["smtp_host"], "port": values["smtp_port"], "security": values["smtp_security"], "sender": values["smtp_from"], "password_changed": bool(body.password)})
+    return ok(None, "Mail settings saved")
+
+
+class SmtpTestInput(Input):
+    recipient: str = Field(max_length=254, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
 @router.post("/admin/smtp/test")
-def smtp_test(user=Depends(super_admin)):
+def smtp_test(body: SmtpTestInput, user=Depends(super_admin)):
     from email.message import EmailMessage
     import smtplib
-    from app.services.mail import send_email
-    cfg = settings()
+    from app.services.mail import send_email, mail_settings
+    cfg = mail_settings()
     if not cfg.smtp_host:
         raise HTTPException(422, "SMTP is not configured on the server")
-    if not user.email or not EMAIL.fullmatch(user.email):
-        raise HTTPException(422, "Your administrator account needs an email address to receive the test")
     message = EmailMessage()
-    message["From"], message["To"], message["Subject"] = cfg.smtp_from, user.email, "Sutradhar PM SMTP test"
+    message["From"], message["To"], message["Subject"] = cfg.smtp_from, body.recipient, "Sutradhar PM SMTP test"
     message.set_content("This is a test of the Sutradhar PM mail service.")
     try:
         send_email(message)
     except (OSError, smtplib.SMTPException, ValueError):
         raise HTTPException(503, "The test email could not be sent. Check the server settings and mail server connectivity.")
-    return ok(None, "Test email sent to your administrator account")
+    return ok(None, "Test email sent")
 
 
 def branding_editor(user=Depends(current_user)):
@@ -147,6 +177,7 @@ def _first_company(db):
 
 
 def _public(db, org):
+    from app.services.mail import mail_settings
     row = _branding(db, org.id)
     version = int(row.updated_at.timestamp()) if row and row.updated_at else 0
     url = lambda kind: f"/api/v1/branding/{kind.replace('_', '-')}?company={org.code}&v={version}" if row and getattr(row, kind + "_media_type") else None
@@ -162,8 +193,8 @@ def _public(db, org):
         "logo_url": url("logo"), "favicon_url": url("favicon"), "login_image_url": url("login_image"),
         "custom_logo": bool(url("logo")),
         "powered_by": powered_by(org, row),
-        "otp_available": bool(settings().smtp_host),
-        "password_reset_email": bool(settings().smtp_host),
+        "otp_available": bool(mail_settings().smtp_host),
+        "password_reset_email": bool(mail_settings().smtp_host),
     })
     return data
 

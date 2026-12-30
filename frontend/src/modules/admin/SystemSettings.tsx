@@ -60,9 +60,19 @@ function MailService() {
   const {data, error, refetch} = useQuery({queryKey:["admin", "smtp"], queryFn:() => get<{configured:boolean;host:string;port:number;security:string;username:string;sender:string;password_set:boolean;test_recipient:string|null}>("/admin/smtp")});
   const [busy,setBusy] = useState(false);
   const [notice,setNotice] = useState<{ok:boolean;text:string}|null>(null);
+  const [form,setForm] = useState({host:"",port:"587",security:"starttls",username:"",sender:"",password:""});
+  const [recipient,setRecipient] = useState("");
+  useEffect(() => { if (data) { setForm({host:data.host,port:String(data.port),security:data.security,username:data.username,sender:data.sender === "noreply@example.org" && !data.configured ? "" : data.sender,password:""}); setRecipient(data.test_recipient || ""); } }, [data]);
+  const save = async () => {
+    if (form.password && !window.isSecureContext) { setNotice({ok:false,text:"Open this application using HTTPS before entering the SMTP password."}); return; }
+    setBusy(true); setNotice(null);
+    try { const response = await api.put("/admin/smtp", {...form,port:Number(form.port),password:form.password || null}); await refetch(); setNotice({ok:true,text:response.data.message}); }
+    catch (err) { setNotice({ok:false,text:errorMessage(err)}); }
+    finally { setBusy(false); }
+  };
   const sendTest = async () => {
     setBusy(true); setNotice(null);
-    try { const response = await api.post("/admin/smtp/test"); setNotice({ok:true,text:response.data.message}); }
+    try { const response = await api.post("/admin/smtp/test", {recipient}); setNotice({ok:true,text:response.data.message}); }
     catch (err) { setNotice({ok:false,text:errorMessage(err)}); }
     finally { setBusy(false); }
   };
@@ -71,12 +81,19 @@ function MailService() {
     {error && <Alert severity="error" action={<Button onClick={() => void refetch()}>Retry</Button>}>{errorMessage(error)}</Alert>}
     {notice && <Alert severity={notice.ok ? "success" : "error"} onClose={() => setNotice(null)}>{notice.text}</Alert>}
     {data ? <><Alert severity={data.configured ? "success" : "warning"} sx={{mb:2}}>{data.configured ? "SMTP server settings are present. Send a test email to verify delivery." : "SMTP is not configured on the server."}</Alert>
-      <p><b>Server:</b> {data.host || "Not configured"} · <b>Port:</b> {data.port} · <b>Security:</b> {data.security.toUpperCase()}</p>
-      <p><b>Sender:</b> {data.sender} · <b>Username:</b> {data.username || "Not configured"}</p>
-      <p><b>Mail password:</b> {data.password_set ? "Set" : "Not set"}</p>
-      <p>SMTP settings and the app password are configured privately on the application server. Contact the server administrator to update them.</p>
-      <Button variant="contained" disabled={busy || !data.configured || !data.test_recipient} onClick={sendTest}>Send test email</Button>
-      <p className="pm-small pm-muted">The test is sent to your administrator account: {data.test_recipient || "no email address set"}.</p></> : !error && <p>Loading mail settings…</p>}
+      <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit, minmax(220px, 1fr))",gap:12}}>
+        <TextField label="SMTP server" value={form.host} onChange={e => setForm({...form,host:e.target.value})} required />
+        <TextField label="Port" type="number" value={form.port} onChange={e => setForm({...form,port:e.target.value})} inputProps={{min:1,max:65535}} required />
+        <TextField select label="Security" value={form.security} onChange={e => setForm({...form,security:e.target.value})}><MenuItem value="starttls">STARTTLS</MenuItem><MenuItem value="ssl">SSL / TLS</MenuItem></TextField>
+        <TextField label="Username" value={form.username} onChange={e => setForm({...form,username:e.target.value})} autoComplete="off" />
+        <TextField label="Sender email" type="email" value={form.sender} onChange={e => setForm({...form,sender:e.target.value})} required />
+        <TextField label="App password" type="password" value={form.password} onChange={e => setForm({...form,password:e.target.value})} autoComplete="new-password" helperText={data.password_set ? "Password saved; leave blank to keep it." : "For Gmail, enter an app password."} />
+      </div>
+      {!window.isSecureContext && <Alert severity="warning" sx={{mt:2}}>Use HTTPS to enter a new SMTP password securely.</Alert>}
+      <div className="pm-actions" style={{marginTop:16}}><Button variant="contained" disabled={busy || !form.host || !form.sender || !form.port} onClick={save}>Save mail settings</Button>
+        <Button disabled={busy} onClick={() => setForm({...form,host:"smtp.gmail.com",port:"587",security:"starttls"})}>Use Gmail settings</Button></div>
+      <div className="pm-actions" style={{marginTop:16}}><TextField size="small" type="email" label="Test recipient" value={recipient} onChange={e => setRecipient(e.target.value)} />
+        <Button variant="outlined" disabled={busy || !data.configured || !recipient} onClick={sendTest}>Send test email</Button></div></> : !error && <p>Loading mail settings…</p>}
   </section>;
 }
 

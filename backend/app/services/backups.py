@@ -284,7 +284,8 @@ def _tell(db, org, requester, job, message):
     from app.services.tenancy import notify
     audience, target = ("platform", None) if requester and requester.is_super_admin else ("company_admin", org.id)
     notify(db, target, audience, "backup_ready", "Evidence backup ready", f"{org.name}: {message}", once_per_day=False)
-    cfg = settings()
+    from app.services.mail import mail_settings
+    cfg = mail_settings()
     if cfg.smtp_host and requester and requester.email and "@" in requester.email:
         import smtplib
         from email.message import EmailMessage

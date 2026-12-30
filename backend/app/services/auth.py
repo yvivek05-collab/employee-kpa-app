@@ -158,7 +158,8 @@ def login(db, request, data):
 
 def request_otp(db, request, data):
     """Email a one-time sign-in code (only when a mail server is configured)."""
-    cfg = settings()
+    from app.services.mail import mail_settings
+    cfg = mail_settings()
     if not cfg.smtp_host:
         raise HTTPException(503, "One-time code sign-in is not available: no mail server is configured. Sign in with your password.")
     identifier, admin_alias = normalised(data)
@@ -244,7 +245,8 @@ def revoke_all(db, user):
 def forgot(db, request, email):
     throttle(db, "reset:" + str(email).lower(), 3)
     throttle(db, "reset-ip:" + (request.client.host if request.client else ""), 20)
-    cfg = settings()
+    from app.services.mail import mail_settings
+    cfg = mail_settings()
     if not cfg.smtp_host:
         raise HTTPException(
             503, "Password reset email is not configured. Contact your administrator"
@@ -269,7 +271,7 @@ def forgot(db, request, email):
         "Reset your KPA password",
     )
     message.set_content(
-        f"Reset your password within 30 minutes: {cfg.frontend_url}/reset-password#token={raw}\nIf you did not request this, ignore this email."
+        f"Reset your password within 30 minutes: {settings().frontend_url}/reset-password#token={raw}\nIf you did not request this, ignore this email."
     )
     try:
         from app.services.mail import send_email
