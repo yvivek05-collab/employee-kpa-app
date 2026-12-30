@@ -292,11 +292,8 @@ def _tell(db, org, requester, job, message):
         mail["From"], mail["To"], mail["Subject"] = cfg.smtp_from, requester.email, "Evidence backup ready"
         mail.set_content(message + "\nSign in and open Evidence Backup to download it.")
         try:
-            with smtplib.SMTP(cfg.smtp_host, cfg.smtp_port, timeout=10) as smtp:
-                smtp.starttls()
-                if cfg.smtp_username:
-                    smtp.login(cfg.smtp_username, cfg.smtp_password)
-                smtp.send_message(mail)
+            from app.services.mail import send_email
+            send_email(mail)
         except (OSError, smtplib.SMTPException):
             pass  # the in-app notification is still there
 

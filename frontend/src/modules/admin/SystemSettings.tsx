@@ -34,6 +34,7 @@ export function SystemSettings() {
         <Tab label="Process Flow" />
         <Tab label="Portal Inauguration" />
         {canBrand && <Tab label="Branding" />}
+        {superAdmin && <Tab label="Mail Service" />}
       </Tabs>
       {tab === 0 && <OrganisationMasters />}
       {tab === 1 && (
@@ -50,8 +51,33 @@ export function SystemSettings() {
       {tab === 3 && <ProcessFlow />}
       {tab === 4 && <PortalInauguration />}
       {tab === 5 && canBrand && <BrandingSettings />}
+      {tab === 6 && superAdmin && <MailService />}
     </>
   );
+}
+
+function MailService() {
+  const {data, error, refetch} = useQuery({queryKey:["admin", "smtp"], queryFn:() => get<{configured:boolean;host:string;port:number;security:string;username:string;sender:string;password_set:boolean;test_recipient:string|null}>("/admin/smtp")});
+  const [busy,setBusy] = useState(false);
+  const [notice,setNotice] = useState<{ok:boolean;text:string}|null>(null);
+  const sendTest = async () => {
+    setBusy(true); setNotice(null);
+    try { const response = await api.post("/admin/smtp/test"); setNotice({ok:true,text:response.data.message}); }
+    catch (err) { setNotice({ok:false,text:errorMessage(err)}); }
+    finally { setBusy(false); }
+  };
+  return <section style={{maxWidth:800}}>
+    <h2>Mail Service (SMTP)</h2>
+    {error && <Alert severity="error" action={<Button onClick={() => void refetch()}>Retry</Button>}>{errorMessage(error)}</Alert>}
+    {notice && <Alert severity={notice.ok ? "success" : "error"} onClose={() => setNotice(null)}>{notice.text}</Alert>}
+    {data ? <><Alert severity={data.configured ? "success" : "warning"} sx={{mb:2}}>{data.configured ? "SMTP server settings are present. Send a test email to verify delivery." : "SMTP is not configured on the server."}</Alert>
+      <p><b>Server:</b> {data.host || "Not configured"} · <b>Port:</b> {data.port} · <b>Security:</b> {data.security.toUpperCase()}</p>
+      <p><b>Sender:</b> {data.sender} · <b>Username:</b> {data.username || "Not configured"}</p>
+      <p><b>Mail password:</b> {data.password_set ? "Set" : "Not set"}</p>
+      <p>SMTP settings and the app password are configured privately on the application server. Contact the server administrator to update them.</p>
+      <Button variant="contained" disabled={busy || !data.configured || !data.test_recipient} onClick={sendTest}>Send test email</Button>
+      <p className="pm-small pm-muted">The test is sent to your administrator account: {data.test_recipient || "no email address set"}.</p></> : !error && <p>Loading mail settings…</p>}
+  </section>;
 }
 
 type Inauguration = {

@@ -172,11 +172,8 @@ def request_otp(db, request, data):
     message["From"], message["To"], message["Subject"] = cfg.smtp_from, user.email, "Your sign-in code"
     message.set_content(f"Your one-time sign-in code is {code}. It is valid for 10 minutes.\nIf you did not ask for it, ignore this email.")
     try:
-        with smtplib.SMTP(cfg.smtp_host, cfg.smtp_port, timeout=10) as smtp:
-            smtp.starttls()
-            if cfg.smtp_username:
-                smtp.login(cfg.smtp_username, cfg.smtp_password)
-            smtp.send_message(message)
+        from app.services.mail import send_email
+        send_email(message)
     except (OSError, smtplib.SMTPException):
         raise HTTPException(503, "The sign-in code could not be sent. Try again later or sign in with your password.")
     record(db, request, user, "auth.otp_requested", user)
@@ -275,11 +272,8 @@ def forgot(db, request, email):
         f"Reset your password within 30 minutes: {cfg.frontend_url}/reset-password#token={raw}\nIf you did not request this, ignore this email."
     )
     try:
-        with smtplib.SMTP(cfg.smtp_host, cfg.smtp_port, timeout=10) as smtp:
-            smtp.starttls()
-            if cfg.smtp_username:
-                smtp.login(cfg.smtp_username, cfg.smtp_password)
-            smtp.send_message(message)
+        from app.services.mail import send_email
+        send_email(message)
     except (OSError, smtplib.SMTPException):
         raise HTTPException(503, "Password reset email is temporarily unavailable")
     record(db, request, user, "auth.reset_requested", user)

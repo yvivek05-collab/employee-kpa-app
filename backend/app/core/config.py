@@ -1,4 +1,5 @@
 from functools import lru_cache
+from typing import Literal
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -19,6 +20,7 @@ class Settings(BaseSettings):
     admin_login_email: str = ""
     smtp_host: str = ""
     smtp_port: int = 587
+    smtp_security: Literal["starttls", "ssl"] = "starttls"
     smtp_username: str = ""
     smtp_password: str = ""
     smtp_from: str = "noreply@example.org"

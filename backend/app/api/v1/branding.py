@@ -73,6 +73,34 @@ def super_admin(user=Depends(current_user)):
     return user
 
 
+@router.get("/admin/smtp")
+def smtp_status(user=Depends(super_admin)):
+    cfg = settings()
+    return ok({"configured": bool(cfg.smtp_host), "host": cfg.smtp_host, "port": cfg.smtp_port,
+               "security": cfg.smtp_security, "username": cfg.smtp_username, "sender": cfg.smtp_from,
+               "password_set": bool(cfg.smtp_password), "test_recipient": user.email if user.email and "@" in user.email else None})
+
+
+@router.post("/admin/smtp/test")
+def smtp_test(user=Depends(super_admin)):
+    from email.message import EmailMessage
+    import smtplib
+    from app.services.mail import send_email
+    cfg = settings()
+    if not cfg.smtp_host:
+        raise HTTPException(422, "SMTP is not configured on the server")
+    if not user.email or not EMAIL.fullmatch(user.email):
+        raise HTTPException(422, "Your administrator account needs an email address to receive the test")
+    message = EmailMessage()
+    message["From"], message["To"], message["Subject"] = cfg.smtp_from, user.email, "Sutradhar PM SMTP test"
+    message.set_content("This is a test of the Sutradhar PM mail service.")
+    try:
+        send_email(message)
+    except (OSError, smtplib.SMTPException, ValueError):
+        raise HTTPException(503, "The test email could not be sent. Check the server settings and mail server connectivity.")
+    return ok(None, "Test email sent to your administrator account")
+
+
 def branding_editor(user=Depends(current_user)):
     """Super Admin, or this company's administrator (the Super Admin can switch the
     "Branding configuration" control off, which is also enforced in services/tenancy)."""

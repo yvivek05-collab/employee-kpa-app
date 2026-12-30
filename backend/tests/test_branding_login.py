@@ -129,7 +129,7 @@ def test_otp_sign_in(client, admin, monkeypatch, db):
         def __init__(self, *a, **k): pass
         def __enter__(self): return self
         def __exit__(self, *a): return False
-        def starttls(self): pass
+        def starttls(self, **kwargs): pass
         def login(self, *a): pass
         def send_message(self, message): sent["body"] = message.get_content()
 
