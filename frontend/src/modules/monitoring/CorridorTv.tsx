@@ -13,6 +13,7 @@ import "./corridorCountdown.css";
 import { TvRedesign } from "./TvRedesign";
 import { SafetyCard } from "./SafetyCard";
 import { useAuth } from "../../context/AuthContext";
+import { Layers, Monitor, ListOrdered, Volume2, Users, Search } from "lucide-react";
 
 type DisplayPage = { title: string; text: string; holiday?: string; inSlideshow?: boolean; safety?: boolean; lastLti?: string; birthday?: boolean; template?: number; retirement?: boolean; designation?: string; slideImage?: string; portrait?: string; portraitX?: number; portraitY?: number; portraitZoom?: number; inauguration?: boolean; eventDate?: string; eventTime?: string; inauguratedBy?: string; eventDepartment?: string; projectPhotos?: (string | null)[] };
 
@@ -377,6 +378,9 @@ export function CorridorTv({management = false}: {management?: boolean}) {
   const [soundMessage, setSoundMessage] = useState("");
   const [soundProgress, setSoundProgress] = useState<number | null>(null);
   const [soundBlocked, setSoundBlocked] = useState(false);
+  const [cardSearch, setCardSearch] = useState("");
+  const [cardCategory, setCardCategory] = useState("All categories");
+  const [previewIndex, setPreviewIndex] = useState<number | null>(null);
   const [characterDraft, setCharacterDraft] = useState<DisplayCharacter>({character:null,greeting:""});
   const [characterNotice, setCharacterNotice] = useState("");
   const characterQuery = useQuery({queryKey:["display-unit", "character"], queryFn:() => get<DisplayCharacter>(`${endpoint}/character`), refetchInterval:playing ? 60000 : false, refetchIntervalInBackground:true});
@@ -455,6 +459,8 @@ export function CorridorTv({management = false}: {management?: boolean}) {
     return next;
   });
   const pages = draft ?? saved;
+  const categoryOf = (page: DisplayPage) => page.safety ? "Safety" : page.retirement ? "Retirement" : page.birthday ? "Birthday" : page.inauguration ? "Inauguration" : page.holiday === "new-year" ? "New Year" : page.holiday ? "Festival" : "Announcement";
+  const previewPage = previewIndex == null ? undefined : pages[previewIndex];
   const edit = (next: DisplayPage[]) => {
     if (draft === null) setPrevious(saved);
     setDraft(next);
@@ -520,7 +526,7 @@ export function CorridorTv({management = false}: {management?: boolean}) {
   if (query.isError && !draft) return <Alert severity="error">{errorMessage(query.error)}</Alert>;
   return <div className="pm-page" data-page-eyebrow="Digital Display" data-page-title={management ? "Display Management" : "Live Display"}>
     {!management && <audio ref={audioRef} src={soundUrl || undefined} loop preload="auto" />}
-    <Card title={management ? "Display Management" : "Live Display"} sub={management ? "Create and manage display cards and their slideshow sequence." : "Project slides show a fixed summary and scroll long activity tables automatically."}>
+    <Card title={management ? "Display Management" : "Live Display"} sub={management ? "Manage content for your display screens." : "Project slides show a fixed summary and scroll long activity tables automatically."}>
       <Stack spacing={2}>
         {progress.isError && <Alert severity="warning">{errorMessage(progress.error)}</Alert>}
         {!management && <fieldset>
@@ -556,9 +562,10 @@ export function CorridorTv({management = false}: {management?: boolean}) {
           playSound(); setIndex(0); setPlaying(true);
           void document.documentElement.requestFullscreen?.().catch(() => {});
         }}>Start TV display</Button>}
-        {management && <>
-        <section className="tv-character-management" aria-label="Display character library">
-          <h3>Display character library</h3>
+        {management && <div className="dm-workspace">
+        <nav className="dm-nav" aria-label="Display management sections"><a href="#dm-library">Display cards</a><a href="#dm-sequence">Slideshow sequence</a><a href="#dm-editors">Saved cards</a><a href="#dm-characters">Characters</a><a href="#dm-sound">Sound</a></nav>
+        <section id="dm-characters" className="dm-panel dm-characters tv-character-management" aria-label="Display character library">
+          <h3><Users size={19}/> Display character library</h3>
           <p className="pm-small pm-muted">Choose a character and greeting to show beside every TV slide. Choose None to remove it.</p>
           {characterQuery.isError && <Alert severity="warning">Could not load the display character settings.</Alert>}
           <div className="tv-character-choices">
@@ -579,8 +586,8 @@ export function CorridorTv({management = false}: {management?: boolean}) {
           }}>Save display character</Button></div>
           {characterNotice && <div role="status">{characterNotice}</div>}
         </section>
-        <section aria-label="Display sound">
-          <h3>Display sound</h3>
+        <section id="dm-sound" className="dm-panel dm-sound" aria-label="Display sound">
+          <h3><Volume2 size={19}/> Display sound</h3>
           <p className="pm-small pm-muted">Upload an MP3 or WAV audio file. It repeats while the TV display is running.</p>
           {sound.isError && <Alert severity="warning">Could not load the saved display sound.</Alert>}
           <p>{soundUrl ? "A display sound is saved." : "No display sound saved."}</p>
@@ -603,26 +610,34 @@ export function CorridorTv({management = false}: {management?: boolean}) {
           {soundProgress != null && <div role="status">Uploading sound: {soundProgress}%</div>}
           {soundMessage && <div role="status">{soundMessage}</div>}
         </section>
-        <div className="pm-actions">
+        <section id="dm-library" className="dm-panel dm-library" aria-label="Card library">
+        <div className="dm-panel-heading"><div><h3><Layers size={19}/> Card library</h3><p>Create and manage display cards</p></div><div className="dm-top-actions"><a href="/display-unit">Open Live Display</a><Button variant="contained" disabled={!draft || busy || pages.some(p => !p.title.trim() || !p.text.trim() || (!!p.safety && p.inSlideshow !== false && !p.lastLti))} onClick={save}>Save changes</Button></div></div>
+        <div className="dm-library-filters"><label><Search size={16}/><input aria-label="Search cards by title" placeholder="Search cards by title..." value={cardSearch} onChange={e => setCardSearch(e.target.value)} /></label><select aria-label="Filter cards by category" value={cardCategory} onChange={e => setCardCategory(e.target.value)}>{["All categories","Safety","Retirement","Birthday","Announcement","Inauguration","New Year","Festival"].map(category => <option key={category}>{category}</option>)}</select></div>
+        <div className="dm-new-cards" aria-label="Add a card">
           {announcementTemplates.filter(t => t.name === "Birthday" || t.name === "Retirement").map(t =>
-            <Button key={t.name} disabled={draft !== null} onClick={() => setGreeting({key:t.name,page:{title:t.title,text:t.text,birthday:t.name === "Birthday",retirement:t.name === "Retirement"}})}>
-              Add {t.name.toLowerCase()} card
+            <Button key={t.name} aria-label={`Add ${t.name.toLowerCase()} card`} className={`dm-card-type dm-type-${t.name.toLowerCase()}`} disabled={draft !== null} onClick={() => setGreeting({key:t.name,page:{title:t.title,text:t.text,birthday:t.name === "Birthday",retirement:t.name === "Retirement"}})}>
+              <span>{t.name}</span><small>＋ Add card</small>
             </Button>)}
-          <Button onClick={() => edit([...pages,{title:"Announcement",text:"Announcement",inSlideshow:true}])}>Add announcement</Button>
-          <Button onClick={() => {setChosenHolidays(pages.some(page => page.holiday === "new-year") ? [] : ["new-year"]); setHolidayDialog(true);}}>Add New Year card</Button>
-          <Button onClick={() => {setChosenHolidays([]); setHolidayDialog(true);}}>Add festival and holiday cards</Button>
-          <Button onClick={() => edit([...pages,{title:"Project name",text:"You are invited to attend the inauguration ceremony.",inauguration:true,eventDepartment:"INTEGRATED PROJECTS DEPARTMENT",eventDate:"",eventTime:"",inauguratedBy:"",inSlideshow:true}])}>Add inauguration card</Button>
-          <Button onClick={() => edit([...pages,{title:"Safety · Lost Time Injury Free",text:"Safety is everyone’s responsibility",safety:true,inSlideshow:true}])}>Add safety card</Button>
+          <Button aria-label="Add announcement" className="dm-card-type dm-type-announcement" onClick={() => edit([...pages,{title:"Announcement",text:"Announcement",inSlideshow:true}])}><span>Announcement</span><small>＋ Add card</small></Button>
+          <Button aria-label="Add New Year card" className="dm-card-type dm-type-newyear" onClick={() => {setChosenHolidays(pages.some(page => page.holiday === "new-year") ? [] : ["new-year"]); setHolidayDialog(true);}}><span>New Year</span><small>＋ Add card</small></Button>
+          <Button aria-label="Add festival and holiday cards" className="dm-card-type dm-type-festival" onClick={() => {setChosenHolidays([]); setHolidayDialog(true);}}><span>Festivals</span><small>＋ Add card</small></Button>
+          <Button aria-label="Add inauguration card" className="dm-card-type dm-type-inauguration" onClick={() => edit([...pages,{title:"Project name",text:"You are invited to attend the inauguration ceremony.",inauguration:true,eventDepartment:"INTEGRATED PROJECTS DEPARTMENT",eventDate:"",eventTime:"",inauguratedBy:"",inSlideshow:true}])}><span>Inauguration</span><small>＋ Add card</small></Button>
+          <Button aria-label="Add safety card" className="dm-card-type dm-type-safety" onClick={() => edit([...pages,{title:"Safety · Lost Time Injury Free",text:"Safety is everyone’s responsibility",safety:true,inSlideshow:true}])}><span>Safety</span><small>＋ Add card</small></Button>
         </div>
-        <h3>Slideshow sequence</h3>
-        <p className="pm-small pm-muted">Ready cards appear in Live Display after saving. Projects play first, followed by the selected ready cards.</p>
-        <ol>{projectSlides.filter(slide => selected.has(slide.key)).map(slide => <li key={slide.key}>{slide.label} (project)</li>)}{pages.map((page,i) => page.inSlideshow !== false && <li key={`sequence-${i}`}>{page.title}</li>)}</ol>
-        <h3>Saved cards</h3>
+        <div className="dm-saved-list">{pages.map((page,i) => ({page,i})).filter(({page}) => page.title.toLowerCase().includes(cardSearch.toLowerCase()) && (cardCategory === "All categories" || categoryOf(page) === cardCategory)).map(({page,i}) => <button type="button" key={i} onClick={() => setPreviewIndex(i)} aria-label={`Preview ${page.title}`} aria-pressed={previewIndex === i}><span>{page.title}</span><small>{categoryOf(page)} · {page.inSlideshow === false ? "Not ready" : "Ready"}</small></button>)}{pages.length === 0 && <p>No saved cards yet. Choose a card type above to create one.</p>}</div>
+        </section>
+        <section className="dm-panel dm-preview" aria-label="Selected display preview"><div className="dm-panel-heading"><div><h3><Monitor size={19}/> Card preview</h3><p>Preview a selected saved card</p></div></div>
+          {previewPage ? <><div className="dm-preview-surface">{previewPage.safety ? <SafetyCard lastLti={previewPage.lastLti} serverTime={progress.data?.serverTime} serverReceivedAt={progress.data?.serverReceivedAt}/> : previewPage.inauguration ? <InaugurationCard page={previewPage}/> : previewPage.holiday ? <HolidayCard page={previewPage}/> : previewPage.slideImage ? <img src={previewPage.slideImage} alt={previewPage.title}/> : (previewPage.birthday || previewPage.retirement) ? <CelebrationCard page={previewPage}/> : <div className="dm-preview-text"><small>{categoryOf(previewPage)}</small><strong>{previewPage.title}</strong><p>{previewPage.text}</p></div>}</div><a href={`#dm-card-${previewIndex}`}>Edit this card</a></> : <div className="dm-preview-empty"><Monitor size={32}/><strong>Select a card to preview</strong><span>Choose a saved card from the library or sequence.</span></div>}
+        </section>
+        <section id="dm-sequence" className="dm-panel dm-sequence" aria-label="Slideshow sequence"><div className="dm-panel-heading"><div><h3><ListOrdered size={19}/> Slideshow sequence</h3><p>Set the order and choose which cards are ready for display.</p></div></div>
+          <div className="dm-table-wrap"><table><thead><tr><th>#</th><th>Card</th><th>Category</th><th>Status</th><th>Actions</th></tr></thead><tbody>{pages.map((page,i) => <tr key={i}><td>{i+1}</td><td><button className="dm-link" onClick={() => setPreviewIndex(i)}>{page.title}</button></td><td><span className="dm-category">{categoryOf(page)}</span></td><td><button className={`dm-status ${page.inSlideshow === false ? "" : "is-ready"}`} aria-label={`${page.inSlideshow === false ? "Mark ready" : "Remove from ready"}: ${page.title}`} disabled={!!page.safety && !page.lastLti && page.inSlideshow === false} onClick={() => edit(pages.map((item,j) => j === i ? {...item,inSlideshow:item.inSlideshow === false} : item))}>{page.inSlideshow === false ? "Not ready" : "Ready"}</button></td><td><div className="dm-row-actions"><button aria-label={`Move ${page.title} up in sequence`} disabled={page.inSlideshow === false || !pages.slice(0,i).some(item => item.inSlideshow !== false)} onClick={() => {move(i,-1); setPreviewIndex(null);}}>↑</button><button aria-label={`Move ${page.title} down in sequence`} disabled={page.inSlideshow === false || !pages.slice(i+1).some(item => item.inSlideshow !== false)} onClick={() => {move(i,1); setPreviewIndex(null);}}>↓</button><a href={`#dm-card-${i}`}>Edit</a></div></td></tr>)}</tbody></table>{!pages.length && <p className="dm-empty">Cards added to the library will appear here.</p>}</div>
+        </section>
+        <section id="dm-editors" className="dm-panel dm-editors"><h3>Saved cards</h3>
         {message && <div role="status">{message}</div>}
         <fieldset disabled={busy} style={{border:0, padding:0, margin:0}}>
           {[true, false].map(ready => <section key={String(ready)}>
           <h4>{ready ? "Ready for Display" : "Not ready for display"} ({pages.filter(p => (p.inSlideshow !== false) === ready).length})</h4>
-          {pages.map((p,i) => (p.inSlideshow !== false) === ready && <Stack key={i} spacing={1} sx={{mb:2}}>
+          {pages.map((p,i) => (p.inSlideshow !== false) === ready && <Stack id={`dm-card-${i}`} key={i} spacing={1} sx={{mb:2}}>
             {p.safety ? <div className="tv-safety-editor">
               <TextField label={`Page ${i+1} title`} value={p.title} inputProps={{maxLength:100}}
                 onChange={e => edit(pages.map((item,j) => j === i ? {...item,title:e.target.value} : item))} />
@@ -693,7 +708,8 @@ export function CorridorTv({management = false}: {management?: boolean}) {
             {draft && <Button onClick={async () => {await query.refetch(); setDraft(null); setMessage("");}}>Reload saved pages</Button>}
           </div>
         </fieldset>
-        </>}
+        </section>
+        </div>}
       </Stack>
     </Card>
     <Dialog open={holidayDialog} onClose={() => setHolidayDialog(false)} fullWidth maxWidth="sm" aria-labelledby="holiday-card-dialog-title">

@@ -79,6 +79,20 @@ it("manages card inclusion without deleting the saved card", async () => {
   expect(api.put).toHaveBeenCalledTimes(2);
 });
 
+it("filters saved cards and changes readiness from the management sequence", async () => {
+  state.pages = [{title:"Safety update",text:"Safety",inSlideshow:true}, {title:"Annual note",text:"Message",inSlideshow:true}];
+  const client = new QueryClient({defaultOptions:{queries:{retry:false}}});
+  render(<QueryClientProvider client={client}><CorridorTv management /></QueryClientProvider>);
+  const library = await screen.findByRole("region", {name:"Card library"});
+  fireEvent.change(within(library).getByLabelText("Search cards by title"), {target:{value:"Annual"}});
+  expect(within(library).queryByRole("button", {name:"Preview Safety update"})).toBeNull();
+  fireEvent.click(within(library).getByRole("button", {name:"Preview Annual note"}));
+  expect(within(screen.getByRole("region", {name:"Selected display preview"})).getByText("Annual note")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", {name:"Remove from ready: Annual note"}));
+  fireEvent.click(screen.getByRole("button", {name:"Save changes"}));
+  await waitFor(() => expect(state.pages[1]?.inSlideshow).toBe(false));
+});
+
 it("adds selected holidays as editable ready cards and exposes them on Live Display", async () => {
   const client = new QueryClient({defaultOptions:{queries:{retry:false}}});
   const view = render(<QueryClientProvider client={client}><CorridorTv management /></QueryClientProvider>);
