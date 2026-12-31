@@ -29,6 +29,14 @@ def test_display_sound_upload_and_remove(admin, monkeypatch, tmp_path):
     assert admin.get(path).status_code == 204
 
 
+def test_holiday_cards_survive_playlist_save(admin):
+    path = "/api/v1/monitoring/admin/corridor-tv"
+    pages = [{"title":"New Year", "text":"Happy New Year", "holiday":"new-year", "inSlideshow":True}]
+    assert admin.put(path, json={"previous":[], "pages":pages}).status_code == 200
+    assert admin.get(path).json()["data"] == pages
+    assert admin.put(path, json={"previous":pages, "pages":[{**pages[0], "holiday":"unknown"}]}).status_code == 422
+
+
 def test_tv_account_is_captcha_exempt_and_read_only(client, db):
     from sqlalchemy import select
     from app.core.security import hasher

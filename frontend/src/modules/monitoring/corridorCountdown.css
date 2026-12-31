@@ -337,3 +337,12 @@
 .tv-inauguration-photos div { border:.1cqw solid #c89731; border-radius:0; color:#17304a; }
 .tv-inauguration-photos div:first-child { grid-column:1 / -1; }
 .tv-inauguration-photos::after { content:''; pointer-events:none; position:absolute; right:-2%; bottom:1%; width:100%; height:5%; background:linear-gradient(#ee1d2d,#a00011 65%,#69000b); border-top:.16cqw solid #e8b94e; transform:rotate(-6deg) translateY(25%); transform-origin:right center; }
+
+.tv-holiday { container-type:inline-size; width:100%; aspect-ratio:16 / 9; padding:2.5%; background:linear-gradient(155deg,#f28b22 0%,#f9b550 16%,#fff9ea 16.2%,#fff 76%,#18834f 76.2%,#075b36 100%); border-radius:1.5cqw; color:#092b50; overflow:hidden; text-align:center; }
+.tv-holiday-inner { height:100%; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2cqw; padding:3% 9%; border:.28cqw solid #d1a747; border-radius:1cqw; background:linear-gradient(145deg,#fffefaeb,#fff7e8ef); }
+.tv-holiday-brand,.tv-holiday-footer { font:700 1.7cqw Arial,sans-serif; letter-spacing:.16em; }
+.tv-holiday-date { color:#ab620c; font:700 2.4cqw Arial,sans-serif; letter-spacing:.08em; }
+.tv-holiday h1 { margin:0; font:700 6cqw/1.1 Georgia,serif; overflow-wrap:anywhere; }
+.tv-holiday-divider { width:35%; height:.25cqw; background:#c49b42; }
+.tv-holiday p { margin:0; max-width:90%; font:2.4cqw/1.3 Georgia,serif; overflow-wrap:anywhere; }
+.tv-holiday-footer { color:#14663e; }

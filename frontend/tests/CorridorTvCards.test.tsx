@@ -59,6 +59,25 @@ it("manages card inclusion without deleting the saved card", async () => {
   expect(api.put).toHaveBeenCalledTimes(2);
 });
 
+it("adds selected holidays as editable ready cards and exposes them on Live Display", async () => {
+  const client = new QueryClient({defaultOptions:{queries:{retry:false}}});
+  const view = render(<QueryClientProvider client={client}><CorridorTv management /></QueryClientProvider>);
+  fireEvent.click(await screen.findByRole("button", {name:"Add holiday cards"}));
+  const dialog = screen.getByRole("dialog", {name:"Select holiday cards"});
+  fireEvent.click(within(dialog).getByRole("checkbox", {name:/New Year/}));
+  fireEvent.click(within(dialog).getByRole("checkbox", {name:/Republic Day/}));
+  fireEvent.click(within(dialog).getByRole("button", {name:"Add selected cards"}));
+  fireEvent.click(await screen.findByRole("button", {name:"Save cards and sequence"}));
+  await waitFor(() => expect(state.pages).toEqual(expect.arrayContaining([
+    expect.objectContaining({holiday:"new-year", inSlideshow:true}),
+    expect.objectContaining({holiday:"republic-day", inSlideshow:true}),
+  ])));
+  view.unmount();
+  render(<QueryClientProvider client={new QueryClient({defaultOptions:{queries:{retry:false}}})}><CorridorTv /></QueryClientProvider>);
+  expect((await screen.findByRole("checkbox", {name:"New Year"}) as HTMLInputElement).checked).toBe(true);
+  expect((screen.getByRole("checkbox", {name:"Republic Day"}) as HTMLInputElement).checked).toBe(true);
+});
+
 it("keeps Live Display limited to selecting items and starting playback", async () => {
   state.pages = [{title:"Safety", text:"Safety message", inSlideshow:true}, {title:"Birthday", text:"Best wishes", inSlideshow:false}];
   const client = new QueryClient({defaultOptions:{queries:{retry:false}}});

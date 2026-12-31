@@ -14,7 +14,24 @@ import { TvRedesign } from "./TvRedesign";
 import { SafetyCard } from "./SafetyCard";
 import { useAuth } from "../../context/AuthContext";
 
-type DisplayPage = { title: string; text: string; inSlideshow?: boolean; safety?: boolean; lastLti?: string; birthday?: boolean; template?: number; retirement?: boolean; designation?: string; slideImage?: string; portrait?: string; portraitX?: number; portraitY?: number; portraitZoom?: number; inauguration?: boolean; eventDate?: string; eventTime?: string; inauguratedBy?: string; eventDepartment?: string; projectPhotos?: (string | null)[] };
+type DisplayPage = { title: string; text: string; holiday?: string; inSlideshow?: boolean; safety?: boolean; lastLti?: string; birthday?: boolean; template?: number; retirement?: boolean; designation?: string; slideImage?: string; portrait?: string; portraitX?: number; portraitY?: number; portraitZoom?: number; inauguration?: boolean; eventDate?: string; eventTime?: string; inauguratedBy?: string; eventDepartment?: string; projectPhotos?: (string | null)[] };
+
+const holidays = [
+  {id:"new-year", name:"New Year", date:"1 January", text:"Wishing everyone a happy, healthy and prosperous New Year."},
+  {id:"republic-day", name:"Republic Day", date:"26 January", text:"Celebrating the spirit of our Constitution and the unity of our nation."},
+  {id:"independence-day", name:"Independence Day", date:"15 August", text:"Celebrating the freedom, unity and spirit of India."},
+  {id:"gandhi-jayanti", name:"Gandhi Jayanti", date:"2 October", text:"Remembering Mahatma Gandhi and his message of truth and non-violence."},
+];
+
+function HolidayCard({page}: {page: DisplayPage}) {
+  const holiday = holidays.find(item => item.id === page.holiday);
+  return <article className="tv-holiday" aria-label={`${page.title} holiday card`}>
+    <div className="tv-holiday-inner"><span className="tv-holiday-brand">ROURKELA STEEL PLANT</span>
+      <span className="tv-holiday-date">{holiday?.date}</span><h1>{page.title}</h1><div className="tv-holiday-divider" />
+      <p>{page.text}</p><span className="tv-holiday-footer">WARM WISHES FROM THE PROJECTS FAMILY</span>
+    </div>
+  </article>;
+}
 
 function InaugurationCard({page}: {page: DisplayPage}) {
   const date = page.eventDate && /^\d{4}-\d{2}-\d{2}$/.test(page.eventDate) ? new Date(`${page.eventDate}T00:00:00`).toLocaleDateString("en-IN", {day:"numeric",month:"long",year:"numeric"}) : page.eventDate;
@@ -370,6 +387,8 @@ export function CorridorTv({management = false}: {management?: boolean}) {
   const resumeState = useRef({selected, index, cardChoices});
   resumeState.current = {selected, index, cardChoices};
   const [greeting, setGreeting] = useState<{key:string; page:DisplayPage} | null>(null);
+  const [holidayDialog, setHolidayDialog] = useState(false);
+  const [chosenHolidays, setChosenHolidays] = useState<string[]>([]);
   const projectSlides: Slide[] = projects.map(project => ({
     key: `project:${project.id}`, label: project.name, project,
   }));
@@ -537,6 +556,7 @@ export function CorridorTv({management = false}: {management?: boolean}) {
               Add {t.name.toLowerCase()} card
             </Button>)}
           <Button onClick={() => edit([...pages,{title:"Announcement",text:"Announcement",inSlideshow:true}])}>Add announcement</Button>
+          <Button onClick={() => {setChosenHolidays([]); setHolidayDialog(true);}}>Add holiday cards</Button>
           <Button onClick={() => edit([...pages,{title:"Project name",text:"You are invited to attend the inauguration ceremony.",inauguration:true,eventDepartment:"INTEGRATED PROJECTS DEPARTMENT",eventDate:"",eventTime:"",inauguratedBy:"",inSlideshow:true}])}>Add inauguration card</Button>
           <Button onClick={() => edit([...pages,{title:"Safety · Lost Time Injury Free",text:"Safety is everyone’s responsibility",safety:true,inSlideshow:true}])}>Add safety card</Button>
         </div>
@@ -571,7 +591,8 @@ export function CorridorTv({management = false}: {management?: boolean}) {
               }} /></Button>{p.projectPhotos?.[photoIndex] && <Button onClick={() => { const photos = [...(p.projectPhotos || [])]; photos[photoIndex] = null; edit(pages.map((item,j) => j === i ? {...item,projectPhotos:photos} : item)); }}>Remove photo {photoIndex+1}</Button>}</span>)}</div>
               <div className="tv-inauguration-preview"><InaugurationCard page={p} /></div>
             </>}
-            {!p.safety && !p.inauguration && <div className="pm-actions">
+            {p.holiday && <div className="tv-inauguration-preview"><HolidayCard page={p} /></div>}
+            {!p.safety && !p.inauguration && !p.holiday && <div className="pm-actions">
               {(["portrait", "slideImage"] as const).map(field => <span key={field}>
                 {p[field] && <img src={p[field]} width={64} alt={field === "portrait" ? "Selected portrait" : "Complete slide preview"} />}
                 <Button component="label">{field === "portrait" ? "Upload portrait" : "Upload complete slide (up to 2 MB)"}
@@ -617,6 +638,21 @@ export function CorridorTv({management = false}: {management?: boolean}) {
         </>}
       </Stack>
     </Card>
+    <Dialog open={holidayDialog} onClose={() => setHolidayDialog(false)} fullWidth maxWidth="sm" aria-labelledby="holiday-card-dialog-title">
+      <Stack spacing={2} sx={{p:3}}>
+        <h2 id="holiday-card-dialog-title">Select holiday cards</h2>
+        <p>Selected cards are added to Ready for Display after you save them. They remain available until you remove them.</p>
+        {holidays.map(holiday => {
+          const added = pages.some(page => page.holiday === holiday.id);
+          return <label key={holiday.id}><input type="checkbox" disabled={added} checked={added || chosenHolidays.includes(holiday.id)} onChange={e => setChosenHolidays(current => e.target.checked ? [...current,holiday.id] : current.filter(id => id !== holiday.id))} /> {holiday.name} · {holiday.date}{added ? " (already added)" : ""}</label>;
+        })}
+        <div className="pm-actions"><Button onClick={() => setHolidayDialog(false)}>Cancel</Button>
+          <Button variant="contained" disabled={!chosenHolidays.length} onClick={() => {
+            edit([...pages,...holidays.filter(item => chosenHolidays.includes(item.id)).map(item => ({title:item.name,text:item.text,holiday:item.id,inSlideshow:true}))]);
+            setHolidayDialog(false);
+          }}>Add selected cards</Button></div>
+      </Stack>
+    </Dialog>
     <Dialog open={!!greeting} onClose={() => { if (!busy) setGreeting(null); }} fullWidth maxWidth="sm" aria-label="Personalize greeting">
       {greeting && <Stack spacing={2} sx={{p:3}}>
         <h2>{greeting.page.birthday ? "Birthday greeting" : "Retirement greeting"}</h2>
@@ -678,7 +714,7 @@ export function CorridorTv({management = false}: {management?: boolean}) {
           <Button sx={{color:"white"}} onClick={stop}>Exit display</Button>
         </div>
         <FittedSlide key={JSON.stringify([slideKey, index])} isProject={!!project} duration={duration}>
-        {project && progress.data ? (project.activities.length ? <TvRedesign project={project} data={progress.data} onComplete={() => setIndex(i => i + 1)} /> : <ProjectDashboardLegacy project={project} data={progress.data} />) : active?.safety ? <SafetyCard lastLti={active.lastLti} serverTime={progress.data?.serverTime} serverReceivedAt={progress.data?.serverReceivedAt} /> : active?.inauguration ? <InaugurationCard page={active} /> : active?.slideImage ? <img className="tv-uploaded-slide" src={active.slideImage} alt={active.title} /> : (active?.birthday || active?.retirement) ? <CelebrationCard page={active} /> : <>
+        {project && progress.data ? (project.activities.length ? <TvRedesign project={project} data={progress.data} onComplete={() => setIndex(i => i + 1)} /> : <ProjectDashboardLegacy project={project} data={progress.data} />) : active?.safety ? <SafetyCard lastLti={active.lastLti} serverTime={progress.data?.serverTime} serverReceivedAt={progress.data?.serverReceivedAt} /> : active?.inauguration ? <InaugurationCard page={active} /> : active?.holiday ? <HolidayCard page={active} /> : active?.slideImage ? <img className="tv-uploaded-slide" src={active.slideImage} alt={active.title} /> : (active?.birthday || active?.retirement) ? <CelebrationCard page={active} /> : <>
         <h1 style={{fontSize:"clamp(28px, 4vw, 80px)",marginBottom:"1vh"}}>{active?.title ?? "No display pages"}</h1>
         <div style={{whiteSpace:"pre-wrap",fontSize:active && active.text.length > 500 ? "clamp(16px, 2.6vmin, 40px)" : "clamp(20px, 3.6vmin, 60px)"}}>{active?.text}</div></>}
         </FittedSlide>
