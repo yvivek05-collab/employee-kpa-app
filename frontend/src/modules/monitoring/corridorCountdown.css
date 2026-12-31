@@ -22,15 +22,22 @@
 .tv-slide-body { display:flex; flex:1 1 0; min-width:0; min-height:0; gap:.6vw; }
 .tv-character-banner { flex:0 0 15%; min-width:0; align-self:flex-start; }
 .tv-greeting-cutout{position:relative;aspect-ratio:1;max-width:100%;width:100%;overflow:hidden;animation:tv-greeting-pop .65s ease-out both}
+.tv-greeting-art{position:absolute;inset:0;animation:tv-greeting-bob 5s ease-in-out infinite}
 .tv-greeting-cutout img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
-.tv-greeting-cutout span{position:absolute;display:flex;align-items:center;justify-content:center;text-align:center;white-space:pre-wrap;overflow-wrap:anywhere;overflow:hidden;color:#fff8dc;font-family:Arial,sans-serif;font-weight:800;line-height:1.12;text-shadow:0 1px 3px #00132d}
+.tv-greeting-cutout span{position:absolute;display:flex;align-items:center;justify-content:center;text-align:center;white-space:pre-wrap;overflow-wrap:anywhere;overflow:hidden;color:#fff8dc;font-family:Arial,sans-serif;font-weight:800;line-height:1.12;text-shadow:0 1px 3px #00132d;animation:tv-greeting-message 5s ease-in-out infinite}
 .tv-greeting-engineer span{left:16%;top:49%;width:68%;height:30%}
 .tv-greeting-robot span{left:47%;top:42%;width:46%;height:34%}
 .tv-greeting-elephant span{left:54%;top:25%;width:39%;height:48%}
 .tv-greeting-engineer-woman span{left:55%;top:33%;width:37%;height:43%}
 .tv-greeting-lion span{left:17%;top:64%;width:66%;height:24%}
 @keyframes tv-greeting-pop{from{opacity:0;transform:translateY(12%) scale(.9)}to{opacity:1;transform:translateY(0) scale(1)}}
-@media(prefers-reduced-motion:reduce){.tv-greeting-cutout{animation:none}}
+@keyframes tv-greeting-bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-2%)}}
+@keyframes tv-greeting-message{0%,8%,94%,100%{opacity:0;clip-path:inset(0 50%)}18%,78%{opacity:1;clip-path:inset(0)}}
+.tv-greeting-confetti{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.tv-greeting-confetti i{position:absolute;top:-8%;width:3%;height:5%;border-radius:1px;background:#ffc542;animation:tv-greeting-shower 3.5s linear infinite}
+.tv-greeting-confetti i:nth-child(3n){background:#fff}.tv-greeting-confetti i:nth-child(3n+1){background:#f08b24}
+@keyframes tv-greeting-shower{0%{transform:translateY(-5%) rotate(0deg);opacity:0}10%{opacity:1}85%{opacity:1}100%{transform:translateY(2000%) rotate(520deg);opacity:0}}
+@media(prefers-reduced-motion:reduce){.tv-greeting-cutout,.tv-greeting-art,.tv-greeting-cutout span,.tv-greeting-confetti i{animation:none}.tv-greeting-confetti{display:none}}
 .tv-character-choices { display:flex; flex-wrap:wrap; align-items:stretch; gap:10px; }
 .tv-character-choices button { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px; width:125px; padding:6px; border:1px solid #b9c8d8; border-radius:6px; background:#fff; color:#173c66; cursor:pointer; }
 .tv-character-choices button[aria-pressed="true"] { border:2px solid #1456a5; background:#eaf3ff; }

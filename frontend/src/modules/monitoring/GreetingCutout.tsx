@@ -20,6 +20,7 @@ export function GreetingCutout({character, greeting}: {character:GreetingCharact
     return () => observer.disconnect();
   }, [greeting, character.id]);
   return <div className={`tv-greeting-cutout tv-greeting-${character.id}`} aria-label="Festival greeting">
-    <img src={character.image} alt={character.name}/><span ref={text}>{greeting}</span>
+    <div className="tv-greeting-art"><img src={character.image} alt={character.name}/><span className="tv-greeting-text" ref={text}>{greeting}</span></div>
+    <div className="tv-greeting-confetti" aria-hidden="true">{Array.from({length:12}, (_, i) => <i key={i} style={{left:`${i < 6 ? 2+i*2 : 86+(i-6)*2}%`, animationDelay:`${(i%6)*-.7}s`, animationDuration:`${3+(i%3)*.55}s`}}/>)}</div>
   </div>;
 }
