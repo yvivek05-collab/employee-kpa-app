@@ -34,19 +34,18 @@
 .tvr-summary .tvr-commissioning{border-left:4px solid #bdd3e9;padding:.45vh .6vw;gap:.12vh;justify-content:space-evenly;overflow:hidden}
 .tvr-summary .tvr-commissioning.is-delayed{border-left-color:#dc2626}
 .tvr-commissioning-header{display:flex;align-items:center;justify-content:space-between;gap:.3vw;min-width:0}
-.tvr-summary .tvr-commissioning-header small{font-size:.53em;white-space:nowrap}
-.tvr-summary .tvr-commissioning-badge{font-size:.46em;font-weight:700;white-space:nowrap;border-radius:1em;padding:.18em .45em}
+.tvr-summary .tvr-commissioning-header small{font-size:.65em;white-space:nowrap}
+.tvr-summary .tvr-commissioning-badge{font-size:.56em;font-weight:700;white-space:nowrap;border-radius:1em;padding:.18em .45em}
 .tvr-commissioning-badge.is-delayed{color:#b91c1c;background:#fee2e2}
 .tvr-commissioning-badge.is-on-time{color:#15803d;background:#dcfce7}
-.tvr-summary .tvr-commissioning-status{font-size:clamp(12px,1.25vw,24px);line-height:1.05;white-space:nowrap}
-.tvr-summary .tvr-commissioning-scheduled{font-size:.52em;line-height:1.15;color:#526780}
+.tvr-summary .tvr-commissioning-status{font-size:clamp(12px,1.45vw,25px);line-height:1.05;white-space:nowrap}
 .tvr-commissioning-details{display:flex;align-items:flex-end;justify-content:space-between;gap:.35vw;border-top:1px solid #d8e3ed;padding-top:.3vh;min-width:0}
 .tvr-commissioning-details>div{min-width:0}
-.tvr-summary .tvr-commissioning-details small{font-size:.48em;color:#526780;white-space:nowrap}
-.tvr-summary .tvr-commissioning-details>div>b{font-size:.8em;white-space:nowrap}
+.tvr-summary .tvr-commissioning-details small{font-size:.58em;color:#526780;white-space:nowrap}
+.tvr-summary .tvr-commissioning-details>div>b{font-size:.85em;white-space:nowrap}
 .tvr-expected-clock{display:flex;gap:.15vw;align-items:center;white-space:nowrap}
-.tvr-summary .tvr-expected-clock b{font-size:.65em;color:white;background:#0b1d37;border-radius:.25em;padding:.25em .32em}
-.tvr-summary .tvr-expected-countdown>span{font-size:.53em;color:#b91c1c;white-space:nowrap}
+.tvr-summary .tvr-expected-clock b{font-size:.72em;color:white;background:#0b1d37;border-radius:.25em;padding:.2em .25em}
+.tvr-summary .tvr-expected-countdown>span{font-size:.62em;color:#b91c1c;white-space:nowrap}
 .tvr-activities .tvr-activity-label{min-width:0;overflow:visible;white-space:normal;align-items:flex-start}
 .tvr-activities .tvr-activity-name{display:block;min-width:0;overflow:visible;white-space:normal;overflow-wrap:anywhere;line-height:1.2}
 
@@ -72,3 +71,7 @@
 .tvr-summary article{overflow-wrap:anywhere;min-width:0}
 .tvr-summary b{font-size:1.6em;line-height:1.1}
 .tvr-delay-reason{font-size:.68em;margin:.6vh .7vw;white-space:pre-wrap;overflow-wrap:anywhere}
+/* Formatted pasted paragraphs inherit the same size as other attention text. */
+.tvr-alerts .tvr-delay-reason p,.tvr-alerts .tvr-delay-reason div,.tvr-alerts .tvr-delay-reason li{font-size:1em;line-height:1.25}
+.tvr-alerts .tvr-delay-reason p,.tvr-alerts .tvr-delay-reason div{margin:.25em 0}
+.tvr-alerts .tvr-delay-reason ul,.tvr-alerts .tvr-delay-reason ol{margin:.25em 0;padding-left:1.4em}

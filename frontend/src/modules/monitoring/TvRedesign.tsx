@@ -79,7 +79,6 @@ export function TvRedesign({project, data, onComplete}: {project: Project; data:
       <article className={`tvr-commissioning ${delay != null && delay > 0 ? "is-delayed" : ""}`}>
         <div className="tvr-commissioning-header"><small><CalendarDays className="tvr-icon"/> COMMISSIONING STATUS</small>{delay != null && <span className={`tvr-commissioning-badge ${delay > 0 ? "is-delayed" : "is-on-time"}`}>● {delay > 0 ? "DELAYED" : "ON SCHEDULE"}</span>}</div>
         <b className={`tvr-commissioning-status ${delay != null && delay > 0 ? "tvr-red" : "tvr-green"}`}>{delay == null ? "—" : delay > 0 ? `+${delay} DAYS DELAYED` : "On schedule"}</b>
-        <span className="tvr-commissioning-scheduled">Scheduled commissioning · {fmtDate(project.scheduledFinish)}</span>
         <div className="tvr-commissioning-details"><div><small>EXPECTED FINISH</small><b>{fmtDate(project.expectedFinish)}</b></div>
           {delay != null && delay > 0 && expectedClock && <div className="tvr-expected-countdown" role="timer" aria-label="Countdown to expected finish"><small>COUNTDOWN TO FINISH</small>{expectedRemaining === 0 ? <span>Expected finish date passed</span> : <div className="tvr-expected-clock">{expectedClock.map((value,i) => <b key={i}>{value}{["D","H","M","S"][i]}</b>)}</div>}</div>}
         </div>
