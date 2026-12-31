@@ -1225,6 +1225,46 @@ def save_corridor_playlist(body: CorridorPlaylist, request: Request, a: Access =
     return ok(settings.corridor_pages, "Display pages saved")
 
 
+def display_audio_path(organization_id):
+    from app.services.evidence_files import base_dir
+    return base_dir() / str(organization_id) / "display-audio.mp3"
+
+
+@router.get("/admin/corridor-tv/audio")
+def get_display_audio(a: Access = Depends(display_access)):
+    from fastapi.responses import FileResponse, Response
+    path = display_audio_path(a.user.organization_id)
+    if not path.is_file():
+        return Response(status_code=204)
+    return FileResponse(path, media_type="audio/mpeg", headers={"Cache-Control": "no-store"})
+
+
+@router.put("/admin/corridor-tv/audio")
+async def save_display_audio(request: Request, a: Access = Depends(display_access)):
+    import os
+    from app.services.evidence_files import Upload
+    need_admin(a)
+    upload = Upload()
+    try:
+        await upload.receive(request.stream(), 20 * 1024 * 1024)
+        head = upload.head
+        if not (head.startswith(b"ID3") or (len(head) >= 2 and head[0] == 0xff and head[1] & 0xe0 == 0xe0)):
+            raise HTTPException(422, "Choose a valid MP3 audio file.")
+        path = display_audio_path(a.user.organization_id)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        os.replace(upload.path, path)
+    finally:
+        upload.discard()
+    return ok({"saved": True}, "Display sound saved")
+
+
+@router.delete("/admin/corridor-tv/audio")
+def delete_display_audio(a: Access = Depends(display_access)):
+    need_admin(a)
+    display_audio_path(a.user.organization_id).unlink(missing_ok=True)
+    return ok({"saved": False}, "Display sound removed")
+
+
 class QuickProjectIn(Input):
     """Only the name is needed; department, manager, cost and schedule may follow when available."""
     plant_level: bool = False

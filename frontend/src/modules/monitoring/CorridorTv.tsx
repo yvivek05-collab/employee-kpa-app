@@ -333,6 +333,26 @@ export function CorridorTv({management = false}: {management?: boolean}) {
   const [previous, setPrevious] = useState<DisplayPage[]>([]);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  const [soundFile, setSoundFile] = useState<File | null>(null);
+  const [soundUrl, setSoundUrl] = useState<string | null>(null);
+  const [soundMessage, setSoundMessage] = useState("");
+  const [soundBlocked, setSoundBlocked] = useState(false);
+  const audioRef = useRef<HTMLAudioElement>(null);
+  const sound = useQuery({queryKey:["display-unit", "sound"], queryFn: async () => {
+    const response = await api.get(`${endpoint}/audio`, {responseType:"blob"});
+    return response.status === 204 ? null : response.data as Blob;
+  }, refetchOnWindowFocus:false});
+  useEffect(() => {
+    if (!sound.data || !(sound.data instanceof Blob)) { setSoundUrl(null); return; }
+    const url = URL.createObjectURL(sound.data);
+    setSoundUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [sound.data]);
+  const playSound = () => {
+    const audio = audioRef.current;
+    if (audio && soundUrl) void audio.play().then(() => setSoundBlocked(false)).catch(() => setSoundBlocked(true));
+  };
+  useEffect(() => { if (playing && soundUrl) playSound(); }, [playing, soundUrl]);
   const query = useQuery({ queryKey: ["pm", "corridor-tv"], queryFn: () => get<DisplayPage[]>(endpoint),
     refetchInterval: playing ? 60000 : false, refetchIntervalInBackground: true });
   const saved = query.data ?? [];
@@ -393,6 +413,9 @@ export function CorridorTv({management = false}: {management?: boolean}) {
   const stop = () => {
     try { sessionStorage.removeItem(TV_RESUME_KEY); } catch { /* storage unavailable */ }
     setPlaying(false);
+    audioRef.current?.pause();
+    if (audioRef.current) audioRef.current.currentTime = 0;
+    setSoundBlocked(false);
     if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
   };
   const save = async () => {
@@ -446,6 +469,7 @@ export function CorridorTv({management = false}: {management?: boolean}) {
   if (query.isLoading) return <CircularProgress />;
   if (query.isError && !draft) return <Alert severity="error">{errorMessage(query.error)}</Alert>;
   return <div className="pm-page" data-page-eyebrow="Digital Display" data-page-title={management ? "Display Management" : "Live Display"}>
+    {!management && <audio ref={audioRef} src={soundUrl || undefined} loop preload="auto" />}
     <Card title={management ? "Display Management" : "Live Display"} sub={management ? "Create and manage display cards and their slideshow sequence." : "Project slides show a fixed summary and scroll long activity tables automatically."}>
       <Stack spacing={2}>
         {progress.isError && <Alert severity="warning">{errorMessage(progress.error)}</Alert>}
@@ -479,10 +503,34 @@ export function CorridorTv({management = false}: {management?: boolean}) {
           </li>)}</ol>
         </section>}
         {!management && <Button variant="outlined" sx={{alignSelf:"flex-start"}} disabled={!count} onClick={() => {
-          setIndex(0); setPlaying(true);
+          playSound(); setIndex(0); setPlaying(true);
           void document.documentElement.requestFullscreen?.().catch(() => {});
         }}>Start TV display</Button>}
         {management && <>
+        <section aria-label="Display sound">
+          <h3>Display sound</h3>
+          <p className="pm-small pm-muted">Upload an MP3 (up to 20 MB). It repeats while the TV display is running.</p>
+          {sound.isError && <Alert severity="warning">Could not load the saved display sound.</Alert>}
+          <p>{soundUrl ? "A display sound is saved." : "No display sound saved."}</p>
+          {soundUrl && <audio controls src={soundUrl} aria-label="Preview display sound" />}
+          <div className="pm-actions">
+            <Button component="label" disabled={busy}>Choose MP3<input hidden type="file" accept="audio/mpeg,.mp3" onChange={e => {setSoundFile(e.target.files?.[0] || null); setSoundMessage("");}} /></Button>
+            {soundFile && <span>{soundFile.name}</span>}
+            <Button variant="contained" disabled={!soundFile || busy} onClick={async () => {
+              if (!soundFile) return;
+              if (soundFile.size > 20 * 1024 * 1024) {setSoundMessage("Choose an MP3 no larger than 20 MB."); return;}
+              setBusy(true); setSoundMessage("");
+              try {await api.put(`${endpoint}/audio`, soundFile, {headers:{"Content-Type":"audio/mpeg"}}); await sound.refetch(); setSoundFile(null); setSoundMessage("Display sound saved.");}
+              catch (e) {setSoundMessage(errorMessage(e));} finally {setBusy(false);}
+            }}>Save sound</Button>
+            {soundUrl && <Button color="error" disabled={busy} onClick={async () => {
+              setBusy(true); setSoundMessage("");
+              try {await api.delete(`${endpoint}/audio`); await sound.refetch(); setSoundMessage("Display sound removed.");}
+              catch (e) {setSoundMessage(errorMessage(e));} finally {setBusy(false);}
+            }}>Remove sound</Button>}
+          </div>
+          {soundMessage && <div role="status">{soundMessage}</div>}
+        </section>
         <div className="pm-actions">
           {announcementTemplates.filter(t => t.name === "Birthday" || t.name === "Retirement").map(t =>
             <Button key={t.name} disabled={draft !== null} onClick={() => setGreeting({key:t.name,page:{title:t.title,text:t.text,birthday:t.name === "Birthday",retirement:t.name === "Retirement"}})}>
@@ -626,6 +674,7 @@ export function CorridorTv({management = false}: {management?: boolean}) {
       <div className="tv-display-viewport" style={{height:"100%",boxSizing:"border-box",background:"linear-gradient(110deg,rgba(7,25,47,.75),rgba(7,25,47,.46)), url(/branding/corridor-steel-plant.png) center / cover",color:"white",padding:"1vh 1.5vw",display:"flex",flexDirection:"column",overflow:"hidden",overflowWrap:"anywhere"}}>
         <div style={{display:"flex",justifyContent:"space-between",alignItems:"center"}}>
           <span>{count ? `Page ${position + 1} of ${count}` : ""}</span>
+          {soundBlocked && <Button sx={{color:"white"}} onClick={playSound}>Enable sound</Button>}
           <Button sx={{color:"white"}} onClick={stop}>Exit display</Button>
         </div>
         <FittedSlide key={JSON.stringify([slideKey, index])} isProject={!!project} duration={duration}>

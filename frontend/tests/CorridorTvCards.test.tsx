@@ -3,10 +3,12 @@ import { afterEach, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
-const state = vi.hoisted(() => ({ pages: [] as Array<Record<string, unknown>>, user: {super_admin:true, tv_only:false, email:"admin"} }));
+const state = vi.hoisted(() => ({ pages: [] as Array<Record<string, unknown>>, sound: null as Blob | null, user: {super_admin:true, tv_only:false, email:"admin"} }));
 vi.mock("../src/api/client", () => ({
   get: vi.fn(async (path: string) => path.includes("corridor-tv") ? state.pages : { projects: [], fy:"2026-27", months:[], reportMonth:null, portfolio:[], groups:[] }),
-  api: { put: vi.fn(async (_path: string, body: {pages: Array<Record<string, unknown>>}) => { state.pages = body.pages; return {data:{data:state.pages}}; }) },
+  api: { get: vi.fn(async () => ({status:state.sound ? 200 : 204, data:state.sound})),
+    put: vi.fn(async (path: string, body: {pages: Array<Record<string, unknown>>} | File) => { if (path.endsWith('/audio')) state.sound = body as File; else state.pages = (body as {pages: Array<Record<string, unknown>>}).pages; return {data:{data:state.pages}}; }),
+    delete: vi.fn(async () => {state.sound = null;}) },
   errorMessage: (error: unknown) => String(error),
 }));
 vi.mock("../src/modules/monitoring/TvRedesign", () => ({ TvRedesign: () => null }));
@@ -14,7 +16,34 @@ vi.mock("../src/context/AuthContext", () => ({useAuth: () => ({user:state.user, 
 import { CorridorTv } from "../src/modules/monitoring/CorridorTv";
 import { api } from "../src/api/client";
 
-afterEach(() => { cleanup(); state.pages = []; state.user = {super_admin:true, tv_only:false, email:"admin"}; localStorage.removeItem("corridor-tv-slide-order"); vi.clearAllMocks(); });
+afterEach(() => { cleanup(); state.pages = []; state.sound = null; state.user = {super_admin:true, tv_only:false, email:"admin"}; localStorage.removeItem("corridor-tv-slide-order"); vi.clearAllMocks(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+
+it("saves a display sound and loops it during the live display", async () => {
+  vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
+  URL.createObjectURL = vi.fn(() => "blob:display-sound");
+  URL.revokeObjectURL = vi.fn();
+  const play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
+  vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
+  const client = new QueryClient({defaultOptions:{queries:{retry:false}}});
+  const view = render(<QueryClientProvider client={client}><CorridorTv management /></QueryClientProvider>);
+  const upload = (await screen.findByText("Choose MP3")).querySelector('input') as HTMLInputElement;
+  const file = new File(["ID3 test"], "sound.mp3", {type:"audio/mpeg"});
+  fireEvent.change(upload, {target:{files:[file]}});
+  fireEvent.click(screen.getByRole("button", {name:"Save sound"}));
+  await screen.findByText("Display sound saved.");
+  expect(state.sound).toBe(file);
+  view.unmount();
+  state.pages = [{title:"Notice",text:"Message",inSlideshow:true}];
+  render(<QueryClientProvider client={new QueryClient({defaultOptions:{queries:{retry:false}}})}><CorridorTv /></QueryClientProvider>);
+  await screen.findByRole("checkbox", {name:"Notice"});
+  await waitFor(() => expect(document.querySelector('audio')?.src).toBe("blob:display-sound"));
+  const audio = document.querySelector('audio')!;
+  expect(audio.loop).toBe(true);
+  fireEvent.click(screen.getByRole("button", {name:"Start TV display"}));
+  await waitFor(() => expect(play).toHaveBeenCalled());
+  fireEvent.click(screen.getByRole("button", {name:"Exit display"}));
+  expect(audio.pause).toHaveBeenCalled();
+});
 
 it("manages card inclusion without deleting the saved card", async () => {
   const client = new QueryClient({defaultOptions:{queries:{retry:false}}});

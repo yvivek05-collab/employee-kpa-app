@@ -14,6 +14,21 @@ def test_corridor_tv_playlist(admin):
     assert admin.put(path, json={"previous": pages[::-1], "pages": []}).is_success
 
 
+def test_display_sound_upload_and_remove(admin, monkeypatch, tmp_path):
+    from app.api.v1 import monitoring
+    monkeypatch.setattr(monitoring, "display_audio_path", lambda org: tmp_path / str(org) / "sound.mp3")
+    path = "/api/v1/monitoring/admin/corridor-tv/audio"
+    assert admin.get(path).status_code == 204
+    assert admin.put(path, content=b"not an mp3").status_code == 422
+    sound = b"ID3\x04\x00\x00\x00\x00\x00\x00" + b"test sound"
+    assert admin.put(path, content=sound, headers={"content-type":"audio/mpeg"}).status_code == 200
+    response = admin.get(path)
+    assert response.status_code == 200 and response.content == sound
+    assert response.headers["content-type"].startswith("audio/mpeg")
+    assert admin.delete(path).status_code == 200
+    assert admin.get(path).status_code == 204
+
+
 def test_tv_account_is_captcha_exempt_and_read_only(client, db):
     from sqlalchemy import select
     from app.core.security import hasher
@@ -31,6 +46,8 @@ def test_tv_account_is_captcha_exempt_and_read_only(client, db):
     client.headers['Authorization'] = 'Bearer ' + response.json()['data']['access_token']
     assert client.get('/api/v1/auth/me').json()['data']['tv_only'] is True
     assert client.get('/api/v1/monitoring/admin/corridor-tv').status_code == 200
+    assert client.get('/api/v1/monitoring/admin/corridor-tv/audio').status_code == 204
+    assert client.put('/api/v1/monitoring/admin/corridor-tv/audio', content=b'ID3').status_code == 403
     assert client.put('/api/v1/monitoring/admin/corridor-tv', json={'previous': [], 'pages': []}).status_code == 403
     assert client.get('/api/v1/monitoring/projects').status_code == 403
 
