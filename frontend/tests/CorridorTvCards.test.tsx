@@ -26,8 +26,8 @@ it("saves a display sound and loops it during the live display", async () => {
   vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
   const client = new QueryClient({defaultOptions:{queries:{retry:false}}});
   const view = render(<QueryClientProvider client={client}><CorridorTv management /></QueryClientProvider>);
-  const upload = (await screen.findByText("Choose MP3")).querySelector('input') as HTMLInputElement;
-  const file = new File([new Uint8Array(21 * 1024 * 1024)], "sound.mp3", {type:"audio/mpeg"});
+  const upload = (await screen.findByText("Choose sound")).querySelector('input') as HTMLInputElement;
+  const file = new File([new Uint8Array(21 * 1024 * 1024)], "sound.wav", {type:"audio/wav"});
   fireEvent.change(upload, {target:{files:[file]}});
   fireEvent.click(screen.getByRole("button", {name:"Save sound"}));
   await screen.findByText("Display sound saved.");

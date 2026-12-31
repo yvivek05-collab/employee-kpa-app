@@ -516,17 +516,17 @@ export function CorridorTv({management = false}: {management?: boolean}) {
         {management && <>
         <section aria-label="Display sound">
           <h3>Display sound</h3>
-          <p className="pm-small pm-muted">Upload an MP3. It repeats while the TV display is running.</p>
+          <p className="pm-small pm-muted">Upload an MP3 or WAV audio file. It repeats while the TV display is running.</p>
           {sound.isError && <Alert severity="warning">Could not load the saved display sound.</Alert>}
           <p>{soundUrl ? "A display sound is saved." : "No display sound saved."}</p>
           {soundUrl && <audio controls src={soundUrl} aria-label="Preview display sound" />}
           <div className="pm-actions">
-            <Button component="label" disabled={busy}>Choose MP3<input hidden type="file" accept="audio/mpeg,.mp3" onChange={e => {setSoundFile(e.target.files?.[0] || null); setSoundMessage("");}} /></Button>
+            <Button component="label" disabled={busy}>Choose sound<input hidden type="file" accept="audio/mpeg,audio/wav,audio/x-wav,.mp3,.wav" onChange={e => {setSoundFile(e.target.files?.[0] || null); setSoundMessage("");}} /></Button>
             {soundFile && <span>{soundFile.name}</span>}
             <Button variant="contained" disabled={!soundFile || busy} onClick={async () => {
               if (!soundFile) return;
               setBusy(true); setSoundMessage(""); setSoundProgress(0);
-              try {await api.put(`${endpoint}/audio`, soundFile, {headers:{"Content-Type":"audio/mpeg"}, onUploadProgress:event => {if (event.total) setSoundProgress(Math.round(event.loaded * 100 / event.total));}}); await sound.refetch(); setSoundFile(null); setSoundMessage("Display sound saved.");}
+              try {await api.put(`${endpoint}/audio`, soundFile, {headers:{"Content-Type":soundFile.type || "application/octet-stream"}, onUploadProgress:event => {if (event.total) setSoundProgress(Math.round(event.loaded * 100 / event.total));}}); await sound.refetch(); setSoundFile(null); setSoundMessage("Display sound saved.");}
               catch (e) {setSoundMessage(errorMessage(e));} finally {setBusy(false); setSoundProgress(null);}
             }}>Save sound</Button>
             {soundUrl && <Button color="error" disabled={busy} onClick={async () => {

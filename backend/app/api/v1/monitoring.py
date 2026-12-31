@@ -1231,13 +1231,23 @@ def display_audio_path(organization_id):
     return base_dir() / str(organization_id) / "display-audio.mp3"
 
 
+def display_audio_type(head: bytes):
+    if len(head) >= 12 and head[:4] in (b"RIFF", b"RF64") and head[8:12] == b"WAVE":
+        return "audio/wav"
+    if head.startswith(b"ID3") or (len(head) >= 2 and head[0] == 0xff and head[1] & 0xe0 == 0xe0):
+        return "audio/mpeg"
+    return None
+
+
 @router.get("/admin/corridor-tv/audio")
 def get_display_audio(a: Access = Depends(display_access)):
     from fastapi.responses import FileResponse, Response
     path = display_audio_path(a.user.organization_id)
     if not path.is_file():
         return Response(status_code=204)
-    return FileResponse(path, media_type="audio/mpeg", headers={"Cache-Control": "no-store"})
+    with path.open("rb") as sound:
+        media_type = display_audio_type(sound.read(64)) or "application/octet-stream"
+    return FileResponse(path, media_type=media_type, headers={"Cache-Control": "no-store"})
 
 
 @router.put("/admin/corridor-tv/audio")
@@ -1248,9 +1258,8 @@ async def save_display_audio(request: Request, a: Access = Depends(display_acces
     upload = Upload()
     try:
         await upload.receive(request.stream(), None)
-        head = upload.head
-        if not (head.startswith(b"ID3") or (len(head) >= 2 and head[0] == 0xff and head[1] & 0xe0 == 0xe0)):
-            raise HTTPException(422, "Choose a valid MP3 audio file.")
+        if not display_audio_type(upload.head):
+            raise HTTPException(422, "Choose a valid MP3 or WAV audio file.")
         path = display_audio_path(a.user.organization_id)
         path.parent.mkdir(parents=True, exist_ok=True)
         os.replace(upload.path, path)

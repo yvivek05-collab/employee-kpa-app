@@ -25,6 +25,11 @@ def test_display_sound_upload_and_remove(admin, monkeypatch, tmp_path):
     response = admin.get(path)
     assert response.status_code == 200 and response.content == sound
     assert response.headers["content-type"].startswith("audio/mpeg")
+    wav = b"RIFF\x04\x00\x00\x00WAVE" + b"test"
+    assert admin.put(path, content=wav, headers={"content-type":"audio/wav"}).status_code == 200
+    response = admin.get(path)
+    assert response.status_code == 200 and response.content == wav
+    assert response.headers["content-type"].startswith("audio/wav")
     assert admin.delete(path).status_code == 200
     assert admin.get(path).status_code == 204
 
