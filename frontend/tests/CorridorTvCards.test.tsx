@@ -115,6 +115,21 @@ it("previews and saves an adjusted retirement portrait", async () => {
   vi.unstubAllGlobals();
 });
 
+it("offers the projects retirement template for an existing card", async () => {
+  vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
+  state.pages = [{title:"Santosh", designation:"Engineer", text:"Best wishes", retirement:true, portrait:"data:image/jpeg;base64,YQ==", inSlideshow:true}];
+  const client = new QueryClient({defaultOptions:{queries:{retry:false}}});
+  render(<QueryClientProvider client={client}><CorridorTv management /></QueryClientProvider>);
+  fireEvent.click(await screen.findByRole("button", {name:"Projects retirement template"}));
+  const preview = within(screen.getByLabelText("Card preview"));
+  expect(preview.getByText("Heartfelt Congratulations")).toBeTruthy();
+  expect(preview.getByText("Santosh")).toBeTruthy();
+  expect(preview.getByText("Engineer")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", {name:"Save cards and sequence"}));
+  await waitFor(() => expect(state.pages[0]).toMatchObject({template:2, designation:"Engineer"}));
+  vi.unstubAllGlobals();
+});
+
 it("saves an editable inauguration card ready for display", async () => {
   const client = new QueryClient({defaultOptions:{queries:{retry:false}}});
   render(<QueryClientProvider client={client}><CorridorTv management /></QueryClientProvider>);

@@ -76,7 +76,7 @@ function CelebrationCard({page}: {page: DisplayPage}) {
     fit();
     return () => observer.disconnect();
   }, [page.title, page.text, page.designation]);
-  return <article className={page.retirement ? `tv-birthday tv-retirement ${page.template === 1 ? "tv-retirement-1" : ""}` : `tv-birthday ${page.template ? `tv-birthday-${page.template}` : ""}`} aria-label={page.retirement ? "Happy retirement" : "Happy birthday"}>
+  return <article className={page.retirement ? `tv-birthday tv-retirement ${page.template ? `tv-retirement-${page.template}` : ""}` : `tv-birthday ${page.template ? `tv-birthday-${page.template}` : ""}`} aria-label={page.retirement ? "Happy retirement" : "Happy birthday"}>
     {page.portrait && <div className="tv-birthday-photo"><img src={page.portrait} alt="Honoree portrait" style={{objectPosition:`${page.portraitX ?? 50}% ${page.portraitY ?? 50}%`, transform:`scale(${page.portraitZoom ?? 1})`, transformOrigin:`${page.portraitX ?? 50}% ${page.portraitY ?? 50}%`}} /></div>}
     {page.retirement && page.template === 1 && <>
       <div className="tv-retirement-happy">Happy</div>
@@ -84,12 +84,31 @@ function CelebrationCard({page}: {page: DisplayPage}) {
       <div className="tv-retirement-thanks">Thank You for Your<br />Valuable Service</div>
       <div className="tv-retirement-wishes">With Gratitude &amp; Best Wishes<br />from the entire Projects Family.</div>
     </>}
+    {page.retirement && page.template === 2 && <>
+      <div className="tv-retirement-plant"><img src="/branding/sail-logo.jpg" alt="SAIL" /><span>Rourkela Steel Plant<br />SAIL</span></div>
+      <div className="tv-retirement-department">Projects Department</div>
+      <div className="tv-retirement-congratulations">Heartfelt Congratulations</div>
+      <div className="tv-retirement-onyour">on your</div>
+      <div className="tv-retirement-superannuation">Superannuation</div>
+      <div className="tv-retirement-farewell">Thank You</div>
+      <div className="tv-retirement-farewell-message">For your dedication, service and valuable contributions.</div>
+      <div className="tv-retirement-next-chapter">Wishing you a joyful and fulfilling new chapter.</div>
+    </>}
     <div ref={area} className="tv-birthday-message">
       {page.title !== (page.retirement ? "Happy retirement!" : "Happy birthday!") && <strong>{page.title}</strong>}
       {page.retirement && page.designation && <span>{page.designation}</span>}
       <div>{page.text}</div>
     </div>
   </article>;
+}
+function RetirementTemplateChoices({template, onChange}: {template?: number; onChange:(template:number) => void}) {
+  const choices = [
+    {id:0, name:"Retirement template", image:"/branding/corridor-retirement.png"},
+    {id:1, name:"Superannuation template", image:"/branding/retirement-1-clean.png"},
+    {id:2, name:"Projects retirement template", image:"/branding/retirement-2-clean.png"},
+  ];
+  return <div><strong>Retirement template</strong><div className="tv-template-choices">{choices.map(choice => <button type="button" key={choice.id} aria-label={choice.name}
+    aria-pressed={(template || 0) === choice.id} onClick={() => onChange(choice.id)}><img src={choice.image} alt={choice.name} /></button>)}</div></div>;
 }
 function PortraitControls({page, onChange}: {page: DisplayPage; onChange: (patch: Partial<DisplayPage>) => void}) {
   return <div className="tv-portrait-controls" aria-label="Adjust photo">
@@ -496,6 +515,7 @@ export function CorridorTv({management = false}: {management?: boolean}) {
                 </Button>}
               </span>)}
             </div>}
+            {p.retirement && <RetirementTemplateChoices template={p.template} onChange={template => edit(pages.map((item,j) => j === i ? {...item,template,slideImage:undefined} : item))} />}
             {p.portrait && (p.retirement || p.birthday) && <>
               <PortraitControls page={p} onChange={patch => edit(pages.map((item,j) => j === i ? {...item,...patch} : item))} />
               <div className="tv-inauguration-preview" aria-label="Card preview"><CelebrationCard page={p} /></div>
@@ -548,15 +568,7 @@ export function CorridorTv({management = false}: {management?: boolean}) {
             onClick={() => setGreeting({...greeting,page:{...greeting.page,template,slideImage:undefined}})}>
             <img src={`/branding/birthday-${template}.png`} alt={`Birthday template ${template}`} /></button>)}</div>
         </div>}
-        {greeting.page.retirement && <div>
-          <strong>Retirement template</strong>
-          <div className="tv-template-choices">{[0,1].map(template => <button type="button" key={template}
-            aria-label={template ? "Superannuation template" : "Retirement template"}
-            aria-pressed={(greeting.page.template || 0) === template}
-            onClick={() => setGreeting({...greeting,page:{...greeting.page,template,slideImage:undefined}})}>
-            <img src={template ? "/branding/retirement-1-clean.png" : "/branding/corridor-retirement.png"} alt={template ? "Superannuation template" : "Retirement template"} />
-          </button>)}</div>
-        </div>}
+        {greeting.page.retirement && <RetirementTemplateChoices template={greeting.page.template} onChange={template => setGreeting({...greeting,page:{...greeting.page,template,slideImage:undefined}})} />}
         <TextField label="Person's name" value={greeting.page.title === "Happy birthday!" || greeting.page.title === "Happy retirement!" ? "" : greeting.page.title}
           onChange={e => setGreeting({...greeting,page:{...greeting.page,title:e.target.value}})} />
         {greeting.page.retirement && <TextField label="Designation" value={greeting.page.designation || ""} inputProps={{maxLength:160}}
