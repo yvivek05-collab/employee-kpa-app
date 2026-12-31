@@ -3,11 +3,11 @@ import { afterEach, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
-const state = vi.hoisted(() => ({ pages: [] as Array<Record<string, unknown>>, sound: null as Blob | null, user: {super_admin:true, tv_only:false, email:"admin"} }));
+const state = vi.hoisted(() => ({ pages: [] as Array<Record<string, unknown>>, character:{character:null as string | null,greeting:""}, sound: null as Blob | null, user: {super_admin:true, tv_only:false, email:"admin"} }));
 vi.mock("../src/api/client", () => ({
-  get: vi.fn(async (path: string) => path.includes("corridor-tv") ? state.pages : { projects: [], fy:"2026-27", months:[], reportMonth:null, portfolio:[], groups:[] }),
+  get: vi.fn(async (path: string) => path.endsWith("/character") ? state.character : path.includes("corridor-tv") ? state.pages : { projects: [], fy:"2026-27", months:[], reportMonth:null, portfolio:[], groups:[] }),
   api: { get: vi.fn(async () => ({status:state.sound ? 200 : 204, data:state.sound})),
-    put: vi.fn(async (path: string, body: {pages: Array<Record<string, unknown>>} | File) => { if (path.endsWith('/audio')) state.sound = body as File; else state.pages = (body as {pages: Array<Record<string, unknown>>}).pages; return {data:{data:state.pages}}; }),
+    put: vi.fn(async (path: string, body: {pages: Array<Record<string, unknown>>} | File) => { if (path.endsWith('/audio')) state.sound = body as File; else if (path.endsWith('/character')) state.character = body as unknown as typeof state.character; else state.pages = (body as {pages: Array<Record<string, unknown>>}).pages; return {data:{data:state.pages}}; }),
     delete: vi.fn(async () => {state.sound = null;}) },
   errorMessage: (error: unknown) => String(error),
 }));
@@ -16,7 +16,27 @@ vi.mock("../src/context/AuthContext", () => ({useAuth: () => ({user:state.user, 
 import { CorridorTv } from "../src/modules/monitoring/CorridorTv";
 import { api } from "../src/api/client";
 
-afterEach(() => { cleanup(); state.pages = []; state.sound = null; state.user = {super_admin:true, tv_only:false, email:"admin"}; localStorage.removeItem("corridor-tv-slide-order"); vi.clearAllMocks(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+afterEach(() => { cleanup(); state.pages = []; state.sound = null; state.character = {character:null,greeting:""}; state.user = {super_admin:true, tv_only:false, email:"admin"}; localStorage.removeItem("corridor-tv-slide-order"); vi.clearAllMocks(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+
+it("saves a character and displays the selected greeting beside the live slide", async () => {
+  vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
+  const client = new QueryClient({defaultOptions:{queries:{retry:false}}});
+  const view = render(<QueryClientProvider client={client}><CorridorTv management /></QueryClientProvider>);
+  expect(await screen.findByRole("button", {name:"Sutradhar woman engineer"})).toBeTruthy();
+  expect(screen.getByRole("button", {name:"Sutradhar lion cub"})).toBeTruthy();
+  fireEvent.click(await screen.findByRole("button", {name:"Sutradhar engineer"}));
+  fireEvent.change(screen.getByLabelText("Greeting banner"), {target:{value:"Happy Diwali!"}});
+  fireEvent.click(screen.getByRole("button", {name:"Save display character"}));
+  await screen.findByText("Display character saved.");
+  expect(state.character).toEqual({character:"engineer",greeting:"Happy Diwali!"});
+  view.unmount();
+  state.pages = [{title:"Notice",text:"Message",inSlideshow:true}];
+  render(<QueryClientProvider client={new QueryClient({defaultOptions:{queries:{retry:false}}})}><CorridorTv /></QueryClientProvider>);
+  fireEvent.click(await screen.findByRole("button", {name:"Start TV display"}));
+  const banner = await screen.findByLabelText("Festival greeting");
+  expect(banner.textContent).toContain("Happy Diwali!");
+  expect(within(banner).getByAltText("Sutradhar engineer")).toBeTruthy();
+});
 
 it("saves a display sound and loops it during the live display", async () => {
   vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
@@ -80,6 +100,18 @@ it("adds selected holidays as editable ready cards and exposes them on Live Disp
   expect((await screen.findByRole("checkbox", {name:"New Year"}) as HTMLInputElement).checked).toBe(true);
   expect((screen.getByRole("checkbox", {name:"Republic Day"}) as HTMLInputElement).checked).toBe(true);
   expect((screen.getByRole("checkbox", {name:"Diwali"}) as HTMLInputElement).checked).toBe(true);
+});
+
+it("previews and saves the steelworks New Year template with a custom message", async () => {
+  vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
+  state.pages = [{title:"New Year",text:"Happy New Year",holiday:"new-year",inSlideshow:true}];
+  const client = new QueryClient({defaultOptions:{queries:{retry:false}}});
+  render(<QueryClientProvider client={client}><CorridorTv management /></QueryClientProvider>);
+  fireEvent.click(await screen.findByRole("button", {name:"Steelworks New Year 2027 template"}));
+  fireEvent.change(screen.getByLabelText("Greeting message"), {target:{value:"A bright and safe year ahead!"}});
+  expect(within(screen.getByLabelText("Steelworks New Year card")).getByText("A bright and safe year ahead!")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", {name:"Save cards and sequence"}));
+  await waitFor(() => expect(state.pages[0]).toMatchObject({holiday:"new-year",template:1,text:"A bright and safe year ahead!"}));
 });
 
 it("keeps Live Display limited to selecting items and starting playback", async () => {

@@ -1,7 +1,7 @@
 import { useLayoutEffect, type ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Alert, Button, CircularProgress, Dialog, Stack, TextField } from "@mui/material";
+import { Alert, Button, CircularProgress, Dialog, MenuItem, Stack, TextField } from "@mui/material";
 import { api, errorMessage, get } from "../../api/client";
 import { Card } from "./components";
 
@@ -31,7 +31,25 @@ const holidays = [
   {id:"raksha-bandhan", name:"Raksha Bandhan", date:"", text:"Warm wishes to everyone on Raksha Bandhan."},
 ];
 
+function SteelworksNewYearCard({page}: {page: DisplayPage}) {
+  const message = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const element = message.current;
+    if (!element) return;
+    const fit = () => {
+      let size = Math.max(8, element.clientWidth / 17);
+      element.style.fontSize = `${size}px`;
+      while (size > 6 && (element.scrollHeight > element.clientHeight || element.scrollWidth > element.clientWidth)) element.style.fontSize = `${--size}px`;
+    };
+    const observer = new ResizeObserver(fit);
+    observer.observe(element); fit();
+    return () => observer.disconnect();
+  }, [page.text]);
+  return <article className="tv-newyear-steelworks" aria-label="Steelworks New Year card"><div ref={message} className="tv-newyear-message">{page.text}</div></article>;
+}
+
 function HolidayCard({page}: {page: DisplayPage}) {
+  if (page.holiday === "new-year" && page.template === 1) return <SteelworksNewYearCard page={page} />;
   const holiday = holidays.find(item => item.id === page.holiday);
   const date = page.eventDate && /^\d{4}-\d{2}-\d{2}$/.test(page.eventDate) ? new Date(`${page.eventDate}T00:00:00`).toLocaleDateString("en-IN", {day:"numeric",month:"long",year:"numeric"}) : holiday?.date;
   return <article className="tv-holiday" aria-label={`${page.title} holiday card`}>
@@ -167,6 +185,14 @@ const chooseRetirementTemplate = (page: DisplayPage, template: number): DisplayP
   text:template === 2 && page.text === retirementDefaultMessage ? projectsRetirementMessage : page.text});
 type Slide = { key: string; label: string; project?: ProgressData["projects"][number]; page?: DisplayPage };
 const endpoint = "/monitoring/admin/corridor-tv";
+type DisplayCharacter = {character: "engineer" | "robot" | "elephant" | "engineer-woman" | "lion" | null; greeting: string};
+const characterLibrary = [
+  {id:"engineer", name:"Sutradhar engineer", image:"/branding/display-characters/engineer.gif", fixedGreeting:false},
+  {id:"robot", name:"Sutradhar robot", image:"/branding/display-characters/robot.gif", fixedGreeting:true},
+  {id:"elephant", name:"Sutradhar elephant", image:"/branding/display-characters/elephant.gif", fixedGreeting:true},
+  {id:"engineer-woman", name:"Sutradhar woman engineer", image:"/branding/display-characters/engineer-woman.gif", fixedGreeting:true},
+  {id:"lion", name:"Sutradhar lion cub", image:"/branding/display-characters/lion.gif", fixedGreeting:true},
+] as const;
 
 function progressPeriod(data: ProgressData | undefined) {
   if (!data?.reportMonth) return "Reporting period unavailable";
@@ -351,6 +377,14 @@ export function CorridorTv({management = false}: {management?: boolean}) {
   const [soundMessage, setSoundMessage] = useState("");
   const [soundProgress, setSoundProgress] = useState<number | null>(null);
   const [soundBlocked, setSoundBlocked] = useState(false);
+  const [characterDraft, setCharacterDraft] = useState<DisplayCharacter>({character:null,greeting:""});
+  const [characterNotice, setCharacterNotice] = useState("");
+  const characterQuery = useQuery({queryKey:["display-unit", "character"], queryFn:() => get<DisplayCharacter>(`${endpoint}/character`), refetchInterval:playing ? 60000 : false, refetchIntervalInBackground:true});
+  useEffect(() => {
+    const value = characterQuery.data;
+    if (value && !Array.isArray(value) && (value.character === null || characterLibrary.some(item => item.id === value.character))) setCharacterDraft(value);
+  }, [characterQuery.data]);
+  const activeCharacter = characterLibrary.find(item => item.id === characterQuery.data?.character);
   const audioRef = useRef<HTMLAudioElement>(null);
   const sound = useQuery({queryKey:["display-unit", "sound"], queryFn: async () => {
     const response = await api.get(`${endpoint}/audio`, {responseType:"blob"});
@@ -523,6 +557,28 @@ export function CorridorTv({management = false}: {management?: boolean}) {
           void document.documentElement.requestFullscreen?.().catch(() => {});
         }}>Start TV display</Button>}
         {management && <>
+        <section className="tv-character-management" aria-label="Display character library">
+          <h3>Display character library</h3>
+          <p className="pm-small pm-muted">Choose a character and greeting to show beside every TV slide. Choose None to remove it.</p>
+          {characterQuery.isError && <Alert severity="warning">Could not load the display character settings.</Alert>}
+          <div className="tv-character-choices">
+            <button type="button" aria-pressed={characterDraft.character === null} onClick={() => setCharacterDraft({...characterDraft,character:null})}>None</button>
+            {characterLibrary.map(item => <button type="button" key={item.id} aria-label={item.name} aria-pressed={characterDraft.character === item.id} onClick={() => setCharacterDraft({...characterDraft,character:item.id})}><img src={item.image} alt=""/><span>{item.name}</span></button>)}
+          </div>
+          {characterDraft.character && <Stack spacing={1} sx={{mt:1,maxWidth:480}}>
+            <TextField select label="Occasion" value={holidays.some(item => `Happy ${item.name}!` === characterDraft.greeting) ? characterDraft.greeting : "custom"} onChange={e => setCharacterDraft({...characterDraft,greeting:e.target.value === "custom" ? "" : e.target.value})}>
+              {holidays.map(item => <MenuItem key={item.id} value={`Happy ${item.name}!`}>{item.name}</MenuItem>)}<MenuItem value="custom">Custom greeting</MenuItem>
+            </TextField>
+            <TextField label="Greeting banner" value={characterDraft.greeting} inputProps={{maxLength:120}} onChange={e => setCharacterDraft({...characterDraft,greeting:e.target.value})} />
+            {characterLibrary.find(item => item.id === characterDraft.character)?.fixedGreeting && <Alert severity="info">This original animation contains a fixed New Year 2027 greeting. Your selected greeting appears in a separate banner.</Alert>}
+          </Stack>}
+          <div className="pm-actions"><Button variant="contained" disabled={busy || characterQuery.isLoading || (characterDraft.character !== null && !characterDraft.greeting.trim())} onClick={async () => {
+            setBusy(true); setCharacterNotice("");
+            try {await api.put(`${endpoint}/character`, characterDraft); await characterQuery.refetch({throwOnError:true}); setCharacterNotice("Display character saved.");}
+            catch (error) {setCharacterNotice(errorMessage(error));} finally {setBusy(false);}
+          }}>Save display character</Button></div>
+          {characterNotice && <div role="status">{characterNotice}</div>}
+        </section>
         <section aria-label="Display sound">
           <h3>Display sound</h3>
           <p className="pm-small pm-muted">Upload an MP3 or WAV audio file. It repeats while the TV display is running.</p>
@@ -589,7 +645,11 @@ export function CorridorTv({management = false}: {management?: boolean}) {
               }} /></Button>{p.projectPhotos?.[photoIndex] && <Button onClick={() => { const photos = [...(p.projectPhotos || [])]; photos[photoIndex] = null; edit(pages.map((item,j) => j === i ? {...item,projectPhotos:photos} : item)); }}>Remove photo {photoIndex+1}</Button>}</span>)}</div>
               <div className="tv-inauguration-preview"><InaugurationCard page={p} /></div>
             </>}
-            {p.holiday && <><TextField type="date" label="Holiday date (optional)" InputLabelProps={{shrink:true}} value={p.eventDate || ""} helperText="Set the date for this occasion if needed; cards stay in the display until removed." onChange={e => edit(pages.map((item,j) => j === i ? {...item,eventDate:e.target.value || undefined} : item))} /><div className="tv-inauguration-preview"><HolidayCard page={p} /></div></>}
+            {p.holiday && <><TextField type="date" label="Holiday date (optional)" InputLabelProps={{shrink:true}} value={p.eventDate || ""} helperText="Set the date for this occasion if needed; cards stay in the display until removed." onChange={e => edit(pages.map((item,j) => j === i ? {...item,eventDate:e.target.value || undefined} : item))} />
+              {p.holiday === "new-year" && <div><strong>New Year template</strong><div className="tv-template-choices">
+                {[{id:0,label:"Classic New Year template",image:""},{id:1,label:"Steelworks New Year 2027 template",image:"/branding/new-year-steelworks.png"}].map(choice => <button type="button" key={choice.id} aria-label={choice.label} aria-pressed={(p.template || 0) === choice.id} onClick={() => edit(pages.map((item,j) => j === i ? {...item,template:choice.id} : item))}>{choice.image ? <img src={choice.image} alt="" /> : <span>Classic New Year</span>}</button>)}
+              </div>{p.template === 1 && <small>The year 2027 is part of the artwork. Edit the message below.</small>}</div>}
+              <div className="tv-inauguration-preview"><HolidayCard page={p} /></div></>}
             {!p.safety && !p.inauguration && !p.holiday && <div className="pm-actions">
               {(["portrait", "slideImage"] as const).map(field => <span key={field}>
                 {p[field] && <img src={p[field]} width={64} alt={field === "portrait" ? "Selected portrait" : "Complete slide preview"} />}
@@ -616,7 +676,7 @@ export function CorridorTv({management = false}: {management?: boolean}) {
               <PortraitControls page={p} onChange={patch => edit(pages.map((item,j) => j === i ? {...item,...patch} : item))} />
               <div className="tv-inauguration-preview" aria-label="Card preview"><CelebrationCard page={p} /></div>
             </>}
-            {!p.safety && <TextField label={p.inauguration ? "Invitation message" : p.birthday ? "Birthday message" : p.retirement ? "Retirement slogan" : "Information"} multiline minRows={2} value={p.text} inputProps={{maxLength:1200}}
+            {!p.safety && <TextField label={p.inauguration ? "Invitation message" : p.birthday ? "Birthday message" : p.retirement ? "Retirement slogan" : p.holiday ? "Greeting message" : "Information"} multiline minRows={2} value={p.text} inputProps={{maxLength:1200}}
               onChange={e => edit(pages.map((item,j) => j === i ? {...item,text:e.target.value} : item))} />}
             <div className="pm-actions">
               <span>{p.inSlideshow === false ? "Not ready for display" : "Ready for Display"}</span>
@@ -711,11 +771,11 @@ export function CorridorTv({management = false}: {management?: boolean}) {
           {soundBlocked && <Button sx={{color:"white"}} onClick={playSound}>Enable sound</Button>}
           <Button sx={{color:"white"}} onClick={stop}>Exit display</Button>
         </div>
-        <FittedSlide key={JSON.stringify([slideKey, index])} isProject={!!project} duration={duration}>
+        <div className="tv-slide-body"><FittedSlide key={JSON.stringify([slideKey, index])} isProject={!!project} duration={duration}>
         {project && progress.data ? (project.activities.length ? <TvRedesign project={project} data={progress.data} onComplete={() => setIndex(i => i + 1)} /> : <ProjectDashboardLegacy project={project} data={progress.data} />) : active?.safety ? <SafetyCard lastLti={active.lastLti} serverTime={progress.data?.serverTime} serverReceivedAt={progress.data?.serverReceivedAt} /> : active?.inauguration ? <InaugurationCard page={active} /> : active?.holiday ? <HolidayCard page={active} /> : active?.slideImage ? <img className="tv-uploaded-slide" src={active.slideImage} alt={active.title} /> : (active?.birthday || active?.retirement) ? <CelebrationCard page={active} /> : <>
         <h1 style={{fontSize:"clamp(28px, 4vw, 80px)",marginBottom:"1vh"}}>{active?.title ?? "No display pages"}</h1>
         <div style={{whiteSpace:"pre-wrap",fontSize:active && active.text.length > 500 ? "clamp(16px, 2.6vmin, 40px)" : "clamp(20px, 3.6vmin, 60px)"}}>{active?.text}</div></>}
-        </FittedSlide>
+        </FittedSlide>{activeCharacter && characterQuery.data?.greeting && <aside className="tv-character-banner" aria-label="Festival greeting"><img src={activeCharacter.image} alt={activeCharacter.name}/><strong>{characterQuery.data.greeting}</strong></aside>}</div>
       </div>
     </Dialog>
   </div>;

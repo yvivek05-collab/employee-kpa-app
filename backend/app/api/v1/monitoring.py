@@ -1240,6 +1240,28 @@ def save_corridor_playlist(body: CorridorPlaylist, request: Request, a: Access =
     return ok(settings.corridor_pages, "Display pages saved")
 
 
+class DisplayCharacterIn(Input):
+    character: str | None = Field(default=None, pattern=r"^(engineer|robot|elephant|engineer-woman|lion)$")
+    greeting: str = Field(default="", max_length=120)
+
+
+@router.get("/admin/corridor-tv/character")
+def get_display_character(a: Access = Depends(display_access), db=Depends(get_db, scope="function")):
+    return ok(settings_of(db, a.user.organization_id).display_character or {"character": None, "greeting": ""})
+
+
+@router.put("/admin/corridor-tv/character")
+def save_display_character(body: DisplayCharacterIn, request: Request, a: Access = Depends(display_access), db=Depends(get_db, scope="function")):
+    need_admin(a)
+    if body.character and not body.greeting.strip():
+        raise HTTPException(422, "Select or enter a greeting for the display character")
+    settings = settings_of(db, a.user.organization_id)
+    old = settings.display_character
+    settings.display_character = {"character": body.character, "greeting": body.greeting.strip() if body.character else ""}
+    record(db, request, a.user, "monitoring.display_character_updated", a.user, old=old, new=settings.display_character)
+    return ok(settings.display_character, "Display character saved")
+
+
 def display_audio_path(organization_id):
     from app.services.evidence_files import base_dir
     return base_dir() / str(organization_id) / "display-audio.mp3"
