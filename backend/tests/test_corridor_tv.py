@@ -74,6 +74,15 @@ def test_corridor_cards_can_move_in_and_out_without_losing_content(admin):
     assert admin.get(path).json()["data"] == [legacy, card]
 
 
+def test_portrait_adjustment_is_saved_and_validated(admin):
+    path = "/api/v1/monitoring/admin/corridor-tv"
+    card = {"title":"Retirement", "text":"Best wishes", "retirement":True,
+            "portrait":"data:image/jpeg;base64,YQ==", "portraitX":70, "portraitY":45, "portraitZoom":1.5}
+    assert admin.put(path, json={"previous":[], "pages":[card]}).status_code == 200
+    assert admin.get(path).json()["data"] == [card]
+    assert admin.put(path, json={"previous":[card], "pages":[{**card, "portraitZoom":10}]}).status_code == 422
+
+
 def test_inauguration_card_retains_editable_content(admin):
     path = "/api/v1/monitoring/admin/corridor-tv"
     card = {"title": "TS-2 Project", "text": "Please join us", "inauguration": True,

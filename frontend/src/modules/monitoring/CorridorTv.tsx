@@ -14,7 +14,7 @@ import { TvRedesign } from "./TvRedesign";
 import { SafetyCard } from "./SafetyCard";
 import { useAuth } from "../../context/AuthContext";
 
-type DisplayPage = { title: string; text: string; inSlideshow?: boolean; safety?: boolean; lastLti?: string; birthday?: boolean; template?: number; retirement?: boolean; slideImage?: string; portrait?: string; inauguration?: boolean; eventDate?: string; eventTime?: string; inauguratedBy?: string; eventDepartment?: string; projectPhotos?: (string | null)[] };
+type DisplayPage = { title: string; text: string; inSlideshow?: boolean; safety?: boolean; lastLti?: string; birthday?: boolean; template?: number; retirement?: boolean; slideImage?: string; portrait?: string; portraitX?: number; portraitY?: number; portraitZoom?: number; inauguration?: boolean; eventDate?: string; eventTime?: string; inauguratedBy?: string; eventDepartment?: string; projectPhotos?: (string | null)[] };
 
 function InaugurationCard({page}: {page: DisplayPage}) {
   const date = page.eventDate && /^\d{4}-\d{2}-\d{2}$/.test(page.eventDate) ? new Date(`${page.eventDate}T00:00:00`).toLocaleDateString("en-IN", {day:"numeric",month:"long",year:"numeric"}) : page.eventDate;
@@ -34,14 +34,17 @@ async function readPortrait(file: File) {
   const bitmap = await createImageBitmap(file);
   try {
     const canvas = document.createElement("canvas");
-    canvas.width = 320;
-    canvas.height = 336;
+    const scale = Math.min(1, 720 / Math.max(bitmap.width, bitmap.height));
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
     const context = canvas.getContext("2d");
     if (!context) throw new Error("Image processing unavailable");
-    const scale = Math.max(canvas.width / bitmap.width, canvas.height / bitmap.height);
-    const w = bitmap.width * scale, h = bitmap.height * scale;
-    context.drawImage(bitmap, (canvas.width-w)/2, (canvas.height-h)/2, w, h);
-    return canvas.toDataURL("image/jpeg", 0.82);
+    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    for (const quality of [0.82, 0.7, 0.58, 0.45, 0.3]) {
+      const image = canvas.toDataURL("image/jpeg", quality);
+      if (image.length <= 180000) return image;
+    }
+    throw new Error("Image is too detailed to fit. Choose a smaller image.");
   } finally { bitmap.close(); }
 }
 
@@ -74,12 +77,26 @@ function CelebrationCard({page}: {page: DisplayPage}) {
     return () => observer.disconnect();
   }, [page.title, page.text]);
   return <article className={page.retirement ? `tv-birthday tv-retirement ${page.template === 1 ? "tv-retirement-1" : ""}` : `tv-birthday ${page.template ? `tv-birthday-${page.template}` : ""}`} aria-label={page.retirement ? "Happy retirement" : "Happy birthday"}>
-    {page.portrait && <img className="tv-birthday-photo" src={page.portrait} alt="Honoree portrait" />}
+    {page.portrait && <div className="tv-birthday-photo"><img src={page.portrait} alt="Honoree portrait" style={{objectPosition:`${page.portraitX ?? 50}% ${page.portraitY ?? 50}%`, transform:`scale(${page.portraitZoom ?? 1})`, transformOrigin:`${page.portraitX ?? 50}% ${page.portraitY ?? 50}%`}} /></div>}
+    {page.retirement && page.template === 1 && <>
+      <div className="tv-retirement-happy">Happy</div>
+      <div className="tv-retirement-heading">Superannuation</div>
+      <div className="tv-retirement-thanks">Thank You for Your<br />Valuable Service</div>
+      <div className="tv-retirement-wishes">With Gratitude &amp; Best Wishes<br />from the entire Projects Family.</div>
+    </>}
     <div ref={area} className="tv-birthday-message">
       {page.title !== (page.retirement ? "Happy retirement!" : "Happy birthday!") && <strong>{page.title}</strong>}
       <div>{page.text}</div>
     </div>
   </article>;
+}
+function PortraitControls({page, onChange}: {page: DisplayPage; onChange: (patch: Partial<DisplayPage>) => void}) {
+  return <div className="tv-portrait-controls" aria-label="Adjust photo">
+    <strong>Adjust photo in frame</strong>
+    {([['portraitX','Horizontal position',0,100,1,50],['portraitY','Vertical position',0,100,1,50],['portraitZoom','Zoom',1,2.5,0.05,1]] as const).map(([key,label,min,max,step,fallback]) =>
+      <label key={key}>{label}<input type="range" min={min} max={max} step={step} value={page[key] ?? fallback} onChange={e => onChange({[key]:Number(e.target.value)})} /></label>)}
+    <Button size="small" onClick={() => onChange({portraitX:50,portraitY:50,portraitZoom:1})}>Reset photo position</Button>
+  </div>;
 }
 const announcementTemplates = [
   { name: "Birthday", title: "Happy birthday!", text: "Wishing you a wonderful birthday and a happy year ahead." },
@@ -467,7 +484,7 @@ export function CorridorTv({management = false}: {management?: boolean}) {
                     setBusy(true);
                     try {
                       const image = await (field === "portrait" ? readPortrait(file) : readFullSlide(file));
-                      edit(pages.map((item,j) => j === i ? {...item,[field]:image} : item));
+                      edit(pages.map((item,j) => j === i ? {...item,[field]:image,...(field === "portrait" ? {portraitX:50,portraitY:50,portraitZoom:1} : {})} : item));
                     } catch (err) { setMessage(err instanceof Error ? err.message : "Could not read the image."); }
                     finally { setBusy(false); }
                   }} />
@@ -477,6 +494,10 @@ export function CorridorTv({management = false}: {management?: boolean}) {
                 </Button>}
               </span>)}
             </div>}
+            {p.portrait && (p.retirement || p.birthday) && <>
+              <PortraitControls page={p} onChange={patch => edit(pages.map((item,j) => j === i ? {...item,...patch} : item))} />
+              <div className="tv-inauguration-preview" aria-label="Card preview"><CelebrationCard page={p} /></div>
+            </>}
             {!p.safety && <TextField label={p.inauguration ? "Invitation message" : p.birthday ? "Birthday message" : p.retirement ? "Retirement slogan" : "Information"} multiline minRows={2} value={p.text} inputProps={{maxLength:1200}}
               onChange={e => edit(pages.map((item,j) => j === i ? {...item,text:e.target.value} : item))} />}
             <div className="pm-actions">
@@ -510,13 +531,14 @@ export function CorridorTv({management = false}: {management?: boolean}) {
           setBusy(true);
           try {
             const portrait = await readPortrait(file);
-            setGreeting(current => current && {...current,page:{...current.page,portrait,slideImage:undefined}});
+            setGreeting(current => current && {...current,page:{...current.page,portrait,portraitX:50,portraitY:50,portraitZoom:1,slideImage:undefined}});
           } catch { setMessage("Could not read the portrait. Choose a JPEG, PNG or WebP image."); }
           finally { setBusy(false); }
         }} /></Button>
         {greeting.page.portrait && <Button disabled={busy} onClick={() => setGreeting(current =>
           current ? {...current, page:{...current.page, portrait:undefined}} : current)}>Remove photo</Button>}
         </div>
+        {greeting.page.portrait && <PortraitControls page={greeting.page} onChange={patch => setGreeting(current => current && {...current,page:{...current.page,...patch}})} />}
         {greeting.page.birthday && <div>
           <strong>Birthday template</strong>
           <div className="tv-template-choices">{[1,2,3].map(template => <button type="button" key={template}
@@ -530,7 +552,7 @@ export function CorridorTv({management = false}: {management?: boolean}) {
             aria-label={template ? "Superannuation template" : "Retirement template"}
             aria-pressed={(greeting.page.template || 0) === template}
             onClick={() => setGreeting({...greeting,page:{...greeting.page,template,slideImage:undefined}})}>
-            <img src={template ? "/branding/retirement-1.png" : "/branding/corridor-retirement.png"} alt={template ? "Superannuation template" : "Retirement template"} />
+            <img src={template ? "/branding/retirement-1-clean.png" : "/branding/corridor-retirement.png"} alt={template ? "Superannuation template" : "Retirement template"} />
           </button>)}</div>
         </div>}
         <TextField label="Person's name" value={greeting.page.title === "Happy birthday!" || greeting.page.title === "Happy retirement!" ? "" : greeting.page.title}
