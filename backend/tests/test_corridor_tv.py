@@ -36,7 +36,8 @@ def test_display_sound_upload_and_remove(admin, monkeypatch, tmp_path):
 
 def test_holiday_cards_survive_playlist_save(admin):
     path = "/api/v1/monitoring/admin/corridor-tv"
-    pages = [{"title":"New Year", "text":"Happy New Year", "holiday":"new-year", "inSlideshow":True}]
+    pages = [{"title":"New Year", "text":"Happy New Year", "holiday":"new-year", "inSlideshow":True},
+             {"title":"Diwali", "text":"Happy Diwali", "holiday":"diwali", "eventDate":"2026-11-08", "inSlideshow":True}]
     assert admin.put(path, json={"previous":[], "pages":pages}).status_code == 200
     assert admin.get(path).json()["data"] == pages
     assert admin.put(path, json={"previous":pages, "pages":[{**pages[0], "holiday":"unknown"}]}).status_code == 422

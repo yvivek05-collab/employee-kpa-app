@@ -21,13 +21,22 @@ const holidays = [
   {id:"republic-day", name:"Republic Day", date:"26 January", text:"Celebrating the spirit of our Constitution and the unity of our nation."},
   {id:"independence-day", name:"Independence Day", date:"15 August", text:"Celebrating the freedom, unity and spirit of India."},
   {id:"gandhi-jayanti", name:"Gandhi Jayanti", date:"2 October", text:"Remembering Mahatma Gandhi and his message of truth and non-violence."},
+  {id:"diwali", name:"Diwali", date:"", text:"Wishing everyone a joyful and bright Diwali."},
+  {id:"holi", name:"Holi", date:"", text:"Wishing everyone a happy and colourful Holi."},
+  {id:"eid", name:"Eid", date:"", text:"Wishing everyone peace, joy and happiness on Eid."},
+  {id:"durga-puja", name:"Durga Puja", date:"", text:"Warm wishes to everyone on Durga Puja."},
+  {id:"christmas", name:"Christmas", date:"25 December", text:"Wishing everyone a joyful Christmas filled with peace and happiness."},
+  {id:"guru-nanak-jayanti", name:"Guru Nanak Jayanti", date:"", text:"Warm wishes to everyone on Guru Nanak Jayanti."},
+  {id:"makar-sankranti", name:"Makar Sankranti", date:"", text:"Wishing everyone a joyful Makar Sankranti."},
+  {id:"raksha-bandhan", name:"Raksha Bandhan", date:"", text:"Warm wishes to everyone on Raksha Bandhan."},
 ];
 
 function HolidayCard({page}: {page: DisplayPage}) {
   const holiday = holidays.find(item => item.id === page.holiday);
+  const date = page.eventDate && /^\d{4}-\d{2}-\d{2}$/.test(page.eventDate) ? new Date(`${page.eventDate}T00:00:00`).toLocaleDateString("en-IN", {day:"numeric",month:"long",year:"numeric"}) : holiday?.date;
   return <article className="tv-holiday" aria-label={`${page.title} holiday card`}>
     <div className="tv-holiday-inner"><span className="tv-holiday-brand">ROURKELA STEEL PLANT</span>
-      <span className="tv-holiday-date">{holiday?.date}</span><h1>{page.title}</h1><div className="tv-holiday-divider" />
+      {date && <span className="tv-holiday-date">{date}</span>}<h1>{page.title}</h1><div className="tv-holiday-divider" />
       <p>{page.text}</p><span className="tv-holiday-footer">WARM WISHES FROM THE PROJECTS FAMILY</span>
     </div>
   </article>;
@@ -544,7 +553,8 @@ export function CorridorTv({management = false}: {management?: boolean}) {
               Add {t.name.toLowerCase()} card
             </Button>)}
           <Button onClick={() => edit([...pages,{title:"Announcement",text:"Announcement",inSlideshow:true}])}>Add announcement</Button>
-          <Button onClick={() => {setChosenHolidays([]); setHolidayDialog(true);}}>Add holiday cards</Button>
+          <Button onClick={() => {setChosenHolidays(pages.some(page => page.holiday === "new-year") ? [] : ["new-year"]); setHolidayDialog(true);}}>Add New Year card</Button>
+          <Button onClick={() => {setChosenHolidays([]); setHolidayDialog(true);}}>Add festival and holiday cards</Button>
           <Button onClick={() => edit([...pages,{title:"Project name",text:"You are invited to attend the inauguration ceremony.",inauguration:true,eventDepartment:"INTEGRATED PROJECTS DEPARTMENT",eventDate:"",eventTime:"",inauguratedBy:"",inSlideshow:true}])}>Add inauguration card</Button>
           <Button onClick={() => edit([...pages,{title:"Safety · Lost Time Injury Free",text:"Safety is everyone’s responsibility",safety:true,inSlideshow:true}])}>Add safety card</Button>
         </div>
@@ -579,7 +589,7 @@ export function CorridorTv({management = false}: {management?: boolean}) {
               }} /></Button>{p.projectPhotos?.[photoIndex] && <Button onClick={() => { const photos = [...(p.projectPhotos || [])]; photos[photoIndex] = null; edit(pages.map((item,j) => j === i ? {...item,projectPhotos:photos} : item)); }}>Remove photo {photoIndex+1}</Button>}</span>)}</div>
               <div className="tv-inauguration-preview"><InaugurationCard page={p} /></div>
             </>}
-            {p.holiday && <div className="tv-inauguration-preview"><HolidayCard page={p} /></div>}
+            {p.holiday && <><TextField type="date" label="Holiday date (optional)" InputLabelProps={{shrink:true}} value={p.eventDate || ""} helperText="Set the date for this occasion if needed; cards stay in the display until removed." onChange={e => edit(pages.map((item,j) => j === i ? {...item,eventDate:e.target.value || undefined} : item))} /><div className="tv-inauguration-preview"><HolidayCard page={p} /></div></>}
             {!p.safety && !p.inauguration && !p.holiday && <div className="pm-actions">
               {(["portrait", "slideImage"] as const).map(field => <span key={field}>
                 {p[field] && <img src={p[field]} width={64} alt={field === "portrait" ? "Selected portrait" : "Complete slide preview"} />}
@@ -629,10 +639,10 @@ export function CorridorTv({management = false}: {management?: boolean}) {
     <Dialog open={holidayDialog} onClose={() => setHolidayDialog(false)} fullWidth maxWidth="sm" aria-labelledby="holiday-card-dialog-title">
       <Stack spacing={2} sx={{p:3}}>
         <h2 id="holiday-card-dialog-title">Select holiday cards</h2>
-        <p>Selected cards are added to Ready for Display after you save them. They remain available until you remove them.</p>
+        <p>Selected cards are added to Ready for Display after you save them. Set festival dates on the cards if needed. Cards remain available until you remove them.</p>
         {holidays.map(holiday => {
           const added = pages.some(page => page.holiday === holiday.id);
-          return <label key={holiday.id}><input type="checkbox" disabled={added} checked={added || chosenHolidays.includes(holiday.id)} onChange={e => setChosenHolidays(current => e.target.checked ? [...current,holiday.id] : current.filter(id => id !== holiday.id))} /> {holiday.name} · {holiday.date}{added ? " (already added)" : ""}</label>;
+          return <label key={holiday.id}><input type="checkbox" disabled={added} checked={added || chosenHolidays.includes(holiday.id)} onChange={e => setChosenHolidays(current => e.target.checked ? [...current,holiday.id] : current.filter(id => id !== holiday.id))} /> {holiday.name}{holiday.date ? ` · ${holiday.date}` : ""}{added ? " (already added)" : ""}</label>;
         })}
         <div className="pm-actions"><Button onClick={() => setHolidayDialog(false)}>Cancel</Button>
           <Button variant="contained" disabled={!chosenHolidays.length} onClick={() => {

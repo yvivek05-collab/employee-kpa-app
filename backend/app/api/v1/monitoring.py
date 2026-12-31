@@ -1154,7 +1154,7 @@ def display_access(user=Depends(current_user), db=Depends(get_db, scope="functio
 
 
 class CorridorPage(Input):
-    holiday: str | None = Field(default=None, pattern=r"^(new-year|republic-day|independence-day|gandhi-jayanti)$")
+    holiday: str | None = Field(default=None, pattern=r"^(new-year|republic-day|independence-day|gandhi-jayanti|diwali|holi|eid|durga-puja|christmas|guru-nanak-jayanti|makar-sankranti|raksha-bandhan)$")
     inauguration: bool | None = None
     eventDate: str | None = Field(default=None, max_length=80)
     eventTime: str | None = Field(default=None, max_length=80)
