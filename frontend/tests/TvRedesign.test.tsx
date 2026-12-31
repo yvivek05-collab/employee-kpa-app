@@ -21,9 +21,12 @@ describe("display unit activity controls", () => {
     const view = render(<TvRedesign project={project} data={data} onComplete={() => {}}/>);
     expect(screen.getByText(/COUNTDOWN TO SCHEDULED COMMISSIONING/)).toBeTruthy();
     expect(screen.getByText(/Reason: Equipment delivery delayed/)).toBeTruthy();
-    expect(screen.getByLabelText("Countdown to expected finish").textContent).toContain("02d 00h 00m 00s");
+    expect(screen.getByText("COMMISSIONING STATUS")).toBeTruthy();
+    expect(screen.getByText("● DELAYED")).toBeTruthy();
+    expect(screen.getByText("EXPECTED FINISH")).toBeTruthy();
+    expect(screen.getByLabelText("Countdown to expected finish").textContent).toContain("02D00H00M00S");
     act(() => vi.advanceTimersByTime(1000));
-    expect(screen.getByLabelText("Countdown to expected finish").textContent).toContain("01d 23h 59m 59s");
+    expect(screen.getByLabelText("Countdown to expected finish").textContent).toContain("01D23H59M59S");
     vi.setSystemTime(new Date("2027-01-02T18:30:01Z"));
     act(() => vi.advanceTimersByTime(1000));
     expect(screen.getByLabelText("Countdown to expected finish").textContent).toContain("Expected finish date passed");
