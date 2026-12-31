@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 const state = vi.hoisted(() => ({ pages: [] as Array<Record<string, unknown>>, user: {super_admin:true, tv_only:false, email:"admin"} }));
@@ -101,13 +101,17 @@ it("previews and saves an adjusted retirement portrait", async () => {
   state.pages = [{title:"Retirement", text:"Best wishes", retirement:true, template:1, portrait:"data:image/jpeg;base64,YQ==", inSlideshow:true}];
   const client = new QueryClient({defaultOptions:{queries:{retry:false}}});
   render(<QueryClientProvider client={client}><CorridorTv management /></QueryClientProvider>);
+  fireEvent.change(await screen.findByLabelText("Person's name"), {target:{value:"Ravi Kumar"}});
+  fireEvent.change(screen.getByLabelText("Designation"), {target:{value:"General Manager"}});
   const horizontal = await screen.findByLabelText("Horizontal position");
   fireEvent.change(horizontal, {target:{value:"70"}});
   fireEvent.change(screen.getByLabelText("Zoom"), {target:{value:"1.5"}});
   expect((screen.getByAltText("Honoree portrait") as HTMLImageElement).style.objectPosition).toBe("70% 50%");
   expect(screen.getByText("Superannuation")).toBeTruthy();
+  expect(within(screen.getByLabelText("Card preview")).getByText("Ravi Kumar")).toBeTruthy();
+  expect(within(screen.getByLabelText("Card preview")).getByText("General Manager")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", {name:"Save cards and sequence"}));
-  await waitFor(() => expect(state.pages[0]).toMatchObject({portraitX:70, portraitZoom:1.5}));
+  await waitFor(() => expect(state.pages[0]).toMatchObject({title:"Ravi Kumar", designation:"General Manager", portraitX:70, portraitZoom:1.5}));
   vi.unstubAllGlobals();
 });
 

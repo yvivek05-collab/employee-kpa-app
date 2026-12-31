@@ -14,7 +14,7 @@ import { TvRedesign } from "./TvRedesign";
 import { SafetyCard } from "./SafetyCard";
 import { useAuth } from "../../context/AuthContext";
 
-type DisplayPage = { title: string; text: string; inSlideshow?: boolean; safety?: boolean; lastLti?: string; birthday?: boolean; template?: number; retirement?: boolean; slideImage?: string; portrait?: string; portraitX?: number; portraitY?: number; portraitZoom?: number; inauguration?: boolean; eventDate?: string; eventTime?: string; inauguratedBy?: string; eventDepartment?: string; projectPhotos?: (string | null)[] };
+type DisplayPage = { title: string; text: string; inSlideshow?: boolean; safety?: boolean; lastLti?: string; birthday?: boolean; template?: number; retirement?: boolean; designation?: string; slideImage?: string; portrait?: string; portraitX?: number; portraitY?: number; portraitZoom?: number; inauguration?: boolean; eventDate?: string; eventTime?: string; inauguratedBy?: string; eventDepartment?: string; projectPhotos?: (string | null)[] };
 
 function InaugurationCard({page}: {page: DisplayPage}) {
   const date = page.eventDate && /^\d{4}-\d{2}-\d{2}$/.test(page.eventDate) ? new Date(`${page.eventDate}T00:00:00`).toLocaleDateString("en-IN", {day:"numeric",month:"long",year:"numeric"}) : page.eventDate;
@@ -75,7 +75,7 @@ function CelebrationCard({page}: {page: DisplayPage}) {
     observer.observe(box);
     fit();
     return () => observer.disconnect();
-  }, [page.title, page.text]);
+  }, [page.title, page.text, page.designation]);
   return <article className={page.retirement ? `tv-birthday tv-retirement ${page.template === 1 ? "tv-retirement-1" : ""}` : `tv-birthday ${page.template ? `tv-birthday-${page.template}` : ""}`} aria-label={page.retirement ? "Happy retirement" : "Happy birthday"}>
     {page.portrait && <div className="tv-birthday-photo"><img src={page.portrait} alt="Honoree portrait" style={{objectPosition:`${page.portraitX ?? 50}% ${page.portraitY ?? 50}%`, transform:`scale(${page.portraitZoom ?? 1})`, transformOrigin:`${page.portraitX ?? 50}% ${page.portraitY ?? 50}%`}} /></div>}
     {page.retirement && page.template === 1 && <>
@@ -86,6 +86,7 @@ function CelebrationCard({page}: {page: DisplayPage}) {
     </>}
     <div ref={area} className="tv-birthday-message">
       {page.title !== (page.retirement ? "Happy retirement!" : "Happy birthday!") && <strong>{page.title}</strong>}
+      {page.retirement && page.designation && <span>{page.designation}</span>}
       <div>{page.text}</div>
     </div>
   </article>;
@@ -457,8 +458,9 @@ export function CorridorTv({management = false}: {management?: boolean}) {
                 onChange={e => edit(pages.map((item,j) => j === i ? {...item,title:e.target.value} : item))} />
               <TextField type="date" label="Last LTI date" value={p.lastLti || ""} onChange={e => edit(pages.map((item,j) => j === i ? {...item,lastLti:e.target.value || undefined} : item))} InputLabelProps={{shrink:true}} helperText="Enter the verified last LTI date. Safe hours are elapsed days × 24." />
               <div aria-label="Safety card preview" className="tv-safety-editor-preview"><SafetyCard lastLti={p.lastLti} serverTime={progress.data?.serverTime} serverReceivedAt={progress.data?.serverReceivedAt} /></div>
-            </div> : <TextField label={`Page ${i+1} title`} value={p.title} inputProps={{maxLength:100}}
+            </div> : <TextField label={p.retirement ? "Person's name" : `Page ${i+1} title`} value={p.title} inputProps={{maxLength:100}}
               onChange={e => edit(pages.map((item,j) => j === i ? {...item,title:e.target.value} : item))} />}
+            {p.retirement && <TextField label="Designation" value={p.designation || ""} inputProps={{maxLength:160}} onChange={e => edit(pages.map((item,j) => j === i ? {...item,designation:e.target.value || undefined} : item))} />}
             {p.inauguration && <>
               <TextField label="Department" value={p.eventDepartment || ""} inputProps={{maxLength:150}} onChange={e => edit(pages.map((item,j) => j === i ? {...item,eventDepartment:e.target.value} : item))} />
               <div className="tv-inauguration-datetime">
@@ -557,6 +559,8 @@ export function CorridorTv({management = false}: {management?: boolean}) {
         </div>}
         <TextField label="Person's name" value={greeting.page.title === "Happy birthday!" || greeting.page.title === "Happy retirement!" ? "" : greeting.page.title}
           onChange={e => setGreeting({...greeting,page:{...greeting.page,title:e.target.value}})} />
+        {greeting.page.retirement && <TextField label="Designation" value={greeting.page.designation || ""} inputProps={{maxLength:160}}
+          onChange={e => setGreeting({...greeting,page:{...greeting.page,designation:e.target.value || undefined}})} />}
         <TextField label="Message" multiline minRows={3} inputProps={{maxLength:1200}} value={greeting.page.text}
           onChange={e => setGreeting({...greeting,page:{...greeting.page,text:e.target.value,slideImage:undefined}})} />
         <div aria-label="Slide preview">{greeting.page.slideImage

@@ -141,7 +141,7 @@
 .tv-retirement-1 .tv-birthday-message { left:39%; top:45%; width:43%; height:31%; background:transparent; color:#08214a; }
 .tv-retirement-happy,.tv-retirement-heading,.tv-retirement-thanks,.tv-retirement-wishes { position:absolute; text-align:center; font-weight:700; line-height:1.05; }
 .tv-retirement-happy { left:48%; top:5%; width:24%; color:white; font:700 4cqw/1.1 Arial,sans-serif; }
-.tv-retirement-heading { left:35%; top:14%; width:48%; color:#ffd477; font:italic 700 6cqw/1 Georgia,serif; text-shadow:0 .13cqw .15cqw #532507; }
+.tv-retirement-heading { left:35%; top:14%; width:48%; color:#ffd477; font:italic 700 4.8cqw/1 Georgia,serif; white-space:nowrap; overflow-wrap:normal; text-shadow:0 .13cqw .15cqw #532507; }
 .tv-retirement-thanks { left:43%; top:31%; width:35%; color:#09244e; font:italic 700 3.5cqw/1.05 Arial,sans-serif; }
 .tv-retirement-wishes { left:38%; top:81.5%; width:39%; color:white; font:italic 700 2.2cqw/1.12 Arial,sans-serif; }
 
