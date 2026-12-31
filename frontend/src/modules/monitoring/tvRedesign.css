@@ -27,6 +27,10 @@
 
 /* Keep long activity names visible beside their progress bars. */
 .tvr-activities>div{grid-template-columns:minmax(0,1.7fr) minmax(2.5em,1fr) auto auto}
+.tvr-activities-head,.tvr-activities>div{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,1.2fr) minmax(0,1fr) minmax(0,1fr);align-items:center;gap:.4vw}
+.tvr-activities-head{padding:.35vh .5vw;background:#eaf2f9;border-bottom:1px solid #bdd3e9;font-size:.56em;font-weight:700;line-height:1.15;text-align:center}
+.tvr-activities-head span:first-child{text-align:left}
+.tvr-activities>div>b{text-align:center;white-space:nowrap}
 .tvr-activities .tvr-activity-label{min-width:0;overflow:visible;white-space:normal;align-items:flex-start}
 .tvr-activities .tvr-activity-name{display:block;min-width:0;overflow:visible;white-space:normal;overflow-wrap:anywhere;line-height:1.2}
 
