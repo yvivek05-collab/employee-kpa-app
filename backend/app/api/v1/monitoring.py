@@ -1188,7 +1188,7 @@ class CorridorPage(Input):
     retirement: bool | None = None
     designation: str | None = Field(default=None, max_length=160)
     slideImage: str | None = Field(default=None, max_length=2800000, pattern=r"^data:image/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$")
-    portrait: str | None = Field(default=None, max_length=180000, pattern=r"^data:image/jpeg;base64,[A-Za-z0-9+/]+=*$")
+    portrait: str | None = Field(default=None, max_length=180000, pattern=r"^data:image/(jpeg|png);base64,[A-Za-z0-9+/]+=*$")
     portraitX: float | None = Field(default=None, ge=0, le=100)
     portraitY: float | None = Field(default=None, ge=0, le=100)
     portraitZoom: float | None = Field(default=None, ge=1, le=2.5)

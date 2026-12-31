@@ -30,7 +30,7 @@ function InaugurationCard({page}: {page: DisplayPage}) {
   </article>;
 }
 
-async function readPortrait(file: File) {
+async function readPortrait(file: File, keepTransparency = false) {
   const bitmap = await createImageBitmap(file);
   try {
     const canvas = document.createElement("canvas");
@@ -40,6 +40,16 @@ async function readPortrait(file: File) {
     const context = canvas.getContext("2d");
     if (!context) throw new Error("Image processing unavailable");
     context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    if (keepTransparency && file.type === "image/png") {
+      for (let attempt = 0; attempt < 7; attempt++) {
+        const image = canvas.toDataURL("image/png");
+        if (image.length <= 180000) return image;
+        canvas.width = Math.max(1, Math.round(canvas.width * 0.78));
+        canvas.height = Math.max(1, Math.round(canvas.height * 0.78));
+        context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      }
+      throw new Error("Image is too detailed to fit. Choose a smaller image.");
+    }
     for (const quality of [0.82, 0.7, 0.58, 0.45, 0.3]) {
       const image = canvas.toDataURL("image/jpeg", quality);
       if (image.length <= 180000) return image;
@@ -63,6 +73,7 @@ async function readFullSlide(file: File): Promise<string> {
 
 function CelebrationCard({page}: {page: DisplayPage}) {
   const area = useRef<HTMLDivElement>(null);
+  const personName = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const box = area.current;
     if (!box) return;
@@ -75,7 +86,19 @@ function CelebrationCard({page}: {page: DisplayPage}) {
     observer.observe(box);
     fit();
     return () => observer.disconnect();
-  }, [page.title, page.text, page.designation]);
+  }, [page.title, page.text, page.designation, page.template]);
+  useLayoutEffect(() => {
+    const box = personName.current;
+    if (!box) return;
+    const fit = () => {
+      let size = Math.max(8, box.clientWidth / 10);
+      box.style.fontSize = `${size}px`;
+      while (size > 1 && box.scrollWidth > box.clientWidth) box.style.fontSize = `${--size}px`;
+    };
+    const observer = new ResizeObserver(fit);
+    observer.observe(box); fit();
+    return () => observer.disconnect();
+  }, [page.title, page.template]);
   return <article className={page.retirement ? `tv-birthday tv-retirement ${page.template ? `tv-retirement-${page.template}` : ""}` : `tv-birthday ${page.template ? `tv-birthday-${page.template}` : ""}`} aria-label={page.retirement ? "Happy retirement" : "Happy birthday"}>
     {page.portrait && <div className="tv-birthday-photo"><img src={page.portrait} alt="Honoree portrait" style={{objectPosition:`${page.portraitX ?? 50}% ${page.portraitY ?? 50}%`, transform:`scale(${page.portraitZoom ?? 1})`, transformOrigin:`${page.portraitX ?? 50}% ${page.portraitY ?? 50}%`}} /></div>}
     {page.retirement && page.template === 1 && <>
@@ -90,13 +113,15 @@ function CelebrationCard({page}: {page: DisplayPage}) {
       <div className="tv-retirement-congratulations">Heartfelt Congratulations</div>
       <div className="tv-retirement-onyour">on your</div>
       <div className="tv-retirement-superannuation">Superannuation</div>
+      {page.title !== "Happy retirement!" && <div ref={personName} className="tv-retirement-person-name">{page.title}</div>}
+      {page.designation && <div className="tv-retirement-person-designation">{page.designation}</div>}
       <div className="tv-retirement-farewell">Thank You</div>
-      <div className="tv-retirement-farewell-message">For your dedication, service and valuable contributions.</div>
-      <div className="tv-retirement-next-chapter">Wishing you a joyful and fulfilling new chapter.</div>
+      <div className="tv-retirement-farewell-message">for your exemplary service, ownership,<br />team spirit and valuable contributions<br />to the Projects Department.</div>
+      <div className="tv-retirement-next-chapter">Wishing you a joyful and fulfilling<br />second innings, more enriching and<br />rewarding than the first.</div>
     </>}
     <div ref={area} className="tv-birthday-message">
-      {page.title !== (page.retirement ? "Happy retirement!" : "Happy birthday!") && <strong>{page.title}</strong>}
-      {page.retirement && page.designation && <span>{page.designation}</span>}
+      {!(page.retirement && page.template === 2) && page.title !== (page.retirement ? "Happy retirement!" : "Happy birthday!") && <strong>{page.title}</strong>}
+      {page.retirement && page.template !== 2 && page.designation && <span>{page.designation}</span>}
       <div>{page.text}</div>
     </div>
   </article>;
@@ -123,6 +148,10 @@ const announcementTemplates = [
   { name: "Retirement", title: "Happy retirement!", text: "Thank you for your service. We wish you a happy and fulfilling retirement." },
   { name: "Safety", title: "Safety reminder", text: "Follow the safety procedures for your work area and report unsafe conditions." },
 ];
+const projectsRetirementMessage = "A sincere appreciation for your valuable contribution to the successful execution of numerous projects at Rourkela Steel Plant.\n\nYou are one of those rare professionals who preferred to work behind the scenes, yet your dedication, technical insight and unwavering commitment have been instrumental in the successful execution of numerous projects.";
+const retirementDefaultMessage = "Thank you for your service. We wish you a happy and fulfilling retirement.";
+const chooseRetirementTemplate = (page: DisplayPage, template: number): DisplayPage => ({...page, template, slideImage:undefined,
+  text:template === 2 && page.text === retirementDefaultMessage ? projectsRetirementMessage : page.text});
 type Slide = { key: string; label: string; project?: ProgressData["projects"][number]; page?: DisplayPage };
 const endpoint = "/monitoring/admin/corridor-tv";
 
@@ -504,7 +533,7 @@ export function CorridorTv({management = false}: {management?: boolean}) {
                     if (!file) return;
                     setBusy(true);
                     try {
-                      const image = await (field === "portrait" ? readPortrait(file) : readFullSlide(file));
+                      const image = await (field === "portrait" ? readPortrait(file, true) : readFullSlide(file));
                       edit(pages.map((item,j) => j === i ? {...item,[field]:image,...(field === "portrait" ? {portraitX:50,portraitY:50,portraitZoom:1} : {})} : item));
                     } catch (err) { setMessage(err instanceof Error ? err.message : "Could not read the image."); }
                     finally { setBusy(false); }
@@ -515,7 +544,7 @@ export function CorridorTv({management = false}: {management?: boolean}) {
                 </Button>}
               </span>)}
             </div>}
-            {p.retirement && <RetirementTemplateChoices template={p.template} onChange={template => edit(pages.map((item,j) => j === i ? {...item,template,slideImage:undefined} : item))} />}
+            {p.retirement && <RetirementTemplateChoices template={p.template} onChange={template => edit(pages.map((item,j) => j === i ? chooseRetirementTemplate(item,template) : item))} />}
             {p.portrait && (p.retirement || p.birthday) && <>
               <PortraitControls page={p} onChange={patch => edit(pages.map((item,j) => j === i ? {...item,...patch} : item))} />
               <div className="tv-inauguration-preview" aria-label="Card preview"><CelebrationCard page={p} /></div>
@@ -552,7 +581,7 @@ export function CorridorTv({management = false}: {management?: boolean}) {
           if (!file) return;
           setBusy(true);
           try {
-            const portrait = await readPortrait(file);
+            const portrait = await readPortrait(file, true);
             setGreeting(current => current && {...current,page:{...current.page,portrait,portraitX:50,portraitY:50,portraitZoom:1,slideImage:undefined}});
           } catch { setMessage("Could not read the portrait. Choose a JPEG, PNG or WebP image."); }
           finally { setBusy(false); }
@@ -568,7 +597,7 @@ export function CorridorTv({management = false}: {management?: boolean}) {
             onClick={() => setGreeting({...greeting,page:{...greeting.page,template,slideImage:undefined}})}>
             <img src={`/branding/birthday-${template}.png`} alt={`Birthday template ${template}`} /></button>)}</div>
         </div>}
-        {greeting.page.retirement && <RetirementTemplateChoices template={greeting.page.template} onChange={template => setGreeting({...greeting,page:{...greeting.page,template,slideImage:undefined}})} />}
+        {greeting.page.retirement && <RetirementTemplateChoices template={greeting.page.template} onChange={template => setGreeting({...greeting,page:chooseRetirementTemplate(greeting.page,template)})} />}
         <TextField label="Person's name" value={greeting.page.title === "Happy birthday!" || greeting.page.title === "Happy retirement!" ? "" : greeting.page.title}
           onChange={e => setGreeting({...greeting,page:{...greeting.page,title:e.target.value}})} />
         {greeting.page.retirement && <TextField label="Designation" value={greeting.page.designation || ""} inputProps={{maxLength:160}}

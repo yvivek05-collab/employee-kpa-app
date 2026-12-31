@@ -125,8 +125,20 @@ it("offers the projects retirement template for an existing card", async () => {
   expect(preview.getByText("Heartfelt Congratulations")).toBeTruthy();
   expect(preview.getByText("Santosh")).toBeTruthy();
   expect(preview.getByText("Engineer")).toBeTruthy();
+  expect(preview.getByText("Best wishes")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", {name:"Save cards and sequence"}));
   await waitFor(() => expect(state.pages[0]).toMatchObject({template:2, designation:"Engineer"}));
+  vi.unstubAllGlobals();
+});
+
+it("fills the reference appreciation message for a new projects retirement card", async () => {
+  vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
+  const client = new QueryClient({defaultOptions:{queries:{retry:false}}});
+  render(<QueryClientProvider client={client}><CorridorTv management /></QueryClientProvider>);
+  fireEvent.click(await screen.findByRole("button", {name:"Add retirement card"}));
+  fireEvent.click(screen.getByRole("button", {name:"Projects retirement template"}));
+  expect((screen.getByLabelText("Message") as HTMLTextAreaElement).value).toContain("A sincere appreciation for your valuable contribution");
+  expect((screen.getByLabelText("Message") as HTMLTextAreaElement).value).toContain("work behind the scenes");
   vi.unstubAllGlobals();
 });
 
