@@ -12,6 +12,18 @@ vi.mock("recharts", () => ({
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 
 describe("display unit activity controls", () => {
+  it("places the greeting in the space below the project target details", () => {
+    const activity = { id:"a", group:"Civil", name:"RCC", scope:10, uom:"Nos", opening:0,
+      monthPlan:1, monthActual:0, fyPlan:1, fyActual:0, cumulativePlan:1, cumulativeActual:0, daily:[], monthly:[] };
+    const project = { id:"p", name:"Project", scheduledFinish:null, expectedFinish:null, planned:0, actual:0,
+      manpowerDaily:{}, manpowerToday:null, activities:[activity] } as ProgressData["projects"][number];
+    const data = { fy:"2026-27", reportMonth:"Dec-26", months:[], projects:[project], portfolio:[], groups:[] } as ProgressData;
+    render(<TvRedesign project={project} data={data} onComplete={() => {}} greeting={<div aria-label="Festival greeting">Happy Diwali!</div>}/>);
+    const target = screen.getByText(/TO HIT MONTH TARGET/).closest("article")!;
+    expect(within(target).getByText("Happy Diwali!")).toBeTruthy();
+    expect(within(target).getByText(/Month actual/)).toBeTruthy();
+  });
+
   it("counts down to the expected finish for delayed projects and reports when it passes", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-12-31T18:30:00Z"));

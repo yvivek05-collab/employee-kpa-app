@@ -11,6 +11,7 @@ import { fmtDate, pct, num } from "./pm";
 
 import "./corridorCountdown.css";
 import { TvRedesign } from "./TvRedesign";
+import { GreetingCutout } from "./GreetingCutout";
 import { SafetyCard } from "./SafetyCard";
 import { useAuth } from "../../context/AuthContext";
 import { Layers, Monitor, ListOrdered, Volume2, Users, Search } from "lucide-react";
@@ -188,11 +189,11 @@ type Slide = { key: string; label: string; project?: ProgressData["projects"][nu
 const endpoint = "/monitoring/admin/corridor-tv";
 type DisplayCharacter = {character: "engineer" | "robot" | "elephant" | "engineer-woman" | "lion" | null; greeting: string};
 const characterLibrary = [
-  {id:"engineer", name:"Sutradhar engineer", image:"/branding/display-characters/engineer.gif", fixedGreeting:false},
-  {id:"robot", name:"Sutradhar robot", image:"/branding/display-characters/robot.gif", fixedGreeting:true},
-  {id:"elephant", name:"Sutradhar elephant", image:"/branding/display-characters/elephant.gif", fixedGreeting:true},
-  {id:"engineer-woman", name:"Sutradhar woman engineer", image:"/branding/display-characters/engineer-woman.gif", fixedGreeting:true},
-  {id:"lion", name:"Sutradhar lion cub", image:"/branding/display-characters/lion.gif", fixedGreeting:true},
+  {id:"engineer", name:"Sutradhar engineer", image:"/branding/display-characters/engineer-cutout.png"},
+  {id:"robot", name:"Sutradhar robot", image:"/branding/display-characters/robot-cutout.png"},
+  {id:"elephant", name:"Sutradhar elephant", image:"/branding/display-characters/elephant-cutout.png"},
+  {id:"engineer-woman", name:"Sutradhar woman engineer", image:"/branding/display-characters/engineer-woman-cutout.png"},
+  {id:"lion", name:"Sutradhar lion cub", image:"/branding/display-characters/lion-cutout.png"},
 ] as const;
 
 function progressPeriod(data: ProgressData | undefined) {
@@ -566,7 +567,7 @@ export function CorridorTv({management = false}: {management?: boolean}) {
         <nav className="dm-nav" aria-label="Display management sections"><a href="#dm-library">Display cards</a><a href="#dm-sequence">Slideshow sequence</a><a href="#dm-editors">Saved cards</a><a href="#dm-characters">Characters</a><a href="#dm-sound">Sound</a></nav>
         <section id="dm-characters" className="dm-panel dm-characters tv-character-management" aria-label="Display character library">
           <h3><Users size={19}/> Display character library</h3>
-          <p className="pm-small pm-muted">Choose a character and greeting to show beside every TV slide. Choose None to remove it.</p>
+          <p className="pm-small pm-muted">Choose a character and greeting for each TV slide. Choose None to remove it.</p>
           {characterQuery.isError && <Alert severity="warning">Could not load the display character settings.</Alert>}
           <div className="tv-character-choices">
             <button type="button" aria-pressed={characterDraft.character === null} onClick={() => setCharacterDraft({...characterDraft,character:null})}>None</button>
@@ -577,7 +578,6 @@ export function CorridorTv({management = false}: {management?: boolean}) {
               {holidays.map(item => <MenuItem key={item.id} value={`Happy ${item.name}!`}>{item.name}</MenuItem>)}<MenuItem value="custom">Custom greeting</MenuItem>
             </TextField>
             <TextField label="Greeting banner" value={characterDraft.greeting} inputProps={{maxLength:120}} onChange={e => setCharacterDraft({...characterDraft,greeting:e.target.value})} />
-            {characterLibrary.find(item => item.id === characterDraft.character)?.fixedGreeting && <Alert severity="info">This original animation contains a fixed New Year 2027 greeting. Your selected greeting appears in a separate banner.</Alert>}
           </Stack>}
           <div className="pm-actions"><Button variant="contained" disabled={busy || characterQuery.isLoading || (characterDraft.character !== null && !characterDraft.greeting.trim())} onClick={async () => {
             setBusy(true); setCharacterNotice("");
@@ -788,10 +788,10 @@ export function CorridorTv({management = false}: {management?: boolean}) {
           <Button sx={{color:"white"}} onClick={stop}>Exit display</Button>
         </div>
         <div className="tv-slide-body"><FittedSlide key={JSON.stringify([slideKey, index])} isProject={!!project} duration={duration}>
-        {project && progress.data ? (project.activities.length ? <TvRedesign project={project} data={progress.data} onComplete={() => setIndex(i => i + 1)} /> : <ProjectDashboardLegacy project={project} data={progress.data} />) : active?.safety ? <SafetyCard lastLti={active.lastLti} serverTime={progress.data?.serverTime} serverReceivedAt={progress.data?.serverReceivedAt} /> : active?.inauguration ? <InaugurationCard page={active} /> : active?.holiday ? <HolidayCard page={active} /> : active?.slideImage ? <img className="tv-uploaded-slide" src={active.slideImage} alt={active.title} /> : (active?.birthday || active?.retirement) ? <CelebrationCard page={active} /> : <>
+        {project && progress.data ? (project.activities.length ? <TvRedesign project={project} data={progress.data} onComplete={() => setIndex(i => i + 1)} greeting={activeCharacter && characterQuery.data?.greeting ? <GreetingCutout character={activeCharacter} greeting={characterQuery.data.greeting}/> : undefined} /> : <ProjectDashboardLegacy project={project} data={progress.data} />) : active?.safety ? <SafetyCard lastLti={active.lastLti} serverTime={progress.data?.serverTime} serverReceivedAt={progress.data?.serverReceivedAt} /> : active?.inauguration ? <InaugurationCard page={active} /> : active?.holiday ? <HolidayCard page={active} /> : active?.slideImage ? <img className="tv-uploaded-slide" src={active.slideImage} alt={active.title} /> : (active?.birthday || active?.retirement) ? <CelebrationCard page={active} /> : <>
         <h1 style={{fontSize:"clamp(28px, 4vw, 80px)",marginBottom:"1vh"}}>{active?.title ?? "No display pages"}</h1>
         <div style={{whiteSpace:"pre-wrap",fontSize:active && active.text.length > 500 ? "clamp(16px, 2.6vmin, 40px)" : "clamp(20px, 3.6vmin, 60px)"}}>{active?.text}</div></>}
-        </FittedSlide>{activeCharacter && characterQuery.data?.greeting && <aside className="tv-character-banner" aria-label="Festival greeting"><img src={activeCharacter.image} alt={activeCharacter.name}/><strong>{characterQuery.data.greeting}</strong></aside>}</div>
+        </FittedSlide>{(!project || !project.activities.length) && activeCharacter && characterQuery.data?.greeting && <aside className="tv-character-banner" key={`greeting:${slideKey}:${index}`}><GreetingCutout character={activeCharacter} greeting={characterQuery.data.greeting}/></aside>}</div>
       </div>
     </Dialog>
   </div>;
