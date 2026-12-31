@@ -24,6 +24,19 @@ describe("display unit activity controls", () => {
     expect(within(target).getByText(/Month actual/)).toBeTruthy();
   });
 
+  it("requests a separate greeting area when the target card has too little room", () => {
+    const bounds = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({width:100,height:40,top:0,left:0,right:100,bottom:40,x:0,y:0,toJSON:() => ({})});
+    const activity = { id:"a", group:"Civil", name:"RCC", scope:10, uom:"Nos", opening:0,
+      monthPlan:1, monthActual:0, fyPlan:1, fyActual:0, cumulativePlan:1, cumulativeActual:0, daily:[], monthly:[] };
+    const project = { id:"p", name:"Project", scheduledFinish:null, expectedFinish:null, planned:0, actual:0,
+      manpowerDaily:{}, manpowerToday:null, activities:[activity] } as ProgressData["projects"][number];
+    const data = { fy:"2026-27", reportMonth:"Dec-26", months:[], projects:[project], portfolio:[], groups:[] } as ProgressData;
+    const unavailable = vi.fn();
+    render(<TvRedesign project={project} data={data} onComplete={() => {}} greeting={<div>Greeting</div>} onGreetingSpaceUnavailable={unavailable}/>);
+    expect(unavailable).toHaveBeenCalled();
+    bounds.mockRestore();
+  });
+
   it("counts down to the expected finish for delayed projects and reports when it passes", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-12-31T18:30:00Z"));

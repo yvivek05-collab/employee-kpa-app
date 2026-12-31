@@ -54,7 +54,7 @@ export function TvRedesign({project, data, onComplete, greeting, onGreetingSpace
     if (!slot || !onGreetingSpaceUnavailable) return;
     const check = () => {
       const bounds = slot.getBoundingClientRect();
-      if (bounds.width > 0 && bounds.height > 0 && (bounds.width < 80 || bounds.height < 80)) onGreetingSpaceUnavailable();
+      if (bounds.width > 0 && (bounds.width < 80 || bounds.height < 80)) onGreetingSpaceUnavailable();
     };
     check();
     if (typeof ResizeObserver === "undefined") return;

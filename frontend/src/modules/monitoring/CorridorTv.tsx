@@ -382,6 +382,7 @@ export function CorridorTv({management = false}: {management?: boolean}) {
   const [cardSearch, setCardSearch] = useState("");
   const [cardCategory, setCardCategory] = useState("All categories");
   const [previewIndex, setPreviewIndex] = useState<number | null>(null);
+  const [greetingFits, setGreetingFits] = useState(true);
   const [characterDraft, setCharacterDraft] = useState<DisplayCharacter>({character:null,greeting:""});
   const [characterNotice, setCharacterNotice] = useState("");
   const characterQuery = useQuery({queryKey:["display-unit", "character"], queryFn:() => get<DisplayCharacter>(`${endpoint}/character`), refetchInterval:playing ? 60000 : false, refetchIntervalInBackground:true});
@@ -496,6 +497,7 @@ export function CorridorTv({management = false}: {management?: boolean}) {
   const project = playlist[position]?.project;
   const active = playlist[position]?.page;
   const slideKey = playlist[position]?.key;
+  useEffect(() => { setGreetingFits(true); }, [slideKey, index]);
   const duration = project ? Math.max(1000, project.activities.length * (progress.data?.tvActivitySeconds ?? 5) * 1000) : 15000;
   useEffect(() => {
     if (!playing || !slideKey || project) return;
@@ -788,10 +790,10 @@ export function CorridorTv({management = false}: {management?: boolean}) {
           <Button sx={{color:"white"}} onClick={stop}>Exit display</Button>
         </div>
         <div className="tv-slide-body"><FittedSlide key={JSON.stringify([slideKey, index])} isProject={!!project} duration={duration}>
-        {project && progress.data ? (project.activities.length ? <TvRedesign project={project} data={progress.data} onComplete={() => setIndex(i => i + 1)} greeting={activeCharacter && characterQuery.data?.greeting ? <GreetingCutout character={activeCharacter} greeting={characterQuery.data.greeting}/> : undefined} /> : <ProjectDashboardLegacy project={project} data={progress.data} />) : active?.safety ? <SafetyCard lastLti={active.lastLti} serverTime={progress.data?.serverTime} serverReceivedAt={progress.data?.serverReceivedAt} /> : active?.inauguration ? <InaugurationCard page={active} /> : active?.holiday ? <HolidayCard page={active} /> : active?.slideImage ? <img className="tv-uploaded-slide" src={active.slideImage} alt={active.title} /> : (active?.birthday || active?.retirement) ? <CelebrationCard page={active} /> : <>
+        {project && progress.data ? (project.activities.length ? <TvRedesign project={project} data={progress.data} onComplete={() => setIndex(i => i + 1)} greeting={greetingFits && activeCharacter && characterQuery.data?.greeting ? <GreetingCutout character={activeCharacter} greeting={characterQuery.data.greeting}/> : undefined} onGreetingSpaceUnavailable={() => setGreetingFits(false)} /> : <ProjectDashboardLegacy project={project} data={progress.data} />) : active?.safety ? <SafetyCard lastLti={active.lastLti} serverTime={progress.data?.serverTime} serverReceivedAt={progress.data?.serverReceivedAt} /> : active?.inauguration ? <InaugurationCard page={active} /> : active?.holiday ? <HolidayCard page={active} /> : active?.slideImage ? <img className="tv-uploaded-slide" src={active.slideImage} alt={active.title} /> : (active?.birthday || active?.retirement) ? <CelebrationCard page={active} /> : <>
         <h1 style={{fontSize:"clamp(28px, 4vw, 80px)",marginBottom:"1vh"}}>{active?.title ?? "No display pages"}</h1>
         <div style={{whiteSpace:"pre-wrap",fontSize:active && active.text.length > 500 ? "clamp(16px, 2.6vmin, 40px)" : "clamp(20px, 3.6vmin, 60px)"}}>{active?.text}</div></>}
-        </FittedSlide>{(!project || !project.activities.length) && activeCharacter && characterQuery.data?.greeting && <aside className="tv-character-banner" key={`greeting:${slideKey}:${index}`}><GreetingCutout character={activeCharacter} greeting={characterQuery.data.greeting}/></aside>}</div>
+        </FittedSlide>{(!project || !project.activities.length || !greetingFits) && activeCharacter && characterQuery.data?.greeting && <aside className="tv-character-banner" key={`greeting:${slideKey}:${index}`}><GreetingCutout character={activeCharacter} greeting={characterQuery.data.greeting}/></aside>}</div>
       </div>
     </Dialog>
   </div>;

@@ -76,6 +76,7 @@
 .tvr-target>hr{width:100%}
 .tvr-greeting-slot{display:flex;align-items:flex-end;justify-content:center;flex:1 1 0;min-height:0;overflow:hidden}
 .tvr-greeting-slot .tv-greeting-cutout{width:auto;height:100%;max-width:100%;aspect-ratio:1}
+.tvr-target .tv-greeting-cutout span{display:flex}
 /* Formatted pasted paragraphs inherit the same size as other attention text. */
 .tvr-alerts .tvr-delay-reason p,.tvr-alerts .tvr-delay-reason div,.tvr-alerts .tvr-delay-reason li{font-size:1em;line-height:1.25}
 .tvr-alerts .tvr-delay-reason p,.tvr-alerts .tvr-delay-reason div{margin:.25em 0}
