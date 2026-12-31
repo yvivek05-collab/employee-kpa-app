@@ -18,7 +18,7 @@ def test_versioned_structure_cycles_publishing_and_exports(admin):
         base + "/" + key + "/nodes",
         {
             "code": "RSP",
-            "name": "Rourkela Steel Plant",
+            "name": "Raurkela Steel Plant",
             "type_id": level["id"],
             "effective_from": "2026-01-01",
             "reason": "Add root",
@@ -43,7 +43,7 @@ def test_versioned_structure_cycles_publishing_and_exports(admin):
             base + "/" + key + "/nodes/" + root["id"],
             json={
                 "code": "RSP",
-                "name": "Rourkela Steel Plant",
+                "name": "Raurkela Steel Plant",
                 "parent_id": child["id"],
                 "type_id": level["id"],
                 "effective_from": "2026-01-01",
@@ -112,7 +112,7 @@ def test_employee_edit_preserves_officers_and_published_structure_assigns_them(a
     version=post(admin,base,{'effective_from':'2026-01-01','reason':'Assign reporting officers separately'})
     key=version['id']
     def revision():return admin.get(base+'/'+key).json()['data']['structure']['version']
-    post(admin,base+'/'+key+'/nodes',{'code':'RSP','name':'Rourkela Steel Plant','type_id':level['id'],'effective_from':'2026-01-01','reason':'Organization root','version':revision()})
+    post(admin,base+'/'+key+'/nodes',{'code':'RSP','name':'Raurkela Steel Plant','type_id':level['id'],'effective_from':'2026-01-01','reason':'Organization root','version':revision()})
     for relationship in ['REPORTING_OFFICER','REVIEWING_OFFICER']:
         post(admin,base+'/'+key+'/reporting',{'employee_id':worker['id'],'manager_id':newer['id'],'relationship_type':relationship,'effective_from':'2026-01-01','reason':'Officer appointment','version':revision()})
     assert admin.get('/api/v1/employees/'+worker['id']).json()['data']['reporting_officer_id']==manager['id']

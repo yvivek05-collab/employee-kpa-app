@@ -3,7 +3,7 @@ from test_performance import post
 
 def test_fresh_install_can_build_masters_and_add_an_employee(admin):
     """A new deployment has no plant, department or designation: the screens must be able to create them."""
-    plant = post(admin, "/api/v1/organization-nodes", {"kind": "plant", "code": "RSP", "name": "Rourkela Steel Plant"})
+    plant = post(admin, "/api/v1/organization-nodes", {"kind": "plant", "code": "RSP", "name": "Raurkela Steel Plant"})
     url = f"/api/v1/organization-nodes/{plant['id']}/standard-departments"
     first = post(admin, url, {})
     assert first["created"] == first["provided"] > 100

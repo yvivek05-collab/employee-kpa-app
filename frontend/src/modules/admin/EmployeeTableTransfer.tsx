@@ -9,7 +9,7 @@ type Preview = { masters_to_create?: {kind: string; name: string}[]; total: numb
 const columns = [['employee_number','SAIL Personal Number'],['full_name','Employee Name'],['department_name','DEPARTMENT'],['designation_name','DESIGNATION'],['email','Email ID'],['mobile','MOBILE NO']];
 export function EmployeeTableTransfer({ search, descending, canUpload }: { search: string; descending: boolean; canUpload: boolean }) {
  const auth = useAuth();
- const [createMasters,setCreateMasters] = useState(auth.can("organization.edit", true)), [plantName,setPlantName] = useState("Rourkela Steel Plant");
+ const [createMasters,setCreateMasters] = useState(auth.can("organization.edit", true)), [plantName,setPlantName] = useState("Raurkela Steel Plant");
  const input = useRef<HTMLInputElement>(null), cache = useQueryClient();
  const [file,setFile] = useState<File | null>(null), [preview,setPreview] = useState<Preview | null>(null), [busy,setBusy] = useState(false), [error,setError] = useState(''), [notice,setNotice] = useState('');
  async function exportTable() {

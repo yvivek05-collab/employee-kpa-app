@@ -646,7 +646,7 @@ def r_physical_pmc(ctx: Ctx, pid: str | None) -> dict:
           "cols": [{"fmt": "text", "w": 46}, {"fmt": "pct", "w": 14}, {"fmt": "pct", "w": 14}, {"fmt": "pct", "w": 14}, {"fmt": "pct", "w": 14}],
           "rows": body, "note": "All values are in %. Achievement for the month = actual for the month ÷ target for the month."}
     avg, days, _ = manpower_month(ctx, p.id, ctx.month_start, ctx.month_end)
-    mp = [row(["1", "Project Department (Rourkela Steel Plant)", "Executives", avg["RSP - Executive"]]),
+    mp = [row(["1", "Project Department (Raurkela Steel Plant)", "Executives", avg["RSP - Executive"]]),
           row(["", "", "Non-Executives", avg["RSP - Non Executive"]]),
           row(["2", f"{p.agency or 'Executing Agency'} Employees", "Executives", avg["Agency - Executive"]]),
           row(["", "", "Non-Executives", avg["Agency - Non Executive"]]),

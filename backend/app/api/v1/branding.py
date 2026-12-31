@@ -29,7 +29,7 @@ from app.api.v1.auth import ok, trusted_origin
 router = APIRouter(tags=["Branding"])
 
 DEFAULTS = {
-    "organization_name": "Rourkela Steel Plant",
+    "organization_name": "Raurkela Steel Plant",
     "short_name": "SAIL RSP",
     "application_name": "Integrated Project Management & Performance",
 }

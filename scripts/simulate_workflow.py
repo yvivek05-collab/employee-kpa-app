@@ -109,7 +109,7 @@ def main():
     today = date.today()
 
     print("1. Organisation masters and financial year")
-    plant = call(admin, "POST", API + "/organization-nodes", json={"kind": "plant", "code": "RSP", "name": "Rourkela Steel Plant"})
+    plant = call(admin, "POST", API + "/organization-nodes", json={"kind": "plant", "code": "RSP", "name": "Raurkela Steel Plant"})
     call(admin, "POST", f"{API}/organization-nodes/{plant['id']}/standard-departments")
     departments = {d["name"]: d for d in everything(admin, API + "/organization-nodes", kind="department")}
     designations = {code: call(admin, "POST", API + "/organization-nodes", json={"kind": "designation", "code": code, "name": name})

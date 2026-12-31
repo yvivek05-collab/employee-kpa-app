@@ -1054,7 +1054,7 @@ def export(
         def footer(canvas, document):
             canvas.setFont("Helvetica", 8)
             canvas.drawString(
-                30, 15, f"SAIL Rourkela Steel Plant | {kind} | Page {document.page}"
+                30, 15, f"SAIL Raurkela Steel Plant | {kind} | Page {document.page}"
             )
 
         SimpleDocTemplate(
@@ -1067,7 +1067,7 @@ def export(
         ).build(
             [
                 Paragraph(
-                    "SAIL Rourkela Steel Plant — " + kind.replace("-", " ").title(),
+                    "SAIL Raurkela Steel Plant — " + kind.replace("-", " ").title(),
                     styles["Title"],
                 ),
                 Paragraph(

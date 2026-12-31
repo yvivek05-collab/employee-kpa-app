@@ -393,3 +393,6 @@
 .tv-holiday-footer { color:#14663e; }
 .tv-newyear-steelworks { position:relative; container-type:inline-size; width:100%; aspect-ratio:1672 / 941; background:#06264b url('/branding/new-year-steelworks.png') center / 100% 100% no-repeat; overflow:hidden; }
 .tv-newyear-message { position:absolute; left:43%; top:47%; width:46%; height:10%; display:flex; align-items:center; justify-content:center; text-align:center; white-space:pre-wrap; overflow-wrap:anywhere; overflow:hidden; font:italic bold 2.4cqw/1.1 Georgia,serif; color:#fff0c2; text-shadow:0 2px 5px #16120c; }
+.tv-newyear-projects{container-type:inline-size;width:100%;aspect-ratio:16 / 9;background:#061b38;display:flex;flex-direction:column;justify-content:center;align-items:center;overflow:hidden}
+.tv-newyear-projects img{display:block;width:100%;height:auto;max-height:75%;object-fit:contain}
+.tv-newyear-projects-message{display:flex;align-items:center;justify-content:center;width:90%;height:15%;padding:.5em;text-align:center;white-space:pre-wrap;overflow-wrap:anywhere;overflow:hidden;color:#fff0c2;font:700 2.4cqw/1.15 Georgia,serif}

@@ -1879,7 +1879,7 @@ def pdf_report(title, headers, data, filename):
         [
             Paragraph(title, styles["Heading1"]),
             Paragraph(
-                "SAIL · Rourkela Steel Plant · Projects Department", styles["Normal"]
+                "SAIL · Raurkela Steel Plant · Projects Department", styles["Normal"]
             ),
             Spacer(1, 12),
             table,

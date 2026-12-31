@@ -9,7 +9,7 @@ def test_six_details_infer_plant_preserve_hidden_fields_and_allow_number_login(
     plant = post(
         admin,
         "/api/v1/organization-nodes",
-        {"kind": "plant", "code": "RSP", "name": "Rourkela Steel Plant"},
+        {"kind": "plant", "code": "RSP", "name": "Raurkela Steel Plant"},
     )
     department = post(
         admin,
@@ -74,7 +74,7 @@ def test_six_column_import_resolves_department_designation_without_email(admin, 
     plant = post(
         admin,
         "/api/v1/organization-nodes",
-        {"kind": "plant", "code": "RSP", "name": "Rourkela Steel Plant"},
+        {"kind": "plant", "code": "RSP", "name": "Raurkela Steel Plant"},
     )
     department = post(
         admin,

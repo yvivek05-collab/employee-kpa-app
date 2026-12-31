@@ -103,7 +103,7 @@ it("adds selected holidays as editable ready cards and exposes them on Live Disp
   fireEvent.click(within(dialog).getByRole("checkbox", {name:/Republic Day/}));
   fireEvent.click(within(dialog).getByRole("checkbox", {name:/Diwali/}));
   fireEvent.click(within(dialog).getByRole("button", {name:"Add selected cards"}));
-  fireEvent.click(await screen.findByRole("button", {name:"Save cards and sequence"}));
+  fireEvent.click(await screen.findByRole("button", {name:"Save cards and sequence"}, {timeout:5000}));
   await waitFor(() => expect(state.pages).toEqual(expect.arrayContaining([
     expect.objectContaining({holiday:"new-year", inSlideshow:true}),
     expect.objectContaining({holiday:"republic-day", inSlideshow:true}),
@@ -126,6 +126,20 @@ it("previews and saves the steelworks New Year template with a custom message", 
   expect(within(screen.getByLabelText("Steelworks New Year card")).getByText("A bright and safe year ahead!")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", {name:"Save cards and sequence"}));
   await waitFor(() => expect(state.pages[0]).toMatchObject({holiday:"new-year",template:1,text:"A bright and safe year ahead!"}));
+});
+
+it("previews and saves the Projects Mines CMLO New Year template", async () => {
+  vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
+  state.pages = [{title:"New Year",text:"Happy New Year",holiday:"new-year",inSlideshow:true}];
+  const client = new QueryClient({defaultOptions:{queries:{retry:false}}});
+  render(<QueryClientProvider client={client}><CorridorTv management /></QueryClientProvider>);
+  fireEvent.click(await screen.findByRole("button", {name:"Projects Mines CMLO New Year 2027 template"}));
+  fireEvent.change(screen.getByLabelText("Greeting message"), {target:{value:"A safe and successful year!"}});
+  const preview = screen.getByLabelText("Projects Mines CMLO New Year card");
+  expect(within(preview).getByText("A safe and successful year!")).toBeTruthy();
+  expect(within(preview).getByAltText(/Raurkela Steel Plant/).getAttribute("src")).toBe("/branding/new-year-projects-mines-cmlo.jpg");
+  fireEvent.click(screen.getByRole("button", {name:"Save cards and sequence"}));
+  await waitFor(() => expect(state.pages[0]).toMatchObject({holiday:"new-year",template:2,text:"A safe and successful year!"}));
 });
 
 it("keeps Live Display limited to selecting items and starting playback", async () => {

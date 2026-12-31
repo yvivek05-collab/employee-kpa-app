@@ -31,7 +31,7 @@ def test_role_kpas_cover_the_whole_financial_year(admin):
 def test_hod_matched_by_department_name(admin, db, client):
     """Standard departments have generated codes; a structure node named after the department must work."""
     org = db.scalar(select(User).where(User.email == "admin@example.org")).organization_id
-    plant = post(admin, "/api/v1/organization-nodes", {"kind": "plant", "code": "RSP", "name": "Rourkela Steel Plant"})
+    plant = post(admin, "/api/v1/organization-nodes", {"kind": "plant", "code": "RSP", "name": "Raurkela Steel Plant"})
     post(admin, f"/api/v1/organization-nodes/{plant['id']}/standard-departments", {})
     projects = next(d for d in admin.get("/api/v1/organization-nodes", params={"kind": "department", "search": "PROJECTS", "page_size": 100}).json()["data"]["items"] if d["name"] == "PROJECTS")
     assert projects["code"].startswith("DEPT_")

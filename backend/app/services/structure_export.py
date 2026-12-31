@@ -202,7 +202,7 @@ def export(data, format, user):
         stream = io.BytesIO()
 
         def footer(canvas, doc):
-            canvas.drawString(30, 15, f"SAIL Rourkela Steel Plant | Page {doc.page}")
+            canvas.drawString(30, 15, f"SAIL Raurkela Steel Plant | Page {doc.page}")
 
         SimpleDocTemplate(
             stream,

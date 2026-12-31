@@ -31,7 +31,7 @@ export type Branding = {
 
 /** Shown until the server answers, and whenever nothing has been customised. */
 export const DEFAULT_BRANDING: Branding = {
-  organization_name: "Rourkela Steel Plant",
+  organization_name: "Raurkela Steel Plant",
   short_name: "SAIL RSP",
   application_name: "Integrated Project Management & Performance",
   logo_url: null,

@@ -50,12 +50,34 @@ function SteelworksNewYearCard({page}: {page: DisplayPage}) {
   return <article className="tv-newyear-steelworks" aria-label="Steelworks New Year card"><div ref={message} className="tv-newyear-message">{page.text}</div></article>;
 }
 
+function ProjectsMinesNewYearCard({page}: {page: DisplayPage}) {
+  const message = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const element = message.current;
+    if (!element) return;
+    const fit = () => {
+      let size = Math.max(8, element.clientWidth / 30);
+      element.style.fontSize = `${size}px`;
+      while (size > 6 && (element.scrollHeight > element.clientHeight || element.scrollWidth > element.clientWidth)) element.style.fontSize = `${--size}px`;
+    };
+    fit();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(fit); observer.observe(element);
+    return () => observer.disconnect();
+  }, [page.text]);
+  return <article className="tv-newyear-projects" aria-label="Projects Mines CMLO New Year card">
+    <img src="/branding/new-year-projects-mines-cmlo.jpg" alt="Happy New Year 2027 from Projects, Mines and CMLO, Raurkela Steel Plant"/>
+    <div ref={message} className="tv-newyear-projects-message">{page.text}</div>
+  </article>;
+}
+
 function HolidayCard({page}: {page: DisplayPage}) {
   if (page.holiday === "new-year" && page.template === 1) return <SteelworksNewYearCard page={page} />;
+  if (page.holiday === "new-year" && page.template === 2) return <ProjectsMinesNewYearCard page={page} />;
   const holiday = holidays.find(item => item.id === page.holiday);
   const date = page.eventDate && /^\d{4}-\d{2}-\d{2}$/.test(page.eventDate) ? new Date(`${page.eventDate}T00:00:00`).toLocaleDateString("en-IN", {day:"numeric",month:"long",year:"numeric"}) : holiday?.date;
   return <article className="tv-holiday" aria-label={`${page.title} holiday card`}>
-    <div className="tv-holiday-inner"><span className="tv-holiday-brand">ROURKELA STEEL PLANT</span>
+    <div className="tv-holiday-inner"><span className="tv-holiday-brand">RAURKELA STEEL PLANT</span>
       {date && <span className="tv-holiday-date">{date}</span>}<h1>{page.title}</h1><div className="tv-holiday-divider" />
       <p>{page.text}</p><span className="tv-holiday-footer">WARM WISHES FROM THE PROJECTS FAMILY</span>
     </div>
@@ -67,7 +89,7 @@ function InaugurationCard({page}: {page: DisplayPage}) {
   const time = page.eventTime && /^\d{2}:\d{2}$/.test(page.eventTime) ? new Date(`2000-01-01T${page.eventTime}:00`).toLocaleTimeString("en-IN", {hour:"numeric",minute:"2-digit",hour12:true}) : page.eventTime;
   return <article className="tv-inauguration" aria-label="Inauguration card preview">
     <main><div className="tv-inauguration-details">
-      <header><strong>ROURKELA STEEL PLANT</strong><span>{page.eventDepartment || "INTEGRATED PROJECTS DEPARTMENT"}</span></header>
+      <header><strong>RAURKELA STEEL PLANT</strong><span>{page.eventDepartment || "INTEGRATED PROJECTS DEPARTMENT"}</span></header>
       <div className="tv-inauguration-banner">Inauguration Ceremony</div>
       <h1>{page.title}</h1><p>{page.text}</p>
       <div className="tv-inauguration-date">{date || "EVENT DATE"} <em>•</em> {time || "EVENT TIME"}</div>
@@ -141,7 +163,7 @@ function CelebrationCard({page}: {page: DisplayPage}) {
       <div className="tv-retirement-wishes">With Gratitude &amp; Best Wishes<br />from the entire Projects Family.</div>
     </>}
     {page.retirement && page.template === 2 && <>
-      <div className="tv-retirement-plant"><img src="/branding/sail-logo.jpg" alt="SAIL" /><span>Rourkela Steel Plant<br />SAIL</span></div>
+      <div className="tv-retirement-plant"><img src="/branding/sail-logo.jpg" alt="SAIL" /><span>Raurkela Steel Plant<br />SAIL</span></div>
       <div className="tv-retirement-department">Projects Department</div>
       <div className="tv-retirement-congratulations">Heartfelt Congratulations</div>
       <div className="tv-retirement-onyour">on your</div>
@@ -181,7 +203,7 @@ const announcementTemplates = [
   { name: "Retirement", title: "Happy retirement!", text: "Thank you for your service. We wish you a happy and fulfilling retirement." },
   { name: "Safety", title: "Safety reminder", text: "Follow the safety procedures for your work area and report unsafe conditions." },
 ];
-const projectsRetirementMessage = "A sincere appreciation for your valuable contribution to the successful execution of numerous projects at Rourkela Steel Plant.\n\nYou are one of those rare professionals who preferred to work behind the scenes, yet your dedication, technical insight and unwavering commitment have been instrumental in the successful execution of numerous projects.";
+const projectsRetirementMessage = "A sincere appreciation for your valuable contribution to the successful execution of numerous projects at Raurkela Steel Plant.\n\nYou are one of those rare professionals who preferred to work behind the scenes, yet your dedication, technical insight and unwavering commitment have been instrumental in the successful execution of numerous projects.";
 const retirementDefaultMessage = "Thank you for your service. We wish you a happy and fulfilling retirement.";
 const chooseRetirementTemplate = (page: DisplayPage, template: number): DisplayPage => ({...page, template, slideImage:undefined,
   text:template === 2 && page.text === retirementDefaultMessage ? projectsRetirementMessage : page.text});
@@ -276,7 +298,7 @@ function ProjectDashboardLegacy({project, data}: {project: ProgressData["project
     ? chartPoints[today.getDate() - 1] : undefined;
   const variance = project.planned == null ? "—" : `${(project.actual - project.planned).toFixed(2)} pp`;
   return <section className="tv-dashboard">
-    <header className="tv-dashboard-header"><div className="tv-brand"><img src="/branding/sail-logo.jpg" alt="SAIL" /><strong>Steel Authority of India Limited<br/>Rourkela Steel Plant</strong></div><div className="tv-project-title"><strong>{project.name}</strong><span>PROJECT PROGRESS DASHBOARD</span></div><CommissioningCountdown name={project.name} date={project.expectedFinish || project.scheduledFinish}/></header>
+    <header className="tv-dashboard-header"><div className="tv-brand"><img src="/branding/sail-logo.jpg" alt="SAIL" /><strong>Steel Authority of India Limited<br/>Raurkela Steel Plant</strong></div><div className="tv-project-title"><strong>{project.name}</strong><span>PROJECT PROGRESS DASHBOARD</span></div><CommissioningCountdown name={project.name} date={project.expectedFinish || project.scheduledFinish}/></header>
     <div className="tv-summary-row"><div className="tv-finish-box">
       <div>Scheduled finish<strong>{fmtDate(project.scheduledFinish)}</strong></div>
       <div>Expected finish<strong className={project.expectedFinish && project.scheduledFinish
@@ -664,8 +686,8 @@ export function CorridorTv({management = false}: {management?: boolean}) {
             </>}
             {p.holiday && <><TextField type="date" label="Holiday date (optional)" InputLabelProps={{shrink:true}} value={p.eventDate || ""} helperText="Set the date for this occasion if needed; cards stay in the display until removed." onChange={e => edit(pages.map((item,j) => j === i ? {...item,eventDate:e.target.value || undefined} : item))} />
               {p.holiday === "new-year" && <div><strong>New Year template</strong><div className="tv-template-choices">
-                {[{id:0,label:"Classic New Year template",image:""},{id:1,label:"Steelworks New Year 2027 template",image:"/branding/new-year-steelworks.png"}].map(choice => <button type="button" key={choice.id} aria-label={choice.label} aria-pressed={(p.template || 0) === choice.id} onClick={() => edit(pages.map((item,j) => j === i ? {...item,template:choice.id} : item))}>{choice.image ? <img src={choice.image} alt="" /> : <span>Classic New Year</span>}</button>)}
-              </div>{p.template === 1 && <small>The year 2027 is part of the artwork. Edit the message below.</small>}</div>}
+                {[{id:0,label:"Classic New Year template",image:""},{id:1,label:"Steelworks New Year 2027 template",image:"/branding/new-year-steelworks.png"},{id:2,label:"Projects Mines CMLO New Year 2027 template",image:"/branding/new-year-projects-mines-cmlo.jpg"}].map(choice => <button type="button" key={choice.id} aria-label={choice.label} aria-pressed={(p.template || 0) === choice.id} onClick={() => edit(pages.map((item,j) => j === i ? {...item,template:choice.id} : item))}>{choice.image ? <img src={choice.image} alt="" /> : <span>Classic New Year</span>}</button>)}
+              </div>{(p.template === 1 || p.template === 2) && <small>The year 2027 is part of the artwork. Edit the message below.</small>}</div>}
               <div className="tv-inauguration-preview"><HolidayCard page={p} /></div></>}
             {!p.safety && !p.inauguration && !p.holiday && <div className="pm-actions">
               {(["portrait", "slideImage"] as const).map(field => <span key={field}>
