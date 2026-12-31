@@ -31,6 +31,8 @@
 .tvr-activities-head{padding:.35vh .5vw;background:#eaf2f9;border-bottom:1px solid #bdd3e9;font-size:.56em;font-weight:700;line-height:1.15;text-align:center}
 .tvr-activities-head span:first-child{text-align:left}
 .tvr-activities>div>b{text-align:center;white-space:nowrap}
+.tvr-summary .tvr-expected-countdown{margin-top:.25vh;font-size:.61em;line-height:1.2;color:#174a73}
+.tvr-summary .tvr-expected-countdown b{font-size:1em;color:#0b2e50;white-space:nowrap}
 .tvr-activities .tvr-activity-label{min-width:0;overflow:visible;white-space:normal;align-items:flex-start}
 .tvr-activities .tvr-activity-name{display:block;min-width:0;overflow:visible;white-space:normal;overflow-wrap:anywhere;line-height:1.2}
 

@@ -12,6 +12,24 @@ vi.mock("recharts", () => ({
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 
 describe("display unit activity controls", () => {
+  it("counts down to the expected finish for delayed projects and reports when it passes", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-31T18:30:00Z"));
+    const project = { id:"p", name:"Delayed project", scheduledFinish:"2026-12-01", expectedFinish:"2027-01-02", planned:0, actual:0,
+      manpowerDaily:{}, manpowerToday:null, activities:[] } as ProgressData["projects"][number];
+    const data = { fy:"2026-27", reportMonth:"Dec-26", months:[], projects:[project], portfolio:[], groups:[] } as ProgressData;
+    const view = render(<TvRedesign project={project} data={data} onComplete={() => {}}/>);
+    expect(screen.getByText(/COUNTDOWN TO SCHEDULED COMMISSIONING/)).toBeTruthy();
+    expect(screen.getByLabelText("Countdown to expected finish").textContent).toContain("02d 00h 00m 00s");
+    act(() => vi.advanceTimersByTime(1000));
+    expect(screen.getByLabelText("Countdown to expected finish").textContent).toContain("01d 23h 59m 59s");
+    vi.setSystemTime(new Date("2027-01-02T18:30:01Z"));
+    act(() => vi.advanceTimersByTime(1000));
+    expect(screen.getByLabelText("Countdown to expected finish").textContent).toContain("Expected finish date passed");
+    view.rerender(<TvRedesign project={{...project, expectedFinish:"2026-12-01"}} data={data} onComplete={() => {}}/>);
+    expect(screen.queryByLabelText("Countdown to expected finish")).toBeNull();
+  });
+
   it("shows cumulative plan and actual as percentages of scope in the activity table", () => {
     const activity = { id:"a", group:"Design Engineering", name:"Drawings", scope:1000, uom:"Nos", opening:0,
       monthPlan:100, monthActual:53, fyPlan:800, fyActual:760, cumulativePlan:800, cumulativeActual:760, daily:[], monthly:[] };
