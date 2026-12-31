@@ -32,6 +32,7 @@ from app.models import (
     PmDprManpower, PmPlantAmr, PmPlantAmrMonthly, PpmRecord,
 )
 from app.services import monitoring_rules as R
+from app.services.delay_reason import plain_delay_reason
 from app.services.monitoring_progress import active_plan_ids, plan_stats
 
 f = lambda v: float(v or 0)  # noqa: E731
@@ -256,7 +257,7 @@ def collect(ctx: Ctx) -> list[Proj]:
             anticipated=f(cm.anticipated_cost) if cm and cm.anticipated_cost is not None else None,
             sanction=(f"{cm.sanction_letter_no} {dmy(cm.sanction_date) if cm.sanction_date else ''}".strip() if cm else ""),
             scheme_no=pl.scheme_no if pl else "", remarks=(pl.remarks if pl else (cm.remarks if cm else "")) or "",
-            delay_reason=pm.delay_reason or "",
+            delay_reason=plain_delay_reason(pm.delay_reason),
             schedule=f"{p.schedule_count} {p.schedule_unit}(s)" if p.schedule_count else "",
             progress_manual=f(last_pp) if last_pp is not None else f(pm.progress),
             plant_month={"physical": f(last_pp) if last_pp is not None else None},

@@ -20,7 +20,7 @@ describe("display unit activity controls", () => {
     const data = { fy:"2026-27", reportMonth:"Dec-26", months:[], projects:[project], portfolio:[], groups:[] } as ProgressData;
     const view = render(<TvRedesign project={project} data={data} onComplete={() => {}}/>);
     expect(screen.getByText(/COUNTDOWN TO SCHEDULED COMMISSIONING/)).toBeTruthy();
-    expect(screen.getByText(/Reason: Equipment delivery delayed/)).toBeTruthy();
+    expect(screen.getByText("Equipment delivery delayed")).toBeTruthy();
     expect(screen.getByText("COMMISSIONING STATUS")).toBeTruthy();
     expect(screen.getByText("● DELAYED")).toBeTruthy();
     expect(screen.getByText("EXPECTED FINISH")).toBeTruthy();
@@ -32,7 +32,7 @@ describe("display unit activity controls", () => {
     expect(screen.getByLabelText("Countdown to expected finish").textContent).toContain("Expected finish date passed");
     view.rerender(<TvRedesign project={{...project, expectedFinish:"2026-12-01"}} data={data} onComplete={() => {}}/>);
     expect(screen.queryByLabelText("Countdown to expected finish")).toBeNull();
-    expect(screen.queryByText(/Reason: Equipment delivery delayed/)).toBeNull();
+    expect(screen.queryByText("Equipment delivery delayed")).toBeNull();
   });
 
   it("shows cumulative plan and actual as percentages of scope in the activity table", () => {

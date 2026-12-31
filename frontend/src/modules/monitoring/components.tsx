@@ -1,4 +1,5 @@
 import { CompletionCertificate } from "./CompletionCertificate";
+import { DelayReasonEditor, reasonText } from "./DelayReason";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Alert, Button, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, TextField } from "@mui/material";
 import { useNavigate } from "react-router-dom";
@@ -55,7 +56,7 @@ export function ProjectFormDialog({ project, open, onClose, onSaved }: { project
   const set = (k: keyof typeof blank) => (e: { target: { value: string } }) => setF((x) => ({ ...x, [k]: e.target.value, ...(k === "finish" && (!x.expected_finish || x.expected_finish === x.finish) ? { expected_finish: e.target.value } : {}) }));
   const parents = projects.filter((x) => !x.dropped && x.id !== project?.id);
   const save = async () => {
-    if (f.finish && f.expected_finish && f.expected_finish > f.finish && !f.delay_reason.trim()) {
+    if (f.finish && f.expected_finish && f.expected_finish > f.finish && !reasonText(f.delay_reason)) {
       setError("Enter a reason for delay when expected completion is after scheduled completion."); return;
     }
     setBusy(true); setError("");
@@ -120,7 +121,7 @@ export function ProjectFields({ f, set, lk, parents, admin, threshold, project }
         {parents.map((x) => <MenuItem key={x.id} value={x.id}>{x.code} · {x.name}</MenuItem>)}
       </TextField>
       {project && project.stage === ST.ONGOING && <TextField className="full" type="date" label="Expected completion" value={f.expected_finish} onChange={set("expected_finish")} InputLabelProps={{ shrink: true }} />}
-      {project && project.stage >= ST.ONGOING && <TextField className="full" required={!!f.finish && !!f.expected_finish && f.expected_finish > f.finish} label="Reason for delay (Board Note)" value={f.delay_reason} onChange={set("delay_reason")} inputProps={{ maxLength: 500 }} helperText={f.finish && f.expected_finish && f.expected_finish > f.finish ? "Required when expected completion is after scheduled completion." : undefined} />}
+      {project && project.stage >= ST.ONGOING && <DelayReasonEditor required={!!f.finish && !!f.expected_finish && f.expected_finish > f.finish} value={f.delay_reason} onChange={value => set("delay_reason")({target:{value}})} />}
       <TextField className="full" multiline minRows={3} label="Scope / description" value={f.description} onChange={set("description")} />
     </div>
   );
@@ -169,7 +170,7 @@ export function ProgressDialog({ project, open, onClose }: { project: PmProject;
   const [v, setV] = useState({ pct: "", on: todayIso(), expected_finish: "", delay_reason: "" }), [error, setError] = useState(""), [busy, setBusy] = useState(false);
   useEffect(() => { if (open) { setError(""); setV({ pct: String(project.progress), on: todayIso(), expected_finish: project.expectedFinish || project.finish || "", delay_reason:project.delayReason || "" }); } }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
   const save = async () => {
-    if (project.finish && v.expected_finish && v.expected_finish > project.finish && !v.delay_reason.trim()) { setError("Enter a reason for delay when expected completion is after scheduled completion."); return; }
+    if (project.finish && v.expected_finish && v.expected_finish > project.finish && !reasonText(v.delay_reason)) { setError("Enter a reason for delay when expected completion is after scheduled completion."); return; }
     setBusy(true); setError("");
     try { await mutate("post", `/projects/${project.id}/progress`, { pct: Number(v.pct), on: v.on, expected_finish: v.expected_finish || null, delay_reason:v.delay_reason }); onClose(); }
     catch (e) { setError((e as Error).message); } finally { setBusy(false); }
@@ -184,7 +185,7 @@ export function ProgressDialog({ project, open, onClose }: { project: PmProject;
           <TextField required type="number" label="Cumulative progress (%)" value={v.pct} onChange={(e) => setV({ ...v, pct: e.target.value })} inputProps={{ min: 0, max: 100, step: 0.1 }} />
           <TextField required type="date" label="As on date" value={v.on} onChange={(e) => setV({ ...v, on: e.target.value })} InputLabelProps={{ shrink: true }} inputProps={{ max: todayIso() }} />
           <TextField className="full" type="date" label="Expected completion (drives the delay status)" value={v.expected_finish} onChange={(e) => setV({ ...v, expected_finish: e.target.value })} InputLabelProps={{ shrink: true }} />
-          {project.finish && v.expected_finish && v.expected_finish > project.finish && <TextField className="full" required label="Reason for delay" value={v.delay_reason} onChange={e => setV({...v, delay_reason:e.target.value})} inputProps={{maxLength:500}} />}
+          {project.finish && v.expected_finish && v.expected_finish > project.finish && <DelayReasonEditor required value={v.delay_reason} onChange={value => setV({...v, delay_reason:value})} />}
         </div>
       </DialogContent>
       <DialogActions><Button onClick={onClose}>Cancel</Button><Button variant="contained" disabled={busy} onClick={save}>Save</Button></DialogActions>

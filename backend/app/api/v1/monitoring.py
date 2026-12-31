@@ -550,8 +550,8 @@ class ProjectIn(Input):
     route: str | None = None
     expected_finish: date | None = None
     parent_id: str | None = None
-    description: str = Field(default="", max_length=4000)
-    delay_reason: str = Field(default="", max_length=500)
+    description: str = ""
+    delay_reason: str = ""
     version: int | None = None
 
     @field_validator("finish")
@@ -680,7 +680,8 @@ def record_completion_date(db, a, p, pm, completed):
 
 
 def require_delay_reason(scheduled, expected, reason):
-    if scheduled and expected and expected > scheduled and not (reason or "").strip():
+    from app.services.delay_reason import plain_delay_reason
+    if scheduled and expected and expected > scheduled and not plain_delay_reason(reason):
         raise HTTPException(422, "Enter a reason for delay when expected completion is after scheduled completion")
 
 
@@ -798,7 +799,7 @@ class ProgressIn(Input):
     pct: float = Field(ge=0, le=100)
     on: date
     expected_finish: date | None = None
-    delay_reason: str | None = Field(default=None, max_length=500)
+    delay_reason: str | None = None
 
 
 @router.put("/projects/{pid}/approvals")

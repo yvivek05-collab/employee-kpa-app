@@ -4,6 +4,7 @@ import { BarChart3, Users, Coins, CalendarDays, Layers, Target, TriangleAlert, S
 import type { ProgressData } from "./ActivityProgressTable";
 import { fmtDate, num, pct } from "./pm";
 import "./tvRedesign.css";
+import { DelayReasonDisplay, reasonText } from "./DelayReason";
 
 type Project = ProgressData["projects"][number];
 const ratio = (actual: number | null, plan: number | null) => actual == null || plan == null || plan <= 0 ? null : 100 * actual / plan;
@@ -96,7 +97,7 @@ export function TvRedesign({project, data, onComplete}: {project: Project; data:
             <div aria-label={actual == null ? "Actual progress unavailable" : `Cumulative actual ${actual.toFixed(0)} percent`}><i className={completed ? "tvr-completed-bar" : ""} style={{width:`${Math.min(100,Math.max(0,actual ?? 0))}%`}}/></div>
             <b className="tvr-activity-plan">{plan == null ? "—" : `${plan.toFixed(0)}%`}</b>
             <b className={actual == null || plan == null ? "" : actual >= plan ? "tvr-green" : "tvr-red"}>{actual == null ? "—" : `${actual.toFixed(0)}%`}</b></div>;
-        })}</div></section><section className="tvr-alerts"><h3><TriangleAlert className="tvr-icon"/> NEEDS ATTENTION</h3>{delay != null && delay > 0 && <p>▲ Schedule slippage · Expected finish is {delay} days after scheduled finish{project.delayReason?.trim() && <> · Reason: {project.delayReason.trim()}</>}</p>}{alerts.map(a => <p key={a.id}>▲ {a.group} · {a.name}: {label(ratio(a.monthActual,a.monthPlan))} for {data.reportMonth}</p>)}{!alerts.length && !(delay != null && delay > 0) && <p>No current shortfalls reported.</p>}</section></aside></div>
+        })}</div></section><section className="tvr-alerts"><h3><TriangleAlert className="tvr-icon"/> NEEDS ATTENTION</h3>{delay != null && delay > 0 && <div><p>▲ Schedule slippage · Expected finish is {delay} days after scheduled finish</p>{project.delayReason && reasonText(project.delayReason) && <div className="tvr-delay-reason"><b>Reason: </b><DelayReasonDisplay value={project.delayReason}/></div>}</div>}{alerts.map(a => <p key={a.id}>▲ {a.group} · {a.name}: {label(ratio(a.monthActual,a.monthPlan))} for {data.reportMonth}</p>)}{!alerts.length && !(delay != null && delay > 0) && <p>No current shortfalls reported.</p>}</section></aside></div>
     <footer>Project data through {data.reportMonth ?? "—"} · Activities change every {activitySeconds} seconds</footer>
   </section>;
 }

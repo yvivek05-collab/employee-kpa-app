@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { DelayReasonDisplay } from "./DelayReason";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { Alert, Button, CircularProgress, MenuItem, TextField } from "@mui/material";
 import {
@@ -142,7 +143,7 @@ function ProjectRecord({ p }: { p: PmProject }) {
           <dt>Approval route</dt><dd>{p.routeName}</dd>
           <dt>FY status</dt><dd><FyBadge fy={p.fyClass} /></dd>
           <dt>Delay status</dt><dd><StatusBadge s={p.status} />{p.delayDays > 0 && <span className="pm-small"> +{p.delayDays} days</span>}</dd>
-          {p.delayReason && <><dt>Reason for delay</dt><dd>{p.delayReason}</dd></>}
+          {p.delayReason && <><dt>Reason for delay</dt><dd><DelayReasonDisplay value={p.delayReason}/></dd></>}
           <dt>Parent project</dt><dd>{p.parentCode ? <a onClick={() => nav(`${details}?id=${p.parentId}`)}>{p.parentCode}</a> : "—"}</dd>
           <dt>Registered</dt><dd>{fmtDate(p.registeredOn)}</dd>
           {p.completedOn && <><dt>Completed</dt><dd>{fmtDate(p.completedOn)}{p.commissionedOn ? ` · commissioned ${fmtDate(p.commissionedOn)}` : ""}</dd></>}

@@ -55,6 +55,23 @@ def test_delay_reason_required_only_when_expected_finish_is_later():
     with pytest.raises(HTTPException) as exc:
         require_delay_reason(scheduled, date(2026, 12, 2), "  ")
     assert exc.value.status_code == 422
+    with pytest.raises(HTTPException):
+        require_delay_reason(scheduled, date(2026, 12, 2), "[formatted-reason]<p><br></p>")
+    require_delay_reason(scheduled, date(2026, 12, 2), "[formatted-reason]<p><b>Delivery delayed</b></p>")
+
+
+def test_formatted_delay_reason_is_readable_in_reports():
+    from app.services.delay_reason import plain_delay_reason
+    assert plain_delay_reason("[formatted-reason]<p><b>Delayed</b><br>Delivery</p><script>bad()</script>") == "Delayed\nDelivery"
+    assert plain_delay_reason("Legacy plain text") == "Legacy plain text"
+
+
+def test_project_fields_allow_long_delay_and_scope():
+    from app.api.v1.monitoring import ProjectIn, ProgressIn
+    from datetime import date
+    project = ProjectIn(name="Long project", description="scope " * 1000, delay_reason="reason " * 1000)
+    assert len(project.description) > 4000 and len(project.delay_reason) > 500
+    assert len(ProgressIn(pct=0, on=date(2026, 1, 1), delay_reason="reason " * 1000).delay_reason) > 500
 
 
 def test_tv_account_is_captcha_exempt_and_read_only(client, db):

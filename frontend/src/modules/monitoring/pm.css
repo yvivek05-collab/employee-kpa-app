@@ -156,3 +156,11 @@
 .pm-table.pm-activity-progress tbody th { text-align: left; }
 .pm-table.pm-activity-progress .pm-group-row th { background: #d9e8d4; border-top: 2px solid #55734f; }
 .pm-table.pm-activity-progress .pm-activity-percent td { background: #f1f6fa; border-bottom: 2px solid #8297a9; }
+.pm-delay-editor{display:flex;flex-direction:column;gap:4px;min-width:0;color:#41516a;font-size:.85rem}
+.pm-delay-toolbar{display:flex;gap:4px;flex-wrap:wrap}
+.pm-delay-toolbar button{border:1px solid #b8c9d8;border-radius:4px;background:#f4f8fb;color:#183f6d;padding:4px 8px;cursor:pointer}
+.pm-delay-input{min-height:100px;max-height:340px;overflow:auto;border:1px solid #aebbc8;border-radius:4px;padding:9px;color:#20354b;white-space:pre-wrap;overflow-wrap:anywhere}
+.pm-delay-input:focus{outline:2px solid #205b9f;outline-offset:-1px}
+.pm-delay-reason-display{white-space:pre-wrap;overflow-wrap:anywhere}
+.pm-delay-reason-display p,.pm-delay-reason-display div{margin:.25em 0}
+.pm-delay-reason-display ul,.pm-delay-reason-display ol{margin:.25em 0;padding-left:1.4em}

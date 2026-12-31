@@ -71,3 +71,4 @@
 .tvr-summary{gap:.8vw}
 .tvr-summary article{overflow-wrap:anywhere;min-width:0}
 .tvr-summary b{font-size:1.6em;line-height:1.1}
+.tvr-delay-reason{font-size:.68em;margin:.6vh .7vw;white-space:pre-wrap;overflow-wrap:anywhere}
