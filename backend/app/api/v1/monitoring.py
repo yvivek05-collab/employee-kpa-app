@@ -679,6 +679,11 @@ def record_completion_date(db, a, p, pm, completed):
     sync_project(db, p, pm, completed)
 
 
+def require_delay_reason(scheduled, expected, reason):
+    if scheduled and expected and expected > scheduled and not (reason or "").strip():
+        raise HTTPException(422, "Enter a reason for delay when expected completion is after scheduled completion")
+
+
 @router.put("/projects/{pid}")
 def update_project(pid: str, body: ProjectEditIn, request: Request, a: Access = Depends(access), db=Depends(get_db, scope="function")):
     p, pm = get_pair(db, a, pid)
@@ -687,6 +692,9 @@ def update_project(pid: str, body: ProjectEditIn, request: Request, a: Access = 
         raise HTTPException(400, "A dropped project cannot be edited")
     if body.version is not None and body.version != p.version:
         raise HTTPException(409, "This record changed. Refresh before editing")
+    require_delay_reason(body.finish or p.planned_completion_date,
+                         body.expected_finish or pm.expected_finish or body.finish or p.planned_completion_date,
+                         body.delay_reason)
     if body.department_id or not p.department_id:
         if body.department_id:
             dept = department(db, a.user.organization_id, body.department_id)
@@ -790,6 +798,7 @@ class ProgressIn(Input):
     pct: float = Field(ge=0, le=100)
     on: date
     expected_finish: date | None = None
+    delay_reason: str | None = Field(default=None, max_length=500)
 
 
 @router.put("/projects/{pid}/approvals")
@@ -891,6 +900,10 @@ def update_progress(pid: str, body: ProgressIn, request: Request, a: Access = De
         raise HTTPException(400, "Progress can be updated only for ongoing projects")
     if body.on > a.today:
         raise HTTPException(422, "Progress date cannot be in the future")
+    reason = pm.delay_reason if body.delay_reason is None else body.delay_reason.strip()
+    require_delay_reason(p.planned_completion_date, body.expected_finish or pm.expected_finish, reason)
+    if body.delay_reason is not None:
+        pm.delay_reason = reason
     if project_progress(db, R.fy_short(a.today), [pid], a.today).get(pid):
         if body.expected_finish:
             pm.expected_finish = body.expected_finish

@@ -825,7 +825,7 @@ def _progress_summary(fy, a, db):
         finish = m.expected_finish or p.planned_completion_date
         rows.append({"id": p.id, "code": m.business_no, "name": p.name, "stage": R.STAGES[m.stage], "dprActive": dpr_active,
                      "capexActual": capex_actual.get(p.id),
-                     "scheduledFinish": p.planned_completion_date, "expectedFinish": finish,
+                     "scheduledFinish": p.planned_completion_date, "expectedFinish": finish, "delayReason": m.delay_reason or "",
                      "scheduledDaysRemaining": (p.planned_completion_date - a.today).days if p.planned_completion_date else None,
                      "daysToFinish": (finish - a.today).days if finish else None,
                      "manpowerDaily": manpower_daily.get(p.id, {}), "contractorManpowerDaily": contractor_daily.get(p.id, {}),

@@ -43,6 +43,20 @@ def test_holiday_cards_survive_playlist_save(admin):
     assert admin.put(path, json={"previous":pages, "pages":[{**pages[0], "holiday":"unknown"}]}).status_code == 422
 
 
+def test_delay_reason_required_only_when_expected_finish_is_later():
+    from datetime import date
+    import pytest
+    from fastapi import HTTPException
+    from app.api.v1.monitoring import require_delay_reason
+
+    scheduled = date(2026, 12, 1)
+    require_delay_reason(scheduled, scheduled, "")
+    require_delay_reason(scheduled, date(2026, 12, 2), "Delivery delayed")
+    with pytest.raises(HTTPException) as exc:
+        require_delay_reason(scheduled, date(2026, 12, 2), "  ")
+    assert exc.value.status_code == 422
+
+
 def test_tv_account_is_captcha_exempt_and_read_only(client, db):
     from sqlalchemy import select
     from app.core.security import hasher
