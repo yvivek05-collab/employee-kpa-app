@@ -57,27 +57,14 @@ async function readPortrait(file: File, keepTransparency = false) {
     const context = canvas.getContext("2d");
     if (!context) throw new Error("Image processing unavailable");
     context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-    if (keepTransparency && file.type === "image/png") {
-      for (let attempt = 0; attempt < 7; attempt++) {
-        const image = canvas.toDataURL("image/png");
-        if (image.length <= 180000) return image;
-        canvas.width = Math.max(1, Math.round(canvas.width * 0.78));
-        canvas.height = Math.max(1, Math.round(canvas.height * 0.78));
-        context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-      }
-      throw new Error("Image is too detailed to fit. Choose a smaller image.");
-    }
-    for (const quality of [0.82, 0.7, 0.58, 0.45, 0.3]) {
-      const image = canvas.toDataURL("image/jpeg", quality);
-      if (image.length <= 180000) return image;
-    }
-    throw new Error("Image is too detailed to fit. Choose a smaller image.");
+    if (keepTransparency && file.type === "image/png") return canvas.toDataURL("image/png");
+    return canvas.toDataURL("image/jpeg", 0.82);
   } finally { bitmap.close(); }
 }
 
 async function readFullSlide(file: File): Promise<string> {
-  if (!["image/png","image/jpeg","image/webp"].includes(file.type) || file.size > 2 * 1024 * 1024)
-    throw new Error("Choose a PNG, JPEG or WebP slide up to 2 MB.");
+  if (!["image/png","image/jpeg","image/webp"].includes(file.type))
+    throw new Error("Choose a PNG, JPEG or WebP slide.");
   const bitmap = await createImageBitmap(file);
   bitmap.close();
   return new Promise((resolve, reject) => {
@@ -353,6 +340,7 @@ export function CorridorTv({management = false}: {management?: boolean}) {
   const [soundFile, setSoundFile] = useState<File | null>(null);
   const [soundUrl, setSoundUrl] = useState<string | null>(null);
   const [soundMessage, setSoundMessage] = useState("");
+  const [soundProgress, setSoundProgress] = useState<number | null>(null);
   const [soundBlocked, setSoundBlocked] = useState(false);
   const audioRef = useRef<HTMLAudioElement>(null);
   const sound = useQuery({queryKey:["display-unit", "sound"], queryFn: async () => {
@@ -528,7 +516,7 @@ export function CorridorTv({management = false}: {management?: boolean}) {
         {management && <>
         <section aria-label="Display sound">
           <h3>Display sound</h3>
-          <p className="pm-small pm-muted">Upload an MP3 (up to 20 MB). It repeats while the TV display is running.</p>
+          <p className="pm-small pm-muted">Upload an MP3. It repeats while the TV display is running.</p>
           {sound.isError && <Alert severity="warning">Could not load the saved display sound.</Alert>}
           <p>{soundUrl ? "A display sound is saved." : "No display sound saved."}</p>
           {soundUrl && <audio controls src={soundUrl} aria-label="Preview display sound" />}
@@ -537,10 +525,9 @@ export function CorridorTv({management = false}: {management?: boolean}) {
             {soundFile && <span>{soundFile.name}</span>}
             <Button variant="contained" disabled={!soundFile || busy} onClick={async () => {
               if (!soundFile) return;
-              if (soundFile.size > 20 * 1024 * 1024) {setSoundMessage("Choose an MP3 no larger than 20 MB."); return;}
-              setBusy(true); setSoundMessage("");
-              try {await api.put(`${endpoint}/audio`, soundFile, {headers:{"Content-Type":"audio/mpeg"}}); await sound.refetch(); setSoundFile(null); setSoundMessage("Display sound saved.");}
-              catch (e) {setSoundMessage(errorMessage(e));} finally {setBusy(false);}
+              setBusy(true); setSoundMessage(""); setSoundProgress(0);
+              try {await api.put(`${endpoint}/audio`, soundFile, {headers:{"Content-Type":"audio/mpeg"}, onUploadProgress:event => {if (event.total) setSoundProgress(Math.round(event.loaded * 100 / event.total));}}); await sound.refetch(); setSoundFile(null); setSoundMessage("Display sound saved.");}
+              catch (e) {setSoundMessage(errorMessage(e));} finally {setBusy(false); setSoundProgress(null);}
             }}>Save sound</Button>
             {soundUrl && <Button color="error" disabled={busy} onClick={async () => {
               setBusy(true); setSoundMessage("");
@@ -548,6 +535,7 @@ export function CorridorTv({management = false}: {management?: boolean}) {
               catch (e) {setSoundMessage(errorMessage(e));} finally {setBusy(false);}
             }}>Remove sound</Button>}
           </div>
+          {soundProgress != null && <div role="status">Uploading sound: {soundProgress}%</div>}
           {soundMessage && <div role="status">{soundMessage}</div>}
         </section>
         <div className="pm-actions">
@@ -595,7 +583,7 @@ export function CorridorTv({management = false}: {management?: boolean}) {
             {!p.safety && !p.inauguration && !p.holiday && <div className="pm-actions">
               {(["portrait", "slideImage"] as const).map(field => <span key={field}>
                 {p[field] && <img src={p[field]} width={64} alt={field === "portrait" ? "Selected portrait" : "Complete slide preview"} />}
-                <Button component="label">{field === "portrait" ? "Upload portrait" : "Upload complete slide (up to 2 MB)"}
+                <Button component="label">{field === "portrait" ? "Upload portrait" : "Upload complete slide"}
                   <input hidden type="file" accept="image/jpeg,image/png,image/webp" onChange={async e => {
                     const file = e.target.files?.[0];
                     e.target.value = "";

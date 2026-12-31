@@ -1166,7 +1166,7 @@ class CorridorPage(Input):
     @classmethod
     def valid_project_photos(cls, photos):
         import re
-        if photos and any(photo is not None and (len(photo) > 180000 or not re.fullmatch(r"data:image/jpeg;base64,[A-Za-z0-9+/]+=*", photo)) for photo in photos):
+        if photos and any(photo is not None and not re.fullmatch(r"data:image/jpeg;base64,[A-Za-z0-9+/]+=*", photo) for photo in photos):
             raise ValueError("Invalid project photo")
         return photos
 
@@ -1188,8 +1188,8 @@ class CorridorPage(Input):
     birthday: bool | None = None
     retirement: bool | None = None
     designation: str | None = Field(default=None, max_length=160)
-    slideImage: str | None = Field(default=None, max_length=2800000, pattern=r"^data:image/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$")
-    portrait: str | None = Field(default=None, max_length=180000, pattern=r"^data:image/(jpeg|png);base64,[A-Za-z0-9+/]+=*$")
+    slideImage: str | None = Field(default=None, pattern=r"^data:image/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$")
+    portrait: str | None = Field(default=None, pattern=r"^data:image/(jpeg|png);base64,[A-Za-z0-9+/]+=*$")
     portraitX: float | None = Field(default=None, ge=0, le=100)
     portraitY: float | None = Field(default=None, ge=0, le=100)
     portraitZoom: float | None = Field(default=None, ge=1, le=2.5)
@@ -1247,7 +1247,7 @@ async def save_display_audio(request: Request, a: Access = Depends(display_acces
     need_admin(a)
     upload = Upload()
     try:
-        await upload.receive(request.stream(), 20 * 1024 * 1024)
+        await upload.receive(request.stream(), None)
         head = upload.head
         if not (head.startswith(b"ID3") or (len(head) >= 2 and head[0] == 0xff and head[1] & 0xe0 == 0xe0)):
             raise HTTPException(422, "Choose a valid MP3 audio file.")

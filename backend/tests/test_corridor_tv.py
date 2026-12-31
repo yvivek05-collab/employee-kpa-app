@@ -20,7 +20,7 @@ def test_display_sound_upload_and_remove(admin, monkeypatch, tmp_path):
     path = "/api/v1/monitoring/admin/corridor-tv/audio"
     assert admin.get(path).status_code == 204
     assert admin.put(path, content=b"not an mp3").status_code == 422
-    sound = b"ID3\x04\x00\x00\x00\x00\x00\x00" + b"test sound"
+    sound = b"ID3\x04\x00\x00\x00\x00\x00\x00" + b"\x00" * (21 * 1024 * 1024)
     assert admin.put(path, content=sound, headers={"content-type":"audio/mpeg"}).status_code == 200
     response = admin.get(path)
     assert response.status_code == 200 and response.content == sound
